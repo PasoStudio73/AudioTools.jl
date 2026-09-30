@@ -3,9 +3,30 @@ module AudioTools
 # ---------------------------------------------------------------------------------------- #
 #                                 audio related packages                                   #
 # ---------------------------------------------------------------------------------------- #
-
 # codecs for the internal audio loader
 using  libsndfile_jll: libsndfile
 using  mpg123_jll: libmpg123
+
+# ---------------------------------------------------------------------------------------- #
+#                                     abstract types                                       #
+# ---------------------------------------------------------------------------------------- #
+"""
+    AbstractAudioFile
+
+Supertype of loaded audio ([`AudioFile`](@ref)).
+"""
+abstract type AbstractAudioFile end
+
+# ---------------------------------------------------------------------------------------- #
+#                                        modules                                           #
+# ---------------------------------------------------------------------------------------- #
+export Wav, Flac, Ogg, Mp3, File, AudioFile, load, save
+export filename, file_extension, formatname, detect_format
+export get_origin_sr, is_norm, get_path
+export to_mono, normalize_peak
+include("audio/formats.jl")
+include("audio/libsndfile.jl")
+include("audio/mpg123.jl")
+include("audio/audiofile.jl")
 
 end
