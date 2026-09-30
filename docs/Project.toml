@@ -1,0 +1,6 @@
+[deps]
+AudioTools = "eab2e8e7-0f2a-484d-9b51-4ff783797bf6"
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+
+[sources]
+AudioTools = {path = ".."}
