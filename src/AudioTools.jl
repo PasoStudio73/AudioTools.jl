@@ -1,5 +1,11 @@
 module AudioTools
 
-# Write your package code here.
+# ---------------------------------------------------------------------------------------- #
+#                                 audio related packages                                   #
+# ---------------------------------------------------------------------------------------- #
+
+# codecs for the internal audio loader
+using  libsndfile_jll: libsndfile
+using  mpg123_jll: libmpg123
 
 end

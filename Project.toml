@@ -1,10 +1,16 @@
 name = "AudioTools"
 uuid = "eab2e8e7-0f2a-484d-9b51-4ff783797bf6"
-authors = ["PasoStudio73 <paso.studio73@gmail.com> and contributors"]
-version = "1.0.0-DEV"
+version = "0.0.0-DEV"
+authors = ["Riccardo PASINI"]
+
+[deps]
+libsndfile_jll = "5bf562c0-5a39-5b4f-b979-f64ac885830c"
+mpg123_jll = "3205ef68-7822-558b-ad0d-1b4740f12437"
 
 [compat]
 julia = "1.11"
+libsndfile_jll = "1"
+mpg123_jll = "1"
 
 [extras]
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
