@@ -298,25 +298,68 @@ end
 # 34.320 μs (38 allocations: 269.75 KiB)
 # 31.618 μs (36 allocations: 269.69 KiB)
 
-audio = AT.get_data(AT.load(wav_file))
+# ---------------------------------------------------------------------------------------- #
+#                                        resample                                          #
+# ---------------------------------------------------------------------------------------- #
+@testset "resample" begin
+    v32 = rand(Float32, 8000) .- 0.5f0
+    v64 = rand(Float64, 8000) .- 0.5
 
-r1 = Audio911.resample(audio, 8000, 4000)
-r2 = AudioTools.resample(audio, 8000, 4000)
-isapprox(r1, r2)
-@btime Audio911.resample(audio, 8000, 4000);
-# 154.461 μs (28 allocations: 606.52 KiB
-@btime AudioTools.resample(audio, 8000, 4000);
-# 157.731 μs (28 allocations: 606.52 KiB)
-@code_warntype Audio911.resample(audio, 8000, 4000)
-@code_warntype AudioTools.resample(audio, 8000, 4000)
+    @testset "no-op and basic lengths" begin
+        @test AT.resample(v32, 8000, 8000) === v32       # same rate: no copy
+        @test length(AT.resample(v32, 8000, 16000)) == 16000
+        @test length(AT.resample(v32, 8000, 4000)) == 4000
+        @test length(AT.resample(v64, 44100, 16000)) == ceil(Int, 8000 * 16000 / 44100)
+    end
 
-r1 = Audio911.resample(audio, 8000, 4000; method=:sinc)
-r2 = AudioTools.resample(audio, 8000, 4000; method=:sinc)
-r3 = SincResample.sinc_resample(audio, 0.5)
-isapprox(r1, r2)
-@btime Audio911.resample(audio, 8000, 4000; method=:sinc)
-# 4.541 ms (15 allocations: 1.32 MiB)
-@btime AudioTools.resample(audio, 8000, 4000; method=:sinc)
-# 1.308 ms (9 allocations: 80.34 KiB)
-@btime SincResample.sinc_resample(audio, 0.5)
-# 1.080 ms (3 allocations: 67.07 KiB)
+    @testset "type preservation" begin
+        @test AT.resample(v32, 8000, 16000) isa Vector{Float32}
+        @test AT.resample(v64, 8000, 16000) isa Vector{Float64}
+        @test AT.resample(v32, 8000, 16000; method=:sinc) isa Vector{Float32}
+        @test AT.resample(v64, 8000, 16000; method=:sinc) isa Vector{Float64}
+    end
+
+    @testset "sinc method lengths and keywords" begin
+        @test length(AT.resample(v32, 8000, 16000; method=:sinc)) == 16000
+        @test length(AT.resample(v32, 8000, 4000; method=:sinc)) == 4000
+        @test_nowarn AT.resample(v32, 8000, 48000; method=:sinc,
+            nzeros=32, samples_per_crossing=256, beta=14.77)
+        @test AT.resample(Float32[], 8000, 16000; method=:sinc) == Float32[]
+    end
+
+    @testset "tone preserves frequency and amplitude" begin
+        sr, f0 = 16000, 440.0
+        tone = sin.(2π * f0 .* (0:sr-1) ./ sr)
+        for method in (:polyphase, :sinc), new_sr in (8000, 48000)
+            y = AT.resample(tone, sr, new_sr; (method === :sinc ? (; method) : (;))...)
+            # amplitude roughly preserved (ignore filter edges)
+            core = y[length(y)÷4 : 3length(y)÷4]
+            @test 0.95 < maximum(abs, core) < 1.05
+            # zero-crossing count scales with duration, so frequency is kept
+            zc = count(i -> sign(core[i]) != sign(core[i+1]), 1:length(core)-1)
+            est_f = zc / 2 / (length(core) / new_sr)
+            @test isapprox(est_f, f0; rtol=0.02)
+        end
+    end
+
+    @testset "round-trip accuracy" begin
+        sr = 8000
+        x = sin.(2π * 200 .* (0:sr-1) ./ sr)        # well below both Nyquists
+        up   = AT.resample(x, sr, 4sr; method=:sinc)
+        back = AT.resample(up, 4sr, sr; method=:sinc)
+        core = sr÷4 : 3sr÷4
+        @test maximum(abs, back[core] .- x[core]) < 1e-3
+    end
+
+    @testset "invalid arguments" begin
+        @test_throws ArgumentError AT.resample(v32, 0, 16000)
+        @test_throws ArgumentError AT.resample(v32, 8000, -1)
+        @test_throws ArgumentError AT.resample(v32, 8000, 16000; method=:cubic)
+        # sinc-only keywords with polyphase
+        @test_throws ArgumentError AT.resample(v32, 8000, 16000; nzeros=32)
+        # out-of-range sinc keywords
+        @test_throws ArgumentError AT.resample(v32, 8000, 16000; method=:sinc, nzeros=0)
+        @test_throws ArgumentError AT.resample(v32, 8000, 16000; method=:sinc, samples_per_crossing=0)
+        @test_throws ArgumentError AT.resample(v32, 8000, 16000; method=:sinc, beta=-1.0)
+    end
+end

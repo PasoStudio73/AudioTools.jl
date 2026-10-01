@@ -215,7 +215,7 @@ function resample(
     elseif method === :polyphase
         isempty(kwargs) || throw(ArgumentError("quality, nzeros, rolloff, " *
             "window and beta only apply to method=:sinc"))
-        DSP.resample(data, Rational(new_sr, sr); dims=1)
+        T.(DSP.resample(data, Rational(new_sr, sr); dims=1))
     else
         throw(ArgumentError("method must be :polyphase or :sinc, got :$method"))
     end
