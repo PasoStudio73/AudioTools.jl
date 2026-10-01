@@ -19,7 +19,7 @@ end
 
 function _position(ratio::T, m::Int) where {T<:AbstractFloat}
     t = m * ratio
-    ip = trunc(Int, t)
+    ip = unsafe_trunc(Int, t)
     return ip, t - ip
 end
 
@@ -40,22 +40,22 @@ function _besseli0(data::T) where {T<:AbstractFloat}
 end
 
 # Filter value at fractional table position `idx ≥ 0`, by linear interpolation.
-function tap(h::Vector{T}, hd::Vector{T}, idx::T) where {T<:AbstractFloat}
-    j = trunc(Int, idx) # idx ≥ 0, so truncation == floor
+ @inline function _tap(h::Vector{T}, hd::Vector{T}, idx::T) where {T<:AbstractFloat}
+    j = unsafe_trunc(Int, idx) # idx ≥ 0, so truncation == floor
     @inbounds return h[j+1] + (idx - j) * hd[j+1]
 end
 
 # One output sample. `ip` is the 0-based index of the input sample at or left of
 # the output time, `frac` the fractional offset from it, `step` the table
 # increment per input sample, `last` the last valid (0-based) table position.
-function _output_sample(
+ @inline function _output_sample(
     data::Vector{T},
     h::Vector{T},
     hd::Vector{T},
     ip::Int,
     frac::T,
     step::T,
-    last::T
+    last::Int
 ) where {T<:AbstractFloat}
     n = length(data)
     o = firstindex(data)
@@ -65,14 +65,14 @@ function _output_sample(
     off = step * frac
     cnt = min(ip, unsafe_trunc(Int, (last - off) / step))
     @inbounds for i in 0:cnt
-        acc += data[o+ip-i] * tap(h, hd, off + step * i)
+        acc += data[o+ip-i] * _tap(h, hd, off + step * i)
     end
 
     # Right wing: data[ip+1], data[ip+2], … at distances 1-frac, 2-frac, …
     off = step * (1 - frac)
     cnt = min(n - ip - 2, unsafe_trunc(Int, (last - off) / step))
     @inbounds for i in 0:cnt
-        acc += T(data[o+ip+1+i]) * tap(h, hd, off + step * i)
+        acc += T(data[o+ip+1+i]) * _tap(h, hd, off + step * i)
     end
 
     return acc
@@ -146,7 +146,7 @@ function _sinc_resample(
     scale = min(one(T), ratio) # gain/cutoff scaling when downsampling
     step = samples_per_crossing * scale # table entries per input sample
     h, hd = _sinc_table(nzeros, samples_per_crossing, beta, T)
-    last = T(length(h) - 1)
+    last = length(h) - 1
 
     oy = firstindex(y) - 1
     @inbounds for m in 0:resampled_length-1
@@ -205,7 +205,7 @@ function resample(
     new_sr::Int;
     method::Symbol=:polyphase,
     kwargs...
-)::Vector{T} where {T<:AbstractFloat}
+) where {T<:AbstractFloat}
     sr == new_sr && return data
     sr > 0 && new_sr > 0 ||
         throw(ArgumentError("sample rates must be positive, got $sr and $new_sr"))
