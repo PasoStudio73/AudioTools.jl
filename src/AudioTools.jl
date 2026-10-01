@@ -3,6 +3,9 @@ module AudioTools
 # ---------------------------------------------------------------------------------------- #
 #                                 audio related packages                                   #
 # ---------------------------------------------------------------------------------------- #
+using DSP
+using  Statistics: mean, std, median
+
 # codecs for the internal audio loader
 using  libsndfile_jll: libsndfile
 using  mpg123_jll: libmpg123

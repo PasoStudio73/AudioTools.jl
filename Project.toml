@@ -1,19 +1,26 @@
 name = "AudioTools"
 uuid = "eab2e8e7-0f2a-484d-9b51-4ff783797bf6"
-version = "0.0.0-DEV"
+version = "0.1.0-DEV"
 authors = ["Riccardo PASINI"]
 
 [deps]
+DSP = "717857b8-e6f2-59f4-9121-6e50c889abd2"
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 libsndfile_jll = "5bf562c0-5a39-5b4f-b979-f64ac885830c"
 mpg123_jll = "3205ef68-7822-558b-ad0d-1b4740f12437"
 
 [compat]
+DSP = "0.8.6"
+Statistics = "1"
 julia = "1.11"
 libsndfile_jll = "1"
 mpg123_jll = "1"
 
 [extras]
+BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
+InteractiveUtils = "b77e0a4c-d291-57a0-90e8-8db25a27a240"
+MAT = "23992714-dd62-5051-b70f-ba57cb901cac"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Test"]
+test = ["BenchmarkTools", "InteractiveUtils", "MAT", "Test"]
