@@ -26,7 +26,10 @@ abstract type AbstractAudioFile end
 export Wav, Flac, Ogg, Mp3, File, AudioFile, load, save
 export filename, file_extension, formatname, detect_format
 export get_origin_sr, is_norm, get_path
-export to_mono, normalize_peak
+export to_mono, normalize_peak, preemphasis, deemphasis
+include("audio/utils.jl")
+include("audio/resample.jl")
+include("audio/windows.jl")
 include("audio/formats.jl")
 include("audio/libsndfile.jl")
 include("audio/mpg123.jl")

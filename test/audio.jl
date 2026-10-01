@@ -297,3 +297,26 @@ end
 # 28.487 μs (37 allocations: 269.70 KiB)
 # 34.320 μs (38 allocations: 269.75 KiB)
 # 31.618 μs (36 allocations: 269.69 KiB)
+
+audio = AT.get_data(AT.load(wav_file))
+
+r1 = Audio911.resample(audio, 8000, 4000)
+r2 = AudioTools.resample(audio, 8000, 4000)
+isapprox(r1, r2)
+@btime Audio911.resample(audio, 8000, 4000);
+# 154.461 μs (28 allocations: 606.52 KiB
+@btime AudioTools.resample(audio, 8000, 4000);
+# 157.731 μs (28 allocations: 606.52 KiB)
+@code_warntype Audio911.resample(audio, 8000, 4000)
+@code_warntype AudioTools.resample(audio, 8000, 4000)
+
+r1 = Audio911.resample(audio, 8000, 4000; method=:sinc)
+r2 = AudioTools.resample(audio, 8000, 4000; method=:sinc)
+r3 = SincResample.sinc_resample(audio, 0.5)
+isapprox(r1, r2)
+@btime Audio911.resample(audio, 8000, 4000; method=:sinc)
+# 4.541 ms (15 allocations: 1.32 MiB)
+@btime AudioTools.resample(audio, 8000, 4000; method=:sinc)
+# 1.541 ms (9 allocations: 80.34 KiB)
+@btime SincResample.sinc_resample(audio, 0.5)
+# 1.080 ms (3 allocations: 67.07 KiB)
