@@ -14,11 +14,31 @@ using  mpg123_jll: libmpg123
 #                                     abstract types                                       #
 # ---------------------------------------------------------------------------------------- #
 """
+    AbstractSetup
+
+Supertype of the immutable `info` records every stage carries.
+"""
+abstract type AbstractSetup end
+
+"""
+    AbstractFrame
+
+Supertype of framed time-domain signals ([`Frames`](@ref)).
+"""
+abstract type AbstractFrame end
+
+"""
     AbstractAudioFile
 
 Supertype of loaded audio ([`AudioFile`](@ref)).
 """
 abstract type AbstractAudioFile end
+
+# ---------------------------------------------------------------------------------------- #
+#                                         types                                            #
+# ---------------------------------------------------------------------------------------- #
+# type alias for `Union{T, Nothing}`
+const Maybe{T} = Union{T, Nothing}
 
 # ---------------------------------------------------------------------------------------- #
 #                                        modules                                           #
@@ -34,5 +54,9 @@ include("audio/formats.jl")
 include("audio/libsndfile.jl")
 include("audio/mpg123.jl")
 include("audio/audiofile.jl")
+
+export Frames, povey, movingwindow
+export preemphasis, deemphasis
+include("audio/frames.jl")
 
 end

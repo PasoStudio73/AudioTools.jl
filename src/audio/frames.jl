@@ -13,6 +13,9 @@ struct FramesSetup <: AbstractSetup
     dc_removal::Bool
     pad_end::Bool
     offset::Int
+    origin_sr::Int
+    norm::Bool
+    path::String
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -273,6 +276,9 @@ frames = Frames(audio; winsize=400, winstep=160, type=povey, periodic=false,
 function Frames(
     data::Vector{T},
     sr::Int;
+    new_sr::Int=0,
+    norm::Bool=false,
+    path::String="",
     winsize::Int=sr ≤ 8000 ? 256 : 512,
     winstep::Int=winsize ÷ 2,
     win::Maybe{NamedTuple}=nothing,
@@ -291,6 +297,10 @@ function Frames(
     winstep ≤ winsize || throw(ArgumentError(
         "winstep ($winstep) must not exceed winsize ($winsize)"))
     0 ≤ preemph < 1 || throw(ArgumentError("preemph must be in [0, 1), got $preemph"))
+
+    target = iszero(new_sr) ? sr : new_sr
+    target === sr || (data = resample(data, sr, target))
+    norm && (data = normalize_peak(data))
 
     offset = 0
     if center
@@ -311,10 +321,22 @@ function Frames(
 
     starts = 1:winstep:(n - winsize + 1)
     window = _make_window(T, type, winsize, periodic)
-    info = FramesSetup(sr, winsize, winstep, type, periodic, center, pad_mode,
-        T(preemph), dc_removal, pad_end, offset)
+    info = FramesSetup(target, winsize, winstep, type, periodic, center, pad_mode,
+        T(preemph), dc_removal, pad_end, offset, sr, norm, path)
 
     return Frames{T}(data, starts, window, info)
 end
 
-Frames(a::AudioFile; kwargs...) = Frames(get_data(a), get_sr(a); kwargs...)
+function Frames(
+    path::String; 
+    res::Type{T}=Float32,
+    kwargs...
+) where {T<:AbstractFloat}
+    format = detect_format(path)
+    format in SUPPORTED_FORMATS || throw(ArgumentError(
+        "Unsupported format ':$format'. Supported formats: $(SUPPORTED_FORMATS)"))
+
+    data, sr = _read_audio(res, path, format)
+
+    return Frames(data, sr; kwargs...)
+end

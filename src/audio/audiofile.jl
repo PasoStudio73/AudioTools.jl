@@ -118,6 +118,9 @@ end
 _read_audio(::Type{T}, f::File) where {T} =
     formatname(f) === :mp3 ? _read_mp3(T, filename(f)) : _read_sndfile(T, filename(f))
 
+_read_audio(::Type{T}, p::String, format::Symbol) where {T} =
+    format === :mp3 ? _read_mp3(T, p) : _read_sndfile(T, p)
+
 """
     load(path::String; sr=0, norm=false, format=Float32) -> AudioFile
     load(file::File; kwargs...) -> AudioFile
