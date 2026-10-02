@@ -15,6 +15,9 @@ mp3_file = test_file("test.mp3")
 flac_file = test_file("test.flac")
 ogg_file = test_file("test.ogg")
 
+@btime AT.load(wav_file);
+# 29.991 μs (39 allocations: 269.77 KiB)
+
 # ---------------------------------------------------------------------------------------- #
 #                                      load audio                                          #
 # ---------------------------------------------------------------------------------------- #
@@ -291,12 +294,6 @@ section("@inferred summary")
     @test @inferred(AT._read_sndfile(Float32, wav_file)) isa Tuple{Vector{Float32}, Int}
     @test @inferred(AT._read_mp3(Float32, mp3_file)) isa Tuple{Vector{Float32}, Int}
 end
-
-@btime AT.load(wav_file);
-# 45.211 μs (42 allocations: 403.84 KiB)
-# 28.487 μs (37 allocations: 269.70 KiB)
-# 34.320 μs (38 allocations: 269.75 KiB)
-# 31.618 μs (36 allocations: 269.69 KiB)
 
 # ---------------------------------------------------------------------------------------- #
 #                                        resample                                          #
