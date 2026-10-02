@@ -15,7 +15,10 @@ mp3_file = test_file("test.mp3")
 flac_file = test_file("test.flac")
 ogg_file = test_file("test.ogg")
 
-@btime AT.load(wav_file);
+@btime begin
+    a=AT.load(wav_file);
+    AT.Frames(a)
+end
 # 29.991 μs (39 allocations: 269.77 KiB)
 
 # ---------------------------------------------------------------------------------------- #
