@@ -239,7 +239,6 @@ Multi-channel audio is averaged to mono when it is loaded ([`load`](@ref)).
 # Keyword Arguments
 - `winsize::Int`: frame length in samples (default 256 for `sr ≤ 8000`, else 512)
 - `winstep::Int`: hop in samples (default `winsize ÷ 2`)
-- `win`: alternatively, both as `movingwindow(winsize=..., winstep=...)`
 - `type::Base.Callable=hanning`: window function, one of `rect`, `hanning`,
   `hamming`, `cosine`, `lanczos`, `triang`, `bartlett`, `bartlett_hann`,
   `blackman`, `povey`
@@ -290,8 +289,6 @@ function Frames(
     dc_removal::Bool=false,
     pad_end::Bool=false,
 ) where {T<:AbstractFloat}
-    winsize, winstep = _winparams(win, winsize, winstep)
-
     winsize > 0 || throw(ArgumentError("winsize must be positive, got $winsize"))
     winstep > 0 || throw(ArgumentError("winstep must be positive, got $winstep"))
     winstep ≤ winsize || throw(ArgumentError(

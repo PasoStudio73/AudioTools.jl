@@ -71,12 +71,12 @@ export detect_format, get_origin_sr, is_norm, get_path
 export to_mono, normalize_peak, preemphasis, deemphasis
 include("audio/utils.jl")
 include("audio/resample.jl")
-include("audio/windows.jl")
 include("audio/libsndfile.jl")
 include("audio/mpg123.jl")
 include("audio/audiofile.jl")
 
-export Frames, povey, movingwindow
+export Frames, povey
+include("windows.jl")
 include("frames.jl")
 
 end

@@ -88,22 +88,3 @@ function _make_window(
     w = periodic ? type(n + 1)[1:n] : type(n)
     return Vector{T}(w)
 end
-
-"""
-    movingwindow(; winsize, winstep=winsize ÷ 2) -> NamedTuple
-
-Framing parameters as a named tuple, accepted by the `win` keyword of
-[`Frames`](@ref), [`Stft`](@ref) and [`Cwt`](@ref):
-`Stft(audio; win=movingwindow(winsize=512, winstep=256))` is the same as
-`Stft(audio; winsize=512, winstep=256)`. Kept for compatibility with the
-DataTreatments-based API.
-"""
-movingwindow(; winsize::Int, winstep::Int=winsize ÷ 2) = (; winsize, winstep)
-
-# resolve the `win` keyword against explicit winsize/winstep
-function _winparams(win, winsize, winstep)
-    isnothing(win) && return winsize, winstep
-    ws = get(win, :winsize, winsize)
-    st = get(win, :winstep, ws ÷ 2)
-    return ws, st
-end

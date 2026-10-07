@@ -38,13 +38,6 @@ audiofile = Audio911.load(mp3_file)
 frames = Frames(audiofile)
 @test_nowarn get_data(frames)
 
-# the `win` keyword accepts movingwindow(...) for compatibility
-a1 = load(mp3_file)
-f1 = Frames(a1; win=movingwindow(winsize=512, winstep=256))
-f1 = Frames(a1; winsize=512, winstep=256)
-@test get_data(f1) == get_data(f1)
-@test get_winsize(Stft(a1; win=movingwindow(winsize=1024))) == 1024
-
 # ---------------------------------------------------------------------------------------- #
 #                                      code warntype                                       #
 # ---------------------------------------------------------------------------------------- #
@@ -68,9 +61,6 @@ section("frames.jl — windows")
 @code_warntype Audio911.triangular(256)
 @code_warntype Audio911.etsi(256)
 @code_warntype Audio911._make_window(Float32, hanning, 256, true)
-@code_warntype Audio911.movingwindow(winsize=512, winstep=256)
-@code_warntype Audio911._winparams(nothing, 512, 256)
-@code_warntype Audio911._winparams(movingwindow(winsize=512), 256, 128)
 
 section("frames.jl — pre-emphasis / padding")
 @code_warntype Audio911.preemphasis(v32; coef=0.97)
