@@ -280,7 +280,6 @@ function Frames(
     path::String="",
     winsize::Int=sr ≤ 8000 ? 256 : 512,
     winstep::Int=winsize ÷ 2,
-    win::Maybe{NamedTuple}=nothing,
     type::Base.Callable=hanning,
     periodic::Bool=true,
     center::Bool=false,
@@ -324,16 +323,4 @@ function Frames(
     return Frames{T}(data, starts, window, info)
 end
 
-function Frames(
-    path::String; 
-    res::Type{T}=Float32,
-    kwargs...
-) where {T<:AbstractFloat}
-    format = detect_format(path)
-    format in SUPPORTED_FORMATS || throw(ArgumentError(
-        "Unsupported format ':$format'. Supported formats: $(SUPPORTED_FORMATS)"))
-
-    data, sr = _read_audio(res, path, format)
-
-    return Frames(data, sr; kwargs...)
-end
+Frames(a::AudioFile; kwargs...) = Frames(get_data(a), get_sr(a); kwargs...)

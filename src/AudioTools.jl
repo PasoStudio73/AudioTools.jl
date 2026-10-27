@@ -3,12 +3,18 @@ module AudioTools
 # ---------------------------------------------------------------------------------------- #
 #                                 audio related packages                                   #
 # ---------------------------------------------------------------------------------------- #
+using Reexport
+
 using DSP
 using  Statistics: mean, std, median
 
 # codecs for the internal audio loader
 using  libsndfile_jll: libsndfile
 using  mpg123_jll: libmpg123
+
+# reexport DSP's window functions
+@reexport using DSP: rect, hanning, hamming, cosine, lanczos, triang
+@reexport using DSP: bartlett, bartlett_hann, blackman
 
 # ---------------------------------------------------------------------------------------- #
 #                                     abstract types                                       #
@@ -78,5 +84,11 @@ include("audio/audiofile.jl")
 export Frames, povey
 include("windows.jl")
 include("frames.jl")
+
+# ---------------------------------------------------------------------------------------- #
+#                                   general methods                                        #
+# ---------------------------------------------------------------------------------------- #
+# general
+export get_data, get_setup
 
 end
