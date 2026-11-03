@@ -1,4 +1,12 @@
 # ---------------------------------------------------------------------------------------- #
+#                                        structs                                           #
+# ---------------------------------------------------------------------------------------- #
+abstract type AbstractResampleType end
+
+struct Polyphase <: AbstractResampleType end
+struct Sinc <: AbstractResampleType end
+
+# ---------------------------------------------------------------------------------------- #
 #                                 windowed sinc resampling                                 #
 # ---------------------------------------------------------------------------------------- #
 # Implementation the windowed sinc resampling algorithm as presented by
@@ -160,18 +168,44 @@ end
 # ---------------------------------------------------------------------------------------- #
 #                                         resample                                         #
 # ---------------------------------------------------------------------------------------- #
+function resample(
+    ::Type{Polyphase},
+    data::Vector{T},
+    sr::Int,
+    new_sr::Int;
+    kwargs...
+) where {T<:AbstractFloat}
+    isempty(kwargs) || throw(ArgumentError("quality, nzeros, rolloff, " *
+        "window and beta only apply to method=Sinc"))
+    convert(Vector{T}, DSP.resample(data, Rational(new_sr, sr); dims=1))::Vector{T}
+end
+
+function resample(
+    ::Type{Sinc},
+    data::Vector{T},
+    sr::Int,
+    new_sr::Int;
+    kwargs...
+) where {T<:AbstractFloat}
+    ratio = T(new_sr / sr)
+    _sinc_resample(data, ratio; kwargs...)
+end
+
+resample(method, ::Vector{<:AbstractFloat}, ::Int, ::Int; kwargs...) =
+    throw(ArgumentError("unknown resample method $method; use Polyphase or Sinc"))
+
 """
-    resample(x::Vector, sr, new_sr; method=:polyphase, nzeros=13,
+    resample(x::Vector, sr, new_sr; method=Polyphase, nzeros=13,
              samples_per_crossing=128, beta=10.0) -> Vector
 
 Resample a mono signal from `sr` to `new_sr` Hz. The element type is kept;
 when `sr == new_sr` the input vector is returned unchanged (no copy).
 
 # Methods
-- `method=:polyphase` (default): polyphase FIR filtering with the exact
+- `method=Polyphase` (default): polyphase FIR filtering with the exact
   rational ratio `new_sr // sr` (DSP.jl `resample`). No further keywords
   apply.
-- `method=:sinc`: band-limited windowed-sinc interpolation by table lookup
+- `method=Sinc`: band-limited windowed-sinc interpolation by table lookup
   (Smith, *Digital Audio Resampling Home Page*). A Kaiser-windowed sinc
   lowpass is tabulated once and evaluated with linear interpolation between
   entries; when downsampling, the cutoff and gain are scaled by the ratio.
@@ -188,35 +222,27 @@ when `sr == new_sr` the input vector is returned unchanged (no copy).
 The output has approximately `n * new_sr / sr` samples.
 
 # Throws
-- `ArgumentError` if a sample rate is not positive, if a `:sinc` keyword is
-  out of range, if `:sinc` keywords are passed with `method=:polyphase`, or
+- `ArgumentError` if a sample rate is not positive, if a `Sinc` keyword is
+  out of range, if `Sinc` keywords are passed with `method=:polyphase`, or
   if `method` is unknown.
 
 # Examples
 ```julia
 y = resample(x, 44100, 16000) # polyphase (default)
-y = resample(x, 8000, 48000; method=:sinc) # windowed sinc
-y = resample(x, 8000, 48000; method=:sinc, nzeros=32, beta=14.77)
+y = resample(x, 8000, 48000; method=Sinc) # windowed sinc
+y = resample(x, 8000, 48000; method=Sinc, nzeros=32, beta=14.77)
 ```
 """
 function resample(
     data::Vector{T},
     sr::Int,
     new_sr::Int;
-    method::Symbol=:polyphase,
+    method=Polyphase,
     kwargs...
 ) where {T<:AbstractFloat}
     sr == new_sr && return data
     sr > 0 && new_sr > 0 ||
         throw(ArgumentError("sample rates must be positive, got $sr and $new_sr"))
-    return if method === :sinc
-        ratio = T(new_sr / sr)
-        _sinc_resample(data, ratio; kwargs...)
-    elseif method === :polyphase
-        isempty(kwargs) || throw(ArgumentError("quality, nzeros, rolloff, " *
-            "window and beta only apply to method=:sinc"))
-        T.(DSP.resample(data, Rational(new_sr, sr); dims=1))
-    else
-        throw(ArgumentError("method must be :polyphase or :sinc, got :$method"))
-    end
+
+    resample(method, data, sr, new_sr; kwargs...)
 end

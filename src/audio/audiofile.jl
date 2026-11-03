@@ -44,10 +44,53 @@ function AudioFile(
     path::String=""
 ) where {T<:AbstractFloat}
     sr > 0 || throw(ArgumentError("sample rate must be positive, got $sr"))
+
     target = iszero(new_sr) ? sr : new_sr
     target === sr || (data = resample(data, sr, target))
     norm && (data = normalize_peak(data))
+
     return AudioFile{T}(data, target, sr, norm, path)
+end
+
+"""
+    AudioFile(path::String; sr=0, norm=false, format=Float32) -> AudioFile
+
+Load a WAV, FLAC, OGG (Vorbis) or MP3 file as a mono signal (multi-channel
+files are averaged to mono). The format is taken from the extension and
+verified against the file's first bytes; WAV, FLAC and OGG are decoded with
+libsndfile, MP3 with mpg123 (16-bit PCM scaled by `1/32768`, matching
+MATLAB's `audioread`).
+
+# Keyword Arguments
+- `sr::Int=0`: resample to this rate (`0` keeps the file's rate)
+- `norm::Bool=false`: peak-normalise the samples to 1
+- `format::Type=Float32`: element type, `Float32` or `Float64`
+
+Processing order: format conversion, mono mixdown, resampling, normalisation.
+
+# Examples
+```julia
+audio = AudioFile("speech.wav")                           # Float32, original rate
+audio = AudioFile("speech.wav"; sr=16000, format=Float64) # resampled, Float64
+audio = AudioFile("music.mp3"; norm=true)                 # peak-normalised
+get_data(audio), get_sr(audio)
+```
+"""
+function AudioFile(
+    path::String;
+    sr::Int=0,
+    norm::Bool=false,
+    resolution::Type{T}=Float32
+)::AudioFile{T} where {T<:AbstractFloat}
+    resolution <: AbstractFloat ||
+        throw(ArgumentError("resolution must be Float32 or Float64, got $resolution"))
+
+    fmt = detect_format(path)
+    data, origin_sr = fmt === :mp3 ?
+        _read_mp3(resolution, path) :
+        _read_sndfile(resolution, path)
+
+    return AudioFile(data, origin_sr; norm, new_sr=sr, path)
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -97,6 +140,13 @@ Path of the source file (empty for in-memory audio).
 Duration in seconds.
 """
 get_duration(a::AudioFile) = length(a) / a.sr
+
+"""
+    get_resolution(a::AudioFile) -> Type
+
+Float resolution.
+"""
+get_resolution(::AudioFile{T}) where T = T
 
 function Base.show(io::IO, a::AudioFile{T}) where T
     print(io, "AudioFile{$T}($(length(a)) samples, sr=$(a.sr) Hz)")
@@ -165,49 +215,6 @@ function detect_format(path::String)
     magic(buf, fmt) || throw(ArgumentError(
         "File '$path' has extension '$e' but does not appear to be a valid $(fmt) file."))
     return fmt
-end
-
-# ---------------------------------------------------------------------------------------- #
-#                                           load                                           #
-# ---------------------------------------------------------------------------------------- #
-_read_audio(::Type{T}, path::String, format::Symbol) where {T} =
-    format === :mp3 ? _read_mp3(T, path) : _read_sndfile(T, path)
-
-"""
-    load(path::String; sr=0, norm=false, format=Float32) -> AudioFile
-
-Load a WAV, FLAC, OGG (Vorbis) or MP3 file as a mono signal (multi-channel
-files are averaged to mono). The format is taken from the extension and
-verified against the file's first bytes; WAV, FLAC and OGG are decoded with
-libsndfile, MP3 with mpg123 (16-bit PCM scaled by `1/32768`, matching
-MATLAB's `audioread`).
-
-# Keyword Arguments
-- `sr::Int=0`: resample to this rate (`0` keeps the file's rate)
-- `norm::Bool=false`: peak-normalise the samples to 1
-- `format::Type=Float32`: element type, `Float32` or `Float64`
-
-Processing order: format conversion, mono mixdown, resampling, normalisation.
-
-# Examples
-```julia
-audio = load("speech.wav")                                # Float32, original rate
-audio = load("speech.wav"; sr=16000, format=Float64)      # resampled, Float64
-audio = load("music.mp3"; norm=true)                      # peak-normalised
-get_data(audio), get_sr(audio)
-```
-"""
-function load(
-    path::String;
-    sr::Int=0,
-    norm::Bool=false,
-    resolution::Type{T}=Float32
-)::AudioFile{T} where {T<:AbstractFloat}
-    resolution <: AbstractFloat ||
-        throw(ArgumentError("resolution must be Float32 or Float64, got $resolution"))
-    fmt = detect_format(path)
-    data, origin_sr = _read_audio(resolution, path, fmt)
-    return AudioFile(data, origin_sr; norm, new_sr=sr, path)
 end
 
 # ---------------------------------------------------------------------------------------- #

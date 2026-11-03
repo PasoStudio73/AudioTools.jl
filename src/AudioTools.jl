@@ -40,20 +40,6 @@ Supertype of loaded audio ([`AudioFile`](@ref)).
 """
 abstract type AbstractAudioFile end
 
-"""
-    AbstractSetup
-
-Supertype of the immutable `info` records every stage carries.
-"""
-abstract type AbstractSetup end
-
-"""
-    AbstractFrame
-
-Supertype of framed time-domain signals ([`Frames`](@ref)).
-"""
-abstract type AbstractFrame end
-
 # ---------------------------------------------------------------------------------------- #
 #                                         types                                            #
 # ---------------------------------------------------------------------------------------- #
@@ -65,14 +51,15 @@ const Maybe{T} = Union{T, Nothing}
 
 Supported audio container formats, identified by `Symbol`: `:wav`, `:flac`,
 `:ogg` (Vorbis) and `:mp3`. [`detect_format`](@ref) returns one of these from
-a file's extension and magic bytes; [`File`](@ref) carries it as a field.
+a file's extension and magic bytes.
 """
 const SUPPORTED_FORMATS = (:wav, :flac, :ogg, :mp3)
 
 # ---------------------------------------------------------------------------------------- #
 #                                        modules                                           #
 # ---------------------------------------------------------------------------------------- #
-export Wav, Flac, Ogg, Mp3, File, AudioFile, load, save
+export Wav, Flac, Ogg, Mp3, AudioFile, save
+export Polyphase, Sinc
 export detect_format, get_origin_sr, is_norm, get_path
 export to_mono, normalize_peak, preemphasis, deemphasis
 include("audio/utils.jl")
