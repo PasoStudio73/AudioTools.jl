@@ -92,4 +92,4 @@ lin_spec = LinSpec(stft; freqrange=(97,1243), win_norm=false)
 
 @btime LinSpec(stft; freqrange=(100,1000), win_norm=true);
 # 2.692 μs (9 allocations: 21.54 KiB)
-# 1.592 μs (7 allocations: 21.46 KiB)
+# 1.726 μs (7 allocations: 21.24 KiB)

@@ -20,10 +20,9 @@ one-sided spectrum and optionally window-normalised (MATLAB's
 
 Build one with [`LinSpec(spec; freqrange, win_norm)`](@ref LinSpec(::AbstractSpectrogram)).
 """
-struct LinSpec{F,T<:AbstractFloat} <: AbstractSpectrogram{T}
+struct LinSpec{T<:AbstractFloat,S<:AbstractSpectrogram} <: AbstractSpectrogram{T}
     spec::Matrix{T}
     freq::Vector{T}
-    parent::F
     info::LinSpecSetup
 end
 
@@ -71,7 +70,7 @@ function LinSpec(
     end
 
     info = LinSpecSetup(sr, freqrange, get_spectrum(s), win_norm)
-    return LinSpec{typeof(s),T}(spec, freq, s, info)
+    return LinSpec{T,typeof(s)}(spec, freq, info)
 end
 
 # ---------------------------------------------------------------------------- #
