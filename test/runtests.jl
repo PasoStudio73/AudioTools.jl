@@ -5,7 +5,7 @@ println("Julia version: ", VERSION)
 
 test_suites = [
     ("Audio I/O", "audio.jl"),
-    # ("Frames", ["frames.jl",]),
+    ("Frames", "frames.jl"),
     ("STFT", "stft.jl"),
     # ("FilterBanks", ["fbank.jl",]),
     # ("Lin Spec", ["lin_spec.jl",]),

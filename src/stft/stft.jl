@@ -209,6 +209,17 @@ FFT size. The one-sided spectrum has `nfft ÷ 2 + 1` bins.
 @inline get_energy(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} =
     get_energy(s.frames)
 
+# Scalar window-normalisation factor used when a filterbank stage is built with
+# `win_norm=true`. For a windowed front end it is `1 / sum(w)^2` for a power
+# spectrum and `1 / sum(w)` for a magnitude spectrum (MATLAB's
+# `WindowNormalization`). A front end without a window returns `1`, which makes
+# `win_norm` a safe no-op.
+function get_winnorm(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}}
+    win = get_window(s)
+    isnothing(win) && return one(T)
+    return get_spectrum(s) === magnitude ? winmagnitude(one(T), win) : winpower(one(T), win)
+end
+
 # exact bin arithmetic for the FFT grid (MATLAB parity)
 function _freq_indices(
     stft::Stft{T,R},
@@ -217,7 +228,7 @@ function _freq_indices(
     nfft, sr = get_nfft(stft), get_sr(stft)
     bin_low = cld(get_low(freqrange) * nfft, sr) + 1
     bin_high = fld(get_hi(freqrange) * nfft, sr) + 1
-    bin_high = min(bin_high, get_nbins(stft))
+    bin_high = min(bin_high, size(get_spec(stft), 1))
     bin_low ≤ bin_high ||
         throw(ArgumentError("No frequency bins inside freqrange = $freqrange."))
     return bin_low:bin_high
@@ -267,6 +278,20 @@ Magnitude of one complex FFT value, `|z|`. Pass it as `spectrum=magnitude` to
 [`Stft`](@ref); broadcast it (`magnitude.(Z)`) for arrays.
 """
 magnitude(z::Complex{T}) where {T<:AbstractFloat} = abs(z)
+
+"""
+    winpower(f, w)
+
+Window normalisation for a power spectrum: `f / sum(w)^2`.
+"""
+winpower(f::T, w::Vector{T}) where {T<:AbstractFloat} = f / sum(w)^2
+
+"""
+    winmagnitude(f, w)
+
+Window normalisation for a magnitude spectrum: `f / sum(w)`.
+"""
+winmagnitude(f::T, w::Vector{T}) where {T<:AbstractFloat} = f / sum(w)
 
 # ---------------------------------------------------------------------------------------- #
 #                                        utilities                                         #

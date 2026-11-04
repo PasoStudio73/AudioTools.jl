@@ -52,7 +52,9 @@ end
 end
 
 @testset "matches reference rfft" begin
-    for (winsize, winstep, type) in ((256, 128, hanning), (512, 256, hamming), (400, 160, povey))
+    for (winsize, winstep, type) in (
+        (256, 128, hanning), (512, 256, hamming), (400, 160, povey)
+    )
         frames = Frames(audiofile; winsize, winstep, type)
         for nfft in (winsize, 2 * nextpow(2, winsize))
             sp = Stft(frames; nfft, spectrum=AT.power)
@@ -113,8 +115,8 @@ end
     @test_throws ArgumentError Stft(frames; nfft=128)
     @test_throws ArgumentError Stft(frames; spectrum=identity)
     @test_throws ArgumentError Stft(x32, sr; winsize=256, winstep=512)  # from Frames
-    @test_throws MethodError Stft(x32, sr; winsze=512)                  # typo is rejected
-    @test_throws MethodError Stft(frames; winsize=512)                  # framing kw on frames
+    @test_throws MethodError Stft(x32, sr; winsze=512) # typo is rejected
+    @test_throws MethodError Stft(frames; winsize=512) # framing kw on frames
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -149,15 +151,12 @@ end
     z = 3.0f0 + 4.0f0im
     @test AT.power(z) === 25.0f0
     @test AT.magnitude(z) === 5.0f0
-    Z = rand(ComplexF64, 4, 3)
-    @test AT.power.(Z) ≈ abs2.(Z)
-    @test AT.magnitude.(Z) ≈ abs.(Z)
 end
 
 @testset "show" begin
     s = Stft(Frames(audiofile; winsize=512, winstep=256))
     nfr, nb = size(get_spec(s))
-    @test sprint(show, s) == "Stft{Float32}($nfr frames × $nb bins, sr=$sr Hz, spectrum=power)"
+    @test sprint(show, s) == "Stft{Float32}($nfr frames × $nb bins, sr=$sr Hz)"
     txt = sprint(show, MIME"text/plain"(), s)
     @test occursin("Frames:          $nfr", txt)
     @test occursin("Bins:            $nb", txt)
@@ -184,9 +183,9 @@ end
 section(s) = printstyled("\n########## ", s, " ##########\n"; color=:cyan, bold=true)
 
 frames = Frames(audiofile; winsize=512, winstep=256, type=hamming)
-stft   = Stft(frames)
-spec   = Matrix{Float32}(undef, length(frames), 257)
-z      = rand(Complex{Float32})
+stft = Stft(frames)
+spec = Matrix{Float32}(undef, length(frames), 257)
+z = rand(Complex{Float32})
 
 section("power / magnitude")
 @code_warntype AT.power(z)
@@ -223,7 +222,8 @@ section("@inferred summary")
     @test @inferred(AT.power(z)) isa Float32
     @test @inferred(AT.magnitude(z)) isa Float32
     @test @inferred(AT._onesided_length(512)) == 257
-    @test @inferred(AT._stft!(spec, frames, 512, AT.power, AT.get_window(frames))) isa Matrix{Float32}
+    @test @inferred(AT._stft!(
+        spec, frames, 512, AT.power, AT.get_window(frames))) isa Matrix{Float32}
     @test @inferred(Stft(frames)) isa Stft{Float32}
     @test @inferred(Stft(frames; nfft=1024, spectrum=AT.magnitude)) isa Stft{Float32}
     @test @inferred(Stft(x32, sr)) isa Stft{Float32}

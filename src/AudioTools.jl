@@ -110,9 +110,12 @@ export get_size, get_step, get_overlap
 include("windows.jl")
 include("frames.jl")
 
-export Stft
+export Stft, power, magnitude, winpower, winmagnitude
 export get_spec, get_freq, get_setup, get_sr, get_nfft
 include("stft/stft.jl")
+
+export LinSpec
+include("stft/lin_spec.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #
