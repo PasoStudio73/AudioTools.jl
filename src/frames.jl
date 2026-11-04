@@ -1,21 +1,19 @@
 # ---------------------------------------------------------------------------------------- #
 #                                           info                                           #
 # ---------------------------------------------------------------------------------------- #
-struct FramesSetup <: AbstractSetup
+struct FramesSetup{T<:AbstractFloat} <: AbstractSetup
     sr::Int
+    type::Base.Callable
     winsize::Int
     winstep::Int
-    type::Base.Callable
+    norm::Bool
     periodic::Bool
     center::Bool
     pad_mode::Symbol
-    preemph::Float64
-    dc_removal::Bool
     pad_end::Bool
+    preemph::T
+    dc_removal::Bool
     offset::Int
-    origin_sr::Int
-    norm::Bool
-    path::String
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -35,8 +33,113 @@ struct Frames{T<:AbstractFloat} <: AbstractFrame
     signal::Vector{T}
     starts::StepRange{Int,Int}
     window::Vector{T}
-    info::FramesSetup
+    info::FramesSetup{T}
 end
+
+"""
+    Frames(audio::AudioFile; kwargs...) -> Frames
+    Frames(x::Vector, sr::Int; kwargs...) -> Frames
+
+Cut a mono signal into (overlapping) frames and attach an analysis window.
+Multi-channel audio is averaged to mono when it is loaded ([`load`](@ref)).
+
+# Keyword Arguments
+- `winsize::Int`: frame length in samples (default 256 for `sr ≤ 8000`, else 512)
+- `winstep::Int`: hop in samples (default `winsize ÷ 2`)
+- `type::Base.Callable=hanning`: window function, one of `rect`, `hanning`,
+  `hamming`, `cosine`, `lanczos`, `triang`, `bartlett`, `bartlett_hann`,
+  `blackman`, `povey`
+- `periodic::Bool=true`: periodic (DFT-even) window, MATLAB's `"periodic"`;
+  `false` gives the symmetric window
+- `center::Bool=false`: pad the signal by `winsize ÷ 2` on both sides so that
+  frame `i` is centred on sample `(i-1) * winstep` (librosa's `center=True`)
+- `pad_mode::Symbol=:constant`: padding used when `center=true`
+  (`:constant`, `:reflect` or `:edge`)
+- `preemph::Real=0`: per-frame pre-emphasis coefficient, HTK/Kaldi style
+  (`0.97` is the usual value; `0` disables it)
+- `dc_removal::Bool=false`: subtract the mean of every frame (Kaldi's
+  `remove_dc_offset`)
+- `pad_end::Bool=false`: zero-pad the end of the signal so that a trailing
+  segment shorter than `winsize` still yields a frame (python_speech_features)
+
+Frames are taken from the start of the signal with the given hop; a trailing
+segment shorter than `winsize` is dropped (MATLAB behaviour) unless
+`pad_end=true`.
+
+# Examples
+```julia
+audio  = load("speech.wav"; sr=16000)
+frames = Frames(audio; winsize=512, winstep=256, type=hamming, periodic=true)
+length(frames)        # number of frames
+get_data(frames)      # 512 × nframes matrix
+get_window(frames)    # the Hamming window as a Vector{Float32}
+
+# Kaldi-style framing
+frames = Frames(audio; winsize=400, winstep=160, type=povey, periodic=false,
+                preemph=0.97, dc_removal=true)
+```
+"""
+function Frames(
+    data::Vector{T},
+    sr::Int;
+    type::Base.Callable=hanning,
+    winsize::Int=sr ≤ 8000 ? 256 : 512,
+    winstep::Int=winsize ÷ 2,
+    norm::Bool=false,
+    periodic::Bool=true,
+    center::Bool=false,
+    pad_mode::Symbol=:constant,
+    pad_end::Bool=false,
+    preemph::Real=0.0,
+    dc_removal::Bool=false,
+) where {T<:AbstractFloat}
+    winsize > 0 || throw(ArgumentError("winsize must be positive, got $winsize"))
+    winstep > 0 || throw(ArgumentError("winstep must be positive, got $winstep"))
+    winstep ≤ winsize || throw(ArgumentError(
+        "winstep ($winstep) must not exceed winsize ($winsize)"))
+    0.0 ≤ preemph < 1.0 || throw(ArgumentError(
+        "preemph must be in [0.0, 1.0), got $preemph"))
+
+    norm && (data = normalize_peak(data))
+
+    offset = 0
+    if center
+        pad = winsize ÷ 2
+        data = _pad_center(data, pad, pad_mode)
+        offset = -pad
+    end
+
+    n = length(data)
+    if pad_end
+        # enough zeros for the last partial frame to become a full one
+        nfr = n ≤ winsize ? 1 : 1 + cld(n - winsize, winstep)
+        need = (nfr - 1) * winstep + winsize
+        need > n && (data = vcat(data, zeros(T, need - n)); n = need)
+    end
+    n ≥ winsize || throw(ArgumentError(
+        "Audio length ($n samples) is shorter than window size ($winsize)"))
+
+    starts = 1:winstep:(n - winsize + 1)
+    window = _make_window(T, type, winsize, periodic)
+    info = FramesSetup{T}(
+        sr,
+        type,
+        winsize,
+        winstep,
+        norm,
+        periodic,
+        center,
+        pad_mode,
+        pad_end,
+        T(preemph),
+        dc_removal,
+        offset
+    )
+
+    return Frames{T}(data, starts, window, info)
+end
+
+Frames(a::AudioFile; kwargs...) = Frames(get_data(a), get_sr(a); kwargs...)
 
 # ---------------------------------------------------------------------------------------- #
 #                                          methods                                         #
@@ -203,10 +306,10 @@ end
 # ---------------------------------------------------------------------------------------- #
 #                                          helpers                                         #
 # ---------------------------------------------------------------------------------------- #
-function _pad_center(x::Vector{T}, pad::Int, mode::Symbol) where T
-    n = length(x)
+function _pad_center(data::Vector{T}, pad::Int, mode::Symbol) where {T<:AbstractFloat}
+    n = length(data)
     y = Vector{T}(undef, n + 2pad)
-    copyto!(y, pad + 1, x, 1, n)
+    copyto!(y, pad + 1, data, 1, n)
     if mode == :constant
         fill!(view(y, 1:pad), zero(T))
         fill!(view(y, n+pad+1:n+2pad), zero(T))
@@ -214,113 +317,14 @@ function _pad_center(x::Vector{T}, pad::Int, mode::Symbol) where T
         pad < n ||
             throw(ArgumentError("reflect padding needs a signal longer than $pad samples"))
         @inbounds for i in 1:pad
-            y[pad + 1 - i] = x[i + 1]
-            y[n + pad + i] = x[n - i]
+            y[pad + 1 - i] = data[i + 1]
+            y[n + pad + i] = data[n - i]
         end
     elseif mode == :edge
-        fill!(view(y, 1:pad), x[1])
-        fill!(view(y, n+pad+1:n+2pad), x[n])
+        fill!(view(y, 1:pad), data[1])
+        fill!(view(y, n+pad+1:n+2pad), data[n])
     else
         throw(ArgumentError("pad_mode must be :constant, :reflect or :edge, got $mode"))
     end
     return y
 end
-
-# ---------------------------------------------------------------------------------------- #
-#                                          frames                                          #
-# ---------------------------------------------------------------------------------------- #
-"""
-    Frames(audio::AudioFile; kwargs...) -> Frames
-    Frames(x::Vector, sr::Int; kwargs...) -> Frames
-
-Cut a mono signal into (overlapping) frames and attach an analysis window.
-Multi-channel audio is averaged to mono when it is loaded ([`load`](@ref)).
-
-# Keyword Arguments
-- `winsize::Int`: frame length in samples (default 256 for `sr ≤ 8000`, else 512)
-- `winstep::Int`: hop in samples (default `winsize ÷ 2`)
-- `type::Base.Callable=hanning`: window function, one of `rect`, `hanning`,
-  `hamming`, `cosine`, `lanczos`, `triang`, `bartlett`, `bartlett_hann`,
-  `blackman`, `povey`
-- `periodic::Bool=true`: periodic (DFT-even) window, MATLAB's `"periodic"`;
-  `false` gives the symmetric window
-- `center::Bool=false`: pad the signal by `winsize ÷ 2` on both sides so that
-  frame `i` is centred on sample `(i-1) * winstep` (librosa's `center=True`)
-- `pad_mode::Symbol=:constant`: padding used when `center=true`
-  (`:constant`, `:reflect` or `:edge`)
-- `preemph::Real=0`: per-frame pre-emphasis coefficient, HTK/Kaldi style
-  (`0.97` is the usual value; `0` disables it)
-- `dc_removal::Bool=false`: subtract the mean of every frame (Kaldi's
-  `remove_dc_offset`)
-- `pad_end::Bool=false`: zero-pad the end of the signal so that a trailing
-  segment shorter than `winsize` still yields a frame (python_speech_features)
-
-Frames are taken from the start of the signal with the given hop; a trailing
-segment shorter than `winsize` is dropped (MATLAB behaviour) unless
-`pad_end=true`.
-
-# Examples
-```julia
-audio  = load("speech.wav"; sr=16000)
-frames = Frames(audio; winsize=512, winstep=256, type=hamming, periodic=true)
-length(frames)        # number of frames
-get_data(frames)      # 512 × nframes matrix
-get_window(frames)    # the Hamming window as a Vector{Float32}
-
-# Kaldi-style framing
-frames = Frames(audio; winsize=400, winstep=160, type=povey, periodic=false,
-                preemph=0.97, dc_removal=true)
-```
-"""
-function Frames(
-    data::Vector{T},
-    sr::Int;
-    new_sr::Int=0,
-    norm::Bool=false,
-    path::String="",
-    winsize::Int=sr ≤ 8000 ? 256 : 512,
-    winstep::Int=winsize ÷ 2,
-    type::Base.Callable=hanning,
-    periodic::Bool=true,
-    center::Bool=false,
-    pad_mode::Symbol=:constant,
-    preemph::Real=0,
-    dc_removal::Bool=false,
-    pad_end::Bool=false,
-) where {T<:AbstractFloat}
-    winsize > 0 || throw(ArgumentError("winsize must be positive, got $winsize"))
-    winstep > 0 || throw(ArgumentError("winstep must be positive, got $winstep"))
-    winstep ≤ winsize || throw(ArgumentError(
-        "winstep ($winstep) must not exceed winsize ($winsize)"))
-    0 ≤ preemph < 1 || throw(ArgumentError("preemph must be in [0, 1), got $preemph"))
-
-    target = iszero(new_sr) ? sr : new_sr
-    target === sr || (data = resample(data, sr, target))
-    norm && (data = normalize_peak(data))
-
-    offset = 0
-    if center
-        pad = winsize ÷ 2
-        data = _pad_center(data, pad, pad_mode)
-        offset = -pad
-    end
-
-    n = length(data)
-    if pad_end
-        # enough zeros for the last partial frame to become a full one
-        nfr = n ≤ winsize ? 1 : 1 + cld(n - winsize, winstep)
-        need = (nfr - 1) * winstep + winsize
-        need > n && (data = vcat(data, zeros(T, need - n)); n = need)
-    end
-    n ≥ winsize || throw(ArgumentError(
-        "Audio length ($n samples) is shorter than window size ($winsize)"))
-
-    starts = 1:winstep:(n - winsize + 1)
-    window = _make_window(T, type, winsize, periodic)
-    info = FramesSetup(target, winsize, winstep, type, periodic, center, pad_mode,
-        T(preemph), dc_removal, pad_end, offset, sr, norm, path)
-
-    return Frames{T}(data, starts, window, info)
-end
-
-Frames(a::AudioFile; kwargs...) = Frames(get_data(a), get_sr(a); kwargs...)

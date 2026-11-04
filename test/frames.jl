@@ -10,7 +10,7 @@ test_file(filename) = joinpath(test_files_dir(), filename)
 wav_file = test_file("test.wav")
 mp3_file = test_file("test.mp3")
 
-audiofile = AT.load(wav_file; sr=8000, norm=false)
+audiofile = AT.AudioFile(wav_file; sr=8000, norm=false)
 
 # ---------------------------------------------------------------------------------------- #
 #                                        frames                                            #
@@ -21,21 +21,21 @@ audiofile = AT.load(wav_file; sr=8000, norm=false)
 frames_data = Frames(audiofile; winsize=256, winstep=128, type=hamming)
 @test length(frames_data) == 132
 
-audiofile = load(wav_file; sr=6000)
+audiofile = AudioFile(wav_file; sr=6000)
 frames = Frames(audiofile)
 @test_nowarn get_data(frames)
 @test get_size(frames) == 256
 @test get_step(frames) == 128
 @test get_overlap(frames) == 128
 
-audiofile = load(wav_file; sr=10000)
+audiofile = AudioFile(wav_file; sr=10000)
 frames = Frames(audiofile)
 @test_nowarn get_data(frames)
 @test get_size(frames) == 512
 @test get_step(frames) == 256
 @test get_overlap(frames) == 256
 
-audiofile = AT.load(mp3_file)
+audiofile = AT.AudioFile(mp3_file)
 frames = Frames(audiofile)
 @test_nowarn get_data(frames)
 
@@ -71,7 +71,7 @@ section("frames.jl — pre-emphasis / padding")
 
 section("frames.jl — Frames")
 frames = Frames(v32, 8000)
-@code_warntype Frames(v32, 8000)
+@code_warntype Frames(v32, 8000; center=true)
 @code_warntype Frames(v32, 8000; winsize=400, winstep=160, type=povey,
     periodic=false, preemph=0.97, dc_removal=true, center=true)
 @code_warntype Frames(af)
@@ -99,6 +99,3 @@ section("@inferred summary")
     @test @inferred(AT.get_energy(frames)) isa Vector{Float32}
     @test @inferred(AT.frame!(buf, frames, 1)) isa AbstractVector{Float32}
 end
-
-@btime Frames(audiofile);
-# 3.493 μs (11 allocations: 10.41 KiB)

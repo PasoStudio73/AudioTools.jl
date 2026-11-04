@@ -69,6 +69,7 @@ include("audio/mpg123.jl")
 include("audio/audiofile.jl")
 
 export Frames, povey
+export get_size, get_step, get_overlap
 include("windows.jl")
 include("frames.jl")
 
