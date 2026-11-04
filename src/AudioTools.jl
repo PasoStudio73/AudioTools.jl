@@ -52,7 +52,7 @@ abstract type AbstractAudioSpectrum end
 """
     AbstractSpectrogram <: AbstractAudioSpectrum
 
-A time-frequency representation: a real, non-negative `bins × frames` matrix
+A time-frequency representation: a real, non-negative `frames × bins` matrix
 with a frequency axis. Front ends (`Stft`, `Cwt`) and filterbank outputs
 (`LinSpec`, `MelSpec`, `BarkSpec`, `ErbSpec`) are subtypes. See the
 [pipeline design](@ref design) for the interface a subtype must implement.

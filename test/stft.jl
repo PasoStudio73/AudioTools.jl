@@ -156,7 +156,8 @@ end
 @testset "show" begin
     s = Stft(Frames(audiofile; winsize=512, winstep=256))
     nfr, nb = size(get_spec(s))
-    @test sprint(show, s) == "Stft{Float32}($nfr frames × $nb bins, sr=$sr Hz)"
+    @test sprint(show, s) ==
+        "Stft{Float32}($nfr frames × $nb bins, sr=$sr Hz, spectrum=power)"
     txt = sprint(show, MIME"text/plain"(), s)
     @test occursin("Frames:          $nfr", txt)
     @test occursin("Bins:            $nb", txt)

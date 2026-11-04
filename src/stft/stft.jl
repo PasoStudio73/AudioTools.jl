@@ -18,9 +18,8 @@ end
 """
     Stft{T,R} <: AbstractSpectrogram{T}
 
-Short-time Fourier transform of a [`Frames`](@ref) object. It is the default
-time-frequency front end of the pipeline; see [`Cwt`](@ref) for the wavelet
-alternative.
+Short-time Fourier transform of a [`Frames`](@ref) object. It is the
+time-frequency front end of the pipeline.
 
 # Fields
 - `spec::Matrix{T}`: one-sided `power` or `magnitude` spectrogram, stored as
@@ -79,7 +78,7 @@ stft   = Stft(frames; nfft=1024)            # nframes × 513, finer frequency gr
 stft   = Stft(frames; spectrum=magnitude)
 ```
 
-See also [`Frames`](@ref), [`power`](@ref), [`magnitude`](@ref), [`Cwt`](@ref).
+See also [`Frames`](@ref), [`power`](@ref), [`magnitude`](@ref), [`LinSpec`](@ref).
 """
 function Stft(
     frames::Frames{T};
@@ -228,10 +227,18 @@ function _freq_indices(
     nfft, sr = get_nfft(stft), get_sr(stft)
     bin_low = cld(get_low(freqrange) * nfft, sr) + 1
     bin_high = fld(get_hi(freqrange) * nfft, sr) + 1
-    bin_high = min(bin_high, size(get_spec(stft), 1))
+    bin_high = min(bin_high, size(get_spec(stft), 2))
     bin_low ≤ bin_high ||
         throw(ArgumentError("No frequency bins inside freqrange = $freqrange."))
     return bin_low:bin_high
+end
+
+# indices of the one-sided bins that have no negative-frequency twin: DC, and
+# Nyquist when nfft is even. Decided on the bin index, not on `get_freq`, whose
+# step is rounded to whole Hz.
+function _edge_bins(stft::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}}
+    nfft = get_nfft(stft)
+    return iseven(nfft) ? (1, _onesided_length(nfft)) : (1,)
 end
 
 # ---------------------------------------------------------------------------------------- #
