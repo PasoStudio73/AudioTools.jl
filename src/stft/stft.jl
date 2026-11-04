@@ -84,7 +84,9 @@ function Stft(
     spectrum in (power, magnitude) || throw(ArgumentError("spectrum must be `power` " *
         "or `magnitude`, got $spectrum"))
 
-    spec = Matrix{T}(undef, _onesided_length(nfft), length(frames))
+    # spec = Matrix{T}(undef, _onesided_length(nfft), length(frames))
+    # _stft!(spec, frames, nfft, spectrum, get_window(frames))
+    spec = Matrix{T}(undef, length(frames), _onesided_length(nfft))
     _stft!(spec, frames, nfft, spectrum, get_window(frames))
 
     freq = (0:size(spec, 1)-1) .* round(Int, sr / nfft)
@@ -287,26 +289,27 @@ function _stft!(
     frames::Frames{T},
     nfft::Int,
     spectrum::Base.Callable,
-    w::Vector{T}
+    win::Vector{T}
 ) where {T<:AbstractFloat}
-    ws = length(w)
-    n  = size(spec, 2)
+    # n  = size(spec, 2)
+    n  = size(spec, 1)
     n == 0 && return spec
+    nwin = length(win)
 
     plan = plan_rfft(zeros(T, nfft))
 
     Threads.@threads for chunk in _chunks(n)
         buf = zeros(T, nfft)
         out = Vector{Complex{T}}(undef, _onesided_length(nfft))
-        raw = view(buf, 1:ws)
+        raw = view(buf, 1:nwin)
         for j in chunk
             frame!(raw, frames, j)
-            @inbounds @simd for k in 1:ws
-                buf[k] *= w[k]
+            @inbounds @simd for k in 1:nwin
+                buf[k] *= win[k]
             end
             mul!(out, plan, buf)
             @inbounds for k in eachindex(out)
-                spec[k, j] = spectrum(out[k])
+                spec[j, k] = spectrum(out[k])
             end
         end
     end

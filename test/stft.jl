@@ -111,6 +111,5 @@ section("@inferred summary")
 end
 
 @btime Stft(audiofile);
-# 69.588 μs (30 allocations: 76.24 KiB)
-# 43.549 μs (29 allocations: 76.21 KiB)
-# 26.050 μs (92 allocations: 94.09 KiB)
+
+
