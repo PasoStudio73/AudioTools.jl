@@ -5,12 +5,14 @@ module AudioTools
 # ---------------------------------------------------------------------------------------- #
 using Reexport
 
+using FFTW: plan_rfft
 using DSP
-using  Statistics: mean, std, median
+using LinearAlgebra: mul!
+using Statistics: mean, std, median
 
 # codecs for the internal audio loader
-using  libsndfile_jll: libsndfile
-using  mpg123_jll: libmpg123
+using libsndfile_jll: libsndfile
+using mpg123_jll: libmpg123
 
 # reexport DSP's window functions
 @reexport using DSP: rect, hanning, hamming, cosine, lanczos, triang
@@ -40,12 +42,26 @@ Supertype of loaded audio ([`AudioFile`](@ref)).
 """
 abstract type AbstractAudioFile end
 
+"""
+    AbstractAudioSpectrum
+
+Supertype of every frame-rate feature of the pipeline.
+"""
+abstract type AbstractAudioSpectrum end
+
+"""
+    AbstractSpectrogram <: AbstractAudioSpectrum
+
+A time-frequency representation: a real, non-negative `bins × frames` matrix
+with a frequency axis. Front ends (`Stft`, `Cwt`) and filterbank outputs
+(`LinSpec`, `MelSpec`, `BarkSpec`, `ErbSpec`) are subtypes. See the
+[pipeline design](@ref design) for the interface a subtype must implement.
+"""
+abstract type AbstractSpectrogram{T<:AbstractFloat} <: AbstractAudioSpectrum end
+
 # ---------------------------------------------------------------------------------------- #
 #                                         types                                            #
 # ---------------------------------------------------------------------------------------- #
-# type alias for `Union{T, Nothing}`
-const Maybe{T} = Union{T, Nothing}
-
 """
     SUPPORTED_FORMATS
 
@@ -54,6 +70,27 @@ Supported audio container formats, identified by `Symbol`: `:wav`, `:flac`,
 a file's extension and magic bytes.
 """
 const SUPPORTED_FORMATS = (:wav, :flac, :ogg, :mp3)
+
+"""
+    FreqRange
+
+A frequency range in Hz, as a tuple `(min, max)` of integers.
+
+```julia
+fr::FreqRange = (20, 20000)
+```
+"""
+const  FreqRange = Tuple{T, T} where {T<:Int}
+
+"""
+    get_low(fr), get_hi(fr)
+
+Lower and upper bound of a [`FreqRange`](@ref) or [`ScaleRange`](@ref).
+"""
+get_low(fr::FreqRange) = fr[1]
+get_hi(fr::FreqRange)  = fr[2]
+
+export FreqRange, get_low, get_hi
 
 # ---------------------------------------------------------------------------------------- #
 #                                        modules                                           #
@@ -72,6 +109,10 @@ export Frames, povey
 export get_size, get_step, get_overlap
 include("windows.jl")
 include("frames.jl")
+
+export Stft, spectrum
+export get_spec
+include("stft/stft.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #

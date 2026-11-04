@@ -10,7 +10,6 @@ struct StftSetup{T<:AbstractFloat} <: AbstractSetup
     spectrum::Base.Callable
     window::Vector{T}
     offset::Int
-    scale::T
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -32,15 +31,12 @@ Build one with [`Stft(frames; nfft, spectrum)`](@ref Stft(::Frames)) or
 (`Float64` ranges keep a twice-precision step), so that `get_freq` is
 type-stable; write `Stft{T}` to match any of them.
 """
-struct Stft{T<:AbstractFloat, R<:StepRangeLen{T}} <: AbstractSpectrogram{T}
+struct Stft{T<:AbstractFloat, R<:StepRangeLen{Int}} <: AbstractSpectrogram{T}
     spec::Matrix{T}
     freq::R
     frames::Frames{T}
     info::StftSetup{T}
-    cplx::Maybe{Matrix{Complex{T}}}
 end
-Stft{T}(spec, freq::R, frames, info, cplx=nothing) where {T<:AbstractFloat, R<:StepRangeLen{T}} =
-    Stft{T, R}(spec, freq, frames, info, cplx)
 
 # ---------------------------------------------------------------------------------------- #
 #                                         get stft                                         #
@@ -60,11 +56,6 @@ plus a few `nfft`-length buffers.
 - `nfft::Int`: FFT size, must be `≥ winsize` (default: `winsize`). Zero
   padding interpolates the spectrum; frequency spacing is `sr / nfft`.
 - `spectrum::Base.Callable`: `power` (default) or `magnitude`
-- `scale::Real=1`: multiply the spectrum by a constant (`1/nfft` reproduces
-  python_speech_features' `powspec`)
-- `keep_complex::Bool=false`: also keep the complex STFT for
-  [`get_complex`](@ref) (otherwise it is recomputed on request); the real
-  spectrogram is then derived from it
 
 # Throws
 `ArgumentError` if `nfft < winsize` or the frames do not overlap.
@@ -83,8 +74,6 @@ function Stft(
     frames::Frames{T};
     nfft::Int=get_winsize(frames),
     spectrum::Base.Callable=power,
-    scale::Real=1,
-    keep_complex::Bool=false,
 ) where {T<:AbstractFloat}
     sr = get_sr(frames)
     winsize = get_winsize(frames)
@@ -95,18 +84,10 @@ function Stft(
     spectrum in (power, magnitude) || throw(ArgumentError("spectrum must be `power` " *
         "or `magnitude`, got $spectrum"))
 
-    cplx = nothing
-    if keep_complex
-        cplx = Matrix{Complex{T}}(undef, _onesided_length(nfft), length(frames))
-        _stft!(cplx, frames, nfft, identity)
-        spec = spectrum(cplx)
-    else
-        spec = Matrix{T}(undef, _onesided_length(nfft), length(frames))
-        _stft!(spec, frames, nfft, spectrum)
-    end
-    scale == 1 || (spec .*= T(scale))
+    spec = Matrix{T}(undef, _onesided_length(nfft), length(frames))
+    _stft!(spec, frames, nfft, spectrum, get_window(frames))
 
-    freq = (0:size(spec, 1)-1) .* (T(sr) / T(nfft))
+    freq = (0:size(spec, 1)-1) .* round(Int, sr / nfft)
     info = StftSetup{T}(
         sr,
         nfft,
@@ -115,26 +96,10 @@ function Stft(
         overlap,
         spectrum,
         get_window(frames),
-        get_offset(frames),
-        T(scale)
+        get_offset(frames)
     )
 
-    return Stft{T}(spec, freq, frames, info, cplx)
-end
-
-"""
-    get_complex(s::Stft) -> Matrix{Complex}
-
-The complex one-sided STFT `X[k, j] = Σ_n w[n] x_j[n] e^{-2πi k n / nfft}`,
-`bins × frames`: the matrix kept with `keep_complex=true`, otherwise
-recomputed from the frames. The `scale` keyword of `Stft` applies to the
-real spectrogram only.
-"""
-function get_complex(s::Stft{T}) where T
-    c = s.cplx                   # a local binding lets inference narrow the Union
-    isnothing(c) || return c
-    C = Matrix{Complex{T}}(undef, get_nbins(s), get_nframes(s))
-    return _stft!(C, s.frames, get_nfft(s), identity)
+    return Stft{T,typeof(freq)}(spec, freq, frames, info)
 end
 
 """
@@ -151,33 +116,33 @@ stft = Stft(audio; winsize=1024, winstep=512, type=hamming, nfft=2048, spectrum=
 ```
 """
 function Stft(
-    audio::Vector{T},
+    data::Vector{T},
     sr::Int;
+    type::Base.Callable=hanning,
     winsize::Int=sr ≤ 8000 ? 256 : 512,
     winstep::Int=winsize ÷ 2,
-    win::Maybe{NamedTuple}=nothing,
-    type::Base.Callable=hanning,
+    norm::Bool=false,
     periodic::Bool=true,
     center::Bool=false,
     pad_mode::Symbol=:constant,
-    preemph::Real=0,
-    dc_removal::Bool=false,
     pad_end::Bool=false,
+    preemph::Real=0.0,
+    dc_removal::Bool=false,
     kwargs...
 ) where {T<:AbstractFloat}
     frames = Frames(
-        audio,
+        data,
         sr;
+        type,
         winsize,
         winstep,
-        win,
-        type,
+        norm,
         periodic,
         center,
         pad_mode,
+        pad_end,
         preemph,
-        dc_removal,
-        pad_end
+        dc_removal
     )
     return Stft(frames; kwargs...)
 end
@@ -194,7 +159,6 @@ Base.eltype(::Stft{T}) where T = T
 
 The spectrogram as stored: `bins × frames` (same as [`get_spec`](@ref)).
 """
-@inline get_data(s::Stft) = s.spec
 @inline get_spec(s::Stft) = s.spec
 
 """
@@ -231,9 +195,8 @@ FFT size. The one-sided spectrum has `nfft ÷ 2 + 1` bins.
 `power` or `magnitude`.
 """
 @inline get_spectrum(s::Stft) = s.info.spectrum
-
 @inline get_winsize(s::Stft) = s.info.winsize
-@inline get_step(s::Stft) = s.info.winstep
+@inline get_winstep(s::Stft) = s.info.winstep
 @inline get_overlap(s::Stft) = s.info.overlap
 @inline get_offset(s::Stft) = s.info.offset
 
@@ -250,7 +213,7 @@ The time-domain analysis window.
 The frames the transform was computed from.
 """
 @inline get_frames(s::Stft) = s.frames
-@inline get_parent(s::Stft) = s.frames
+
 @inline get_energy(s::Stft) = get_energy(s.frames)
 
 # exact bin arithmetic for the FFT grid (MATLAB parity)
@@ -274,7 +237,7 @@ function Base.show(io::IO, s::Stft{T}) where T
 end
 
 function Base.show(io::IO, ::MIME"text/plain", s::Stft{T}) where T
-    nfreqs, nframes = size(get_data(s))
+    nfreqs, nframes = size(get_spec(s))
     println(io, "Stft{$T}")
     println(io, "    Sample rate:     $(s.info.sr) Hz")
     println(io, "    Frames:          $nframes")
@@ -319,12 +282,19 @@ end
 # analysis window (the frames' own by default; reassignment passes the
 # derivative and time-weighted windows); `spectrum=identity` with a complex
 # `spec` gives the complex STFT.
-function _stft!(spec::AbstractMatrix, frames::Frames{T}, nfft::Int, spectrum::Base.Callable,
-                w::AbstractVector{T}=get_window(frames)) where T
+function _stft!(
+    spec::Matrix{T},
+    frames::Frames{T},
+    nfft::Int,
+    spectrum::Base.Callable,
+    w::Vector{T}
+) where {T<:AbstractFloat}
     ws = length(w)
     n  = size(spec, 2)
     n == 0 && return spec
+
     plan = plan_rfft(zeros(T, nfft))
+
     Threads.@threads for chunk in _chunks(n)
         buf = zeros(T, nfft)
         out = Vector{Complex{T}}(undef, _onesided_length(nfft))
@@ -340,6 +310,7 @@ function _stft!(spec::AbstractMatrix, frames::Frames{T}, nfft::Int, spectrum::Ba
             end
         end
     end
+
     return spec
 end
 

@@ -5,6 +5,8 @@ authors = ["Riccardo PASINI"]
 
 [deps]
 DSP = "717857b8-e6f2-59f4-9121-6e50c889abd2"
+FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 Reexport = "189a3867-3050-52da-a836-e630ba90ab69"
 Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 libsndfile_jll = "5bf562c0-5a39-5b4f-b979-f64ac885830c"
@@ -12,6 +14,8 @@ mpg123_jll = "3205ef68-7822-558b-ad0d-1b4740f12437"
 
 [compat]
 DSP = "0.8"
+FFTW = "1.10.0"
+LinearAlgebra = "1.13.0"
 Reexport = "1.2.2"
 Statistics = "1"
 julia = "1.11"
