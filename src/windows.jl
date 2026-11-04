@@ -71,8 +71,8 @@ gauss(n::Int; α::Real=2.5) = n == 1 ? [1.0] :
 
 # availables window functions from package DSP, plus povey and the audioFlux ones
 const AVAIL_WINDOWS = (
-    rect, hanning, hamming, cosine, lanczos, triang,
-    bartlett, bartlett_hann, blackman, povey, bohman, kaiser, gauss, point, triangular, etsi
+    rect, hanning, hamming, cosine, lanczos, triang, bartlett, bartlett_hann,
+    blackman, povey, bohman, kaiser, gauss, point, triangular, etsi
 )
 
 # a periodic window of length n is the symmetric window of length n+1 without

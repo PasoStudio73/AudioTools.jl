@@ -208,13 +208,19 @@ windowing) into `buf`, which must have length `get_size(f)`.
     @inbounds copyto!(buf, 1, x, s, n)
     if f.info.dc_removal
         μ = zero(T)
-        @inbounds for j in 1:n; μ += buf[j]; end
+        @inbounds for j in 1:n
+            μ += buf[j]
+        end
         μ /= n
-        @inbounds for j in 1:n; buf[j] -= μ; end
+        @inbounds for j in 1:n
+            buf[j] -= μ
+        end
     end
     k = T(f.info.preemph)
     if !iszero(k)
-        @inbounds for j in n:-1:2; buf[j] -= k * buf[j-1]; end
+        @inbounds for j in n:-1:2
+            buf[j] -= k * buf[j-1]
+        end
         @inbounds buf[1] *= (one(T) - k)
     end
     return buf
@@ -260,15 +266,15 @@ function get_energy(f::Frames{T}) where {T<:AbstractFloat}
         acc = zero(T)
         if f.info.dc_removal
             μ = zero(T)
-            for j in s:s+n-1
+            @inbounds for j in s:s+n-1
                 μ += x[j]
             end
             μ /= n
-            for j in s:s+n-1
+            @inbounds for j in s:s+n-1
                 acc += (x[j] - μ)^2
             end
         else
-            for j in s:s+n-1
+            @inbounds for j in s:s+n-1
                 acc += x[j]^2
             end
         end
