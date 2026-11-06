@@ -80,7 +80,7 @@ A frequency range in Hz, as a tuple `(min, max)` of integers.
 fr::FreqRange = (20, 20000)
 ```
 """
-const  FreqRange = Tuple{T, T} where {T<:Int}
+const FreqRange = Tuple{T, T} where {T<:Int}
 
 """
     get_low(fr), get_hi(fr)
@@ -105,7 +105,7 @@ include("audio/libsndfile.jl")
 include("audio/mpg123.jl")
 include("audio/audiofile.jl")
 
-export Frames, povey
+export Frames, povey, make_window
 export get_size, get_step, get_overlap
 include("windows.jl")
 include("frames.jl")

@@ -120,7 +120,7 @@ function Frames(
         "Audio length ($n samples) is shorter than window size ($winsize)"))
 
     starts = 1:winstep:(n - winsize + 1)
-    window = _make_window(T, type, winsize, periodic)
+    window = make_window(T, type, winsize, periodic)
     info = FramesSetup{T}(
         sr,
         type,

@@ -75,9 +75,33 @@ const AVAIL_WINDOWS = (
     blackman, povey, bohman, kaiser, gauss, point, triangular, etsi
 )
 
-# a periodic window of length n is the symmetric window of length n+1 without
-# its last sample; this is MATLAB's `"periodic"` definition for every n.
-function _make_window(
+"""
+    make_window(T::Type{<:AbstractFloat}, type, n::Int, periodic::Bool) -> Vector{T}
+
+Analysis window of `n` samples with element type `T`.
+
+`type` is the window function, one of `rect`, `hanning`, `hamming`, `cosine`,
+`lanczos`, `triang`, `bartlett`, `bartlett_hann`, `blackman` (from DSP.jl),
+[`povey`](@ref), [`bohman`](@ref), [`kaiser`](@ref), [`gauss`](@ref),
+[`point`](@ref), [`triangular`](@ref) and [`etsi`](@ref). Windows with a shape
+parameter use their default (`kaiser`: `β=5`, `gauss`: `α=2.5`).
+
+With `periodic=true` the window is periodic (DFT-even), MATLAB's `"periodic"`: the
+symmetric window of length `n + 1` without its last sample. This is the usual choice
+for spectral analysis (STFT): a periodic Hann window, for example, sums to a constant
+over frames overlapping by half. With
+`periodic=false` it is the symmetric window of length `n`, as used for filter design
+and by Kaldi (`povey`).
+
+Throws an `ArgumentError` if `type` is not one of the windows above.
+
+# Examples
+```julia
+w = make_window(Float32, hanning, 512, true)   # periodic Hann, 512 samples
+w = make_window(Float64, povey, 400, false)    # Kaldi's window, symmetric
+```
+"""
+function make_window(
     ::Type{T},
     type::Base.Callable,
     n::Int,
