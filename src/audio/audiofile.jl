@@ -80,6 +80,8 @@ function AudioFile(
     path::String;
     sr::Int=0,
     norm::Bool=false,
+    start::Int=1,
+    duration::Int=0,
     resolution::Type{T}=Float32
 )::AudioFile{T} where {T<:AbstractFloat}
     resolution <: AbstractFloat ||
@@ -90,7 +92,9 @@ function AudioFile(
         _read_mp3(resolution, path) :
         _read_sndfile(resolution, path)
 
-    return AudioFile(data, origin_sr; norm, new_sr=sr, path)
+    duration === 0 && (duration = length(data))
+
+    return AudioFile(data[start:start+duration-1], origin_sr; norm, new_sr=sr, path)
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -154,7 +158,6 @@ end
 
 function Base.show(io::IO, ::MIME"text/plain", a::AudioFile{T}) where T
     println(io, "AudioFile{$T}")
-    isempty(a.path) || println(io, "  Path:        $(a.path)")
     println(io, "  Samples:     $(length(a))")
     println(io, "  Sample rate: $(a.sr) Hz" * (a.sr == a.origin_sr ?
         "" : " (resampled from $(a.origin_sr) Hz)"))
