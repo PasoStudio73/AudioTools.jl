@@ -117,6 +117,9 @@ include("stft/stft.jl")
 export LinSpec
 include("stft/lin_spec.jl")
 
+export ProsodySetup
+include("prosody/prosody.jl")
+
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #
 # ---------------------------------------------------------------------------------------- #
