@@ -20,6 +20,9 @@ mutable struct SF_INFO
 end
 SF_INFO() = SF_INFO(0, 0, 0, 0, 0, 0)
 
+# ---------------------------------------------------------------------------------------- #
+#                                          utils                                           #
+# ---------------------------------------------------------------------------------------- #
 function _sf_strerror(ptr::Ptr{Cvoid})
     s = ccall((:sf_strerror, libsndfile), Ptr{Cchar}, (Ptr{Cvoid},), ptr)
     return s === C_NULL ? "unknown libsndfile error" : unsafe_string(s)
@@ -46,30 +49,61 @@ _sf_readf(ptr, dest::Matrix{Float32}, n) = ccall(
 _sf_readf(ptr, dest::Matrix{Float64}, n) = ccall(
     (:sf_readf_double, libsndfile), Int, (Ptr{Cvoid}, Ptr{Float64}, Int), ptr, dest, n)
 
-# read a whole file as a mono Vector{T}; samples are scaled to [-1, 1).
+_sf_seek(ptr, frames::Int) = ccall(
+    (:sf_seek, libsndfile), Int, (Ptr{Cvoid}, Int, Cint), ptr, frames, Cint(0))  # SEEK_SET
+
+# number of frames to read for a (start, duration) request on a file of `nfr` frames
+function _check_segment(path::String, nfr::Int, start::Int, duration::Int)
+    start ≥ 1 || throw(ArgumentError("start must be ≥ 1, got $start"))
+    duration ≥ 0 || throw(ArgumentError("duration must be ≥ 0, got $duration"))
+
+    avail = max(nfr - start + 1, 0)
+    iszero(duration) && return avail
+    duration ≤ avail || throw(ArgumentError("'$path' has $nfr frames: cannot read " *
+        "$duration from frame $start"))
+
+    return duration
+end
+
+# ---------------------------------------------------------------------------------------- #
+#                                           read                                           #
+# ---------------------------------------------------------------------------------------- #
+# read `duration` frames from frame `start` (1-based) as a mono Vector{T}; samples are
+# scaled to [-1, 1). `duration = 0` reads to the end of the file. Only the requested
+# frames are decoded: libsndfile seeks to `start` without reading what precedes it.
 # Multi-channel files are averaged to mono (see `to_mono`): the whole Audio911
 # analysing pipeline is intended to work exclusively on mono signals.
-function _read_sndfile(::Type{T}, path::String) where {T<:AbstractFloat}
+function _read_sndfile(
+    ::Type{T},
+    path::String;
+    start::Int=1,
+    duration::Int=0
+) where {T<:AbstractFloat}
     info = SF_INFO()
     ptr  = _sf_open(path, info)
     try
         nch = Int(info.channels)
         nfr = Int(info.frames)
+        n = _check_segment(path, nfr, start, duration)
+        start > 1 && _sf_seek(ptr, start - 1) < 0 && throw(ArgumentError(
+            "libsndfile could not seek '$path': $(_sf_strerror(ptr))"))
+
         # libsndfile delivers interleaved frames: (channels × frames) column-major
-        buf = Matrix{T}(undef, nch, max(nfr, 0))
-        got = nfr > 0 ? Int(_sf_readf(ptr, buf, nfr)) : 0
-        data = Matrix{T}(undef, got, nch)
-        @inbounds for c in 1:nch, i in 1:got
-            data[i, c] = buf[c, i]
-        end
-        # mono mixdown: average channels, then continue with a Vector
-        size(data, 2) > 1 && (data = to_mono(data))
-        return vec(data), Int(info.samplerate)
+        buf = Matrix{T}(undef, nch, n)
+        got = n > 0 ? Int(_sf_readf(ptr, buf, n)) : 0
+        got === n || throw(ArgumentError("libsndfile read $got of $n frames from '$path'"))
+        # mono: the (1 × n) buffer already is the signal, no copy
+        nch === 1 && return vec(buf), Int(info.samplerate)
+        # mono mixdown: average channels straight from the interleaved buffer
+        return vec(mean(buf; dims=1)), Int(info.samplerate)
     finally
         _sf_close(ptr)
     end
 end
 
+# ---------------------------------------------------------------------------------------- #
+#                                          wrtite                                          #
+# ---------------------------------------------------------------------------------------- #
 _sf_writef(ptr, src::Vector{Float32}) = ccall(
     (:sf_writef_float, libsndfile),
     Int,

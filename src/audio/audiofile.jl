@@ -53,7 +53,14 @@ function AudioFile(
 end
 
 """
-    AudioFile(path::String; sr=0, norm=false, format=Float32) -> AudioFile
+    AudioFile(
+        path::String;
+        sr=0,
+        norm=false,
+        start=1,
+        duration=0,
+        resolution=Float32
+    ) -> AudioFile
 
 Load a WAV, FLAC, OGG (Vorbis) or MP3 file as a mono signal (multi-channel
 files are averaged to mono). The format is taken from the extension and
@@ -64,15 +71,18 @@ MATLAB's `audioread`).
 # Keyword Arguments
 - `sr::Int=0`: resample to this rate (`0` keeps the file's rate)
 - `norm::Bool=false`: peak-normalise the samples to 1
-- `format::Type=Float32`: element type, `Float32` or `Float64`
+- `start::Int=1`: first frame to read (1-based, at the file's own rate)
+- `duration::Int=0`: number of frames to read from `start` (`0` reads to the end);
+  only these frames are decoded, the rest of the file is skipped
+- `resolution::Type=Float32`: element type, `Float32` or `Float64`
 
 Processing order: format conversion, mono mixdown, resampling, normalisation.
 
 # Examples
 ```julia
-audio = AudioFile("speech.wav")                           # Float32, original rate
-audio = AudioFile("speech.wav"; sr=16000, format=Float64) # resampled, Float64
-audio = AudioFile("music.mp3"; norm=true)                 # peak-normalised
+audio = AudioFile("speech.wav")                               # Float32, original rate
+audio = AudioFile("speech.wav"; sr=16000, resolution=Float64) # resampled, Float64
+audio = AudioFile("music.mp3"; norm=true)                     # peak-normalised
 get_data(audio), get_sr(audio)
 ```
 """
@@ -89,12 +99,10 @@ function AudioFile(
 
     fmt = detect_format(path)
     data, origin_sr = fmt === :mp3 ?
-        _read_mp3(resolution, path) :
-        _read_sndfile(resolution, path)
+        _read_mp3(resolution, path; start, duration) :
+        _read_sndfile(resolution, path; start, duration)
 
-    duration === 0 && (duration = length(data))
-
-    return AudioFile(data[start:start+duration-1], origin_sr; norm, new_sr=sr, path)
+    return AudioFile(data, origin_sr; norm, new_sr=sr, path)
 end
 
 # ---------------------------------------------------------------------------------------- #
