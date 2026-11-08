@@ -58,3 +58,15 @@ function PitchTrack(
 ) where{T<:AbstractFloat,P<:AbstractPitchAlgo}
     _calc_pitch(algo, data, sr; kwargs...)
 end
+
+# ---------------------------------------------------------------------------------------- #
+#                                      common utils                                        #
+# ---------------------------------------------------------------------------------------- #
+# Zero-pad `data` by `pad` samples on each side (as T).
+function _padded(data::Vector{T}, n::Int, pad::Int) where {T<:AbstractFloat}
+    xpad = zeros(T, n + 2pad)
+    for i in eachindex(data)
+        xpad[pad + i] = data[i]
+    end
+    return xpad
+end

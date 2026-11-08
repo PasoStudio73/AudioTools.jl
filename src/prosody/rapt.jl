@@ -106,15 +106,6 @@ function _check_args(
     return nothing
 end
 
-# Zero-pad `data` by `pad` samples on each side (as T).
-function _padded(data::Vector{T}, n::Int, pad::Int) where {T<:AbstractFloat}
-    xpad = zeros(T, n + 2pad)
-    for i in eachindex(data)
-        xpad[pad + i] = data[i]
-    end
-    return xpad
-end
-
 # Low-pass (Hann-windowed sinc, cutoff `0.45/decim` cycles/sample, zero phase)
 # and keep every `decim`-th sample, so that `y[q]` ↔ `x[1 + (q-1)*decim]`.
 function _digitalfilter(data::Vector{T}, decim::Int) where {T<:AbstractFloat}

@@ -115,6 +115,37 @@ function _check_args(
     return nothing
 end
 
+function _beta_threshold_prior(nt::Int, α::T, β::T) where {T<:AbstractFloat}
+    sub = 64
+    pdf(u) = (u ≤ 0 || u ≥ 1) ? zero(T) : exp((α - 1) * log(u) + (β - 1) * log1p(-u))
+    w = zeros(T, nt)
+    h = one(T) / (nt * sub)
+    for i in 1:nt, j in 1:sub
+        u = ((i - 1) * sub + j - T(0.5)) * h
+        w[i] += pdf(u) * h
+    end
+    return w ./ sum(w)
+end
+
+# Lag of the minimum of the first dip of d' (stored as dn[τ + 1]) below `s`
+# within [τmin, τmax]; 0 if d' never drops below `s`.
+function _first_dip_min(dn::Vector{T}, τmin::Int, τmax::Int, s::T) where {T<:AbstractFloat}
+    τ = τmin
+    @inbounds while τ ≤ τmax && dn[τ + 1] ≥ s
+        τ += 1
+    end
+    τ > τmax && return 0
+    best = τ
+    @inbounds while τ ≤ τmax && dn[τ + 1] < s
+        dn[τ + 1] < dn[best + 1] && (best = τ)
+        τ += 1
+    end
+    return best
+end
+
+# ---------------------------------------------------------------------------------------- #
+#                                         pyin                                             #
+# ---------------------------------------------------------------------------------------- #
 """
     pyin(data, sr; fmin=50, fmax=400, hop=0.01, window=2/fmin, kwargs...) -> PitchTrack
 
@@ -175,199 +206,180 @@ function _calc_pitch(
         switch_prob,
         yin_trust
     )
+    n_thresholds, beta_params = setup.n_thresholds, setup.beta_params
 
     n = length(data)
     nframes = n === 0 ? 0 : (n - 1) ÷ winstep + 1
     nframes == 0 && return PitchTrack(T[], T[], Bool[], T[], setup)
 
-    # W = max(2, round(Int, window * sr))
-    # τmin = max(2, floor(Int, sr / fmax))
-    # τmax = ceil(Int, sr / fmin)
-    # span = W + τmax + 1
-    # P = span + 1
-    # xp = _padded(data, P)
-    # gpow = sum(abs2, xp) / max(n, 1)
-    # efloor = max(span * gpow * 1e-10, floatmin(T))
+    diffsize = max(2, round(Int, window * sr))
+    kmin = max(2, floor(Int, sr / fmax))
+    kmax = ceil(Int, sr / fmin)
+    span = diffsize + kmax + 1
+    pad = span + 1
+    xpad = _padded(data, n, pad)
+    signal_power = sum(abs2, xpad) / max(n, 1)
+    efloor = max(span * signal_power * T(1e-10), floatmin(T))
 
-    # prior = _beta_threshold_prior(Int(n_thresholds), T(beta_params[1]), T(beta_params[2]))
-    # thr = [i / n_thresholds for i in 1:n_thresholds]
+    prior = _beta_threshold_prior(Int(n_thresholds), beta_params[1], beta_params[2])
+    thr = [T(i / n_thresholds) for i in 1:n_thresholds]
 
-    # # --- stage 1: candidates per frame ---------------------------------------
-    # cand_f = Vector{Vector{T}}(undef, nframes)
-    # cand_p = Vector{Vector{T}}(undef, nframes)
-    # vprob = zeros(T, nframes)
-    # d = zeros(T, τmax + 2)       # d[τ+1] for τ = 0..τmax+1
-    # dn = zeros(T, τmax + 2)
-    # for f in 1:nframes
-    #     c = P + 1 + (f - 1) * winstep
-    #     s = c - span ÷ 2
-    #     e = 0.0
-    #     @inbounds for i in s:(s + span - 1)
-    #         e += xp[i]^2
-    #     end
-    #     if e ≤ efloor
-    #         cand_f[f] = T[]; cand_p[f] = T[]
-    #         continue
-    #     end
-    #     # difference function
-    #     @inbounds for τ in 1:(τmax + 1)
-    #         acc = 0.0
-    #         @simd for j in s:(s + W - 1)
-    #             acc += (xp[j] - xp[j + τ])^2
-    #         end
-    #         d[τ + 1] = acc
-    #     end
-    #     # cumulative mean normalized difference
-    #     dn[1] = 1.0
-    #     run = 0.0
-    #     @inbounds for τ in 1:(τmax + 1)
-    #         run += d[τ + 1]
-    #         dn[τ + 1] = run > 0 ? d[τ + 1] * τ / run : 1.0
-    #     end
-    #     # global minimum of d' within [τmin, τmax]
-    #     gmin = τmin
-    #     @inbounds for τ in τmin:τmax
-    #         dn[τ + 1] < dn[gmin + 1] && (gmin = τ)
-    #     end
-    #     # threshold distribution -> probability per period candidate. For each
-    #     # threshold, the candidate is the minimum of the first dip of d' below
-    #     # it (the first contiguous run of lags with d' < threshold).
-    #     probs = Dict{Int,T}()
-    #     for i in eachindex(thr)
-    #         τsel = _first_dip_min(dn, τmin, τmax, thr[i])
-    #         if τsel > 0
-    #             probs[τsel] = get(probs, τsel, 0.0) + prior[i]
-    #         else
-    #             probs[gmin] = get(probs, gmin, 0.0) + abs_min_prob * prior[i]
-    #         end
-    #     end
-    #     fr = T[]; pr = T[]
-    #     for (τ, p) in probs
-    #         δ, _ = _parabolic(dn[τ], dn[τ + 1], dn[τ + 2])
-    #         push!(fr, sr / (τ + δ))
-    #         push!(pr, p)
-    #     end
-    #     cand_f[f] = fr; cand_p[f] = pr
-    #     vprob[f] = min(sum(pr), 1.0)
-    # end
+    # stage 1: candidates per frame
+    freqs = Vector{Vector{T}}(undef, nframes)
+    probs = Vector{Vector{T}}(undef, nframes)
+    vprob = zeros(T, nframes)
+    d = zeros(T, kmax + 2)       # d[τ+1] for τ = 0..kmax+1
+    dn = zeros(T, kmax + 2)
 
-    # # --- stage 2: HMM ---------------------------------------------------------
-    # bps = Int(bins_per_semitone)
-    # M = floor(Int, 12 * bps * log2(fmax / fmin)) + 1
-    # binf = [fmin * 2^((b - 1) / (12 * bps)) for b in 1:M]
-    # tobin(fr) = clamp(round(Int, 12 * bps * log2(fr / fmin)) + 1, 1, M)
-    # dt = winstep / sr
-    # Wt = max(1, round(Int, max_transition_rate * 12 * bps * dt))   # max jump in bins
-    # # triangular transition weights, normalized per source bin
-    # logw = [log(T(Wt + 1 - abs(Δ))) for Δ in -Wt:Wt]
-    # logZ = zeros(T, M)
-    # for b in 1:M
-    #     z = 0.0
-    #     for Δ in -Wt:Wt
-    #         1 ≤ b + Δ ≤ M && (z += Wt + 1 - abs(Δ))
-    #     end
-    #     logZ[b] = log(z)
-    # end
-    # lstay = log(1 - switch_prob)
-    # lswitch = log(switch_prob)
-    # tiny = 1e-300
+    for f in 1:nframes
+        centre = pad + 1 + (f - 1) * winstep
+        start = centre - span ÷ 2
+        e = zero(T)
+        @inbounds for i in start:(start + span - 1)
+            e += xpad[i]^2
+        end
+        if e ≤ efloor
+            freqs[f] = T[]; probs[f] = T[]
+            # continue
+        end
+        # difference function
+        @inbounds for τ in 1:(kmax + 1)
+            acc = zero(T)
+            @simd for j in start:(start + diffsize - 1)
+                acc += (xpad[j] - xpad[j + τ])^2
+            end
+            d[τ + 1] = acc
+        end
+        # cumulative mean normalized difference
+        dn[1] = one(T)
+        run = zero(T)
+        @inbounds for τ in 1:(kmax + 1)
+            run += d[τ + 1]
+            dn[τ + 1] = run > 0 ? d[τ + 1] * τ / run : one(T)
+        end
 
-    # # observation log-likelihoods for frame f
-    # ov = zeros(T, M)
-    # function observe!(f)
-    #     fill!(ov, 0.0)
-    #     for (fr, p) in zip(cand_f[f], cand_p[f])
-    #         ov[tobin(fr)] += yin_trust * p
-    #     end
-    #     ou = max((1 - yin_trust * vprob[f]) / M, tiny)
-    #     for b in 1:M
-    #         ov[b] = log(max(ov[b], tiny))
-    #     end
-    #     return log(ou)
-    # end
+        # global minimum of d' within [kmin, kmax]
+        @inbounds for τ in kmin:kmax
+            dn[τ + 1] < dn[kmin + 1] && (kmin = τ)
+        end
 
-    # δv = zeros(T, M); δu = zeros(T, M)
-    # nv = similar(δv); nu = similar(δu)
-    # bp = zeros(Int32, 2M, nframes)           # back-pointers: 1..M voiced, M+1..2M unvoiced
-    # lou = observe!(1)
-    # linit = -log(2M)
-    # for b in 1:M
-    #     δv[b] = linit + ov[b]
-    #     δu[b] = linit + lou
-    # end
-    # for f in 2:nframes
-    #     lou = observe!(f)
-    #     @inbounds for b2 in 1:M
-    #         bestv = -Inf; argv = 0
-    #         bestu = -Inf; argu = 0
-    #         for b1 in max(1, b2 - Wt):min(M, b2 + Wt)
-    #             lt = logw[b2 - b1 + Wt + 1] - logZ[b1]
-    #             # to voiced b2
-    #             v = δv[b1] + lt + lstay
-    #             v > bestv && (bestv = v; argv = b1)
-    #             v = δu[b1] + lt + lswitch
-    #             v > bestv && (bestv = v; argv = M + b1)
-    #             # to unvoiced b2
-    #             v = δu[b1] + lt + lstay
-    #             v > bestu && (bestu = v; argu = M + b1)
-    #             v = δv[b1] + lt + lswitch
-    #             v > bestu && (bestu = v; argu = b1)
-    #         end
-    #         nv[b2] = bestv + ov[b2]
-    #         nu[b2] = bestu + lou
-    #         bp[b2, f] = argv
-    #         bp[M + b2, f] = argu
-    #     end
-    #     # renormalize to avoid drift
-    #     m = max(maximum(nv), maximum(nu))
-    #     δv .= nv .- m
-    #     δu .= nu .- m
-    # end
-    # # backtrack
-    # st = 0; best = -Inf
-    # for b in 1:M
-    #     δv[b] > best && (best = δv[b]; st = b)
-    #     δu[b] > best && (best = δu[b]; st = M + b)
-    # end
-    # f0 = fill(NaN, nframes)
-    # voiced = falses(nframes)
-    # for f in nframes:-1:1
-    #     if st ≤ M
-    #         voiced[f] = true
-    #         f0[f] = _pick_freq(cand_f[f], cand_p[f], st, binf[st], tobin)
-    #     end
-    #     f > 1 && (st = Int(bp[st, f]))
-    # end
-    # return PitchTrack(times, f0, Vector{Bool}(voiced), vprob)
+        # threshold distribution -> probability per period candidate. For each
+        # threshold, the candidate is the minimum of the first dip of d' below
+        # it (the first contiguous run of lags with d' < threshold).
+        lag_probs = Dict{Int,T}() # lag τ => probability mass
+        for i in eachindex(thr)
+            τsel = _first_dip_min(dn, kmin, kmax, thr[i])
+            if τsel > 0
+                lag_probs[τsel] = get(lag_probs, τsel, zero(T)) + prior[i]
+            else
+                lag_probs[kmin] = get(lag_probs, kmin, zero(T)) + abs_min_prob * prior[i]
+            end
+        end
+        cand_freqs = T[]
+        cand_probs = T[]
+        for (τ, p) in lag_probs
+            δ, _ = _parabolic(dn[τ], dn[τ + 1], dn[τ + 2])
+            push!(cand_freqs, sr / (τ + δ))
+            push!(cand_probs, p)
+        end
+        freqs[f] = cand_freqs
+        probs[f] = cand_probs
+        vprob[f] = min(sum(cand_probs), one(T))
+    end
+
+    # stage 2: HMM over pitch bins, each either voiced or unvoiced
+    # state b = voiced in bin b, state nbins + b = unvoiced in bin b
+    nbins = floor(Int, 12 * bins_per_semitone * log2(fmax / fmin)) + 1
+    bin_freqs = [T(fmin * 2^((b - 1) / (12 * bins_per_semitone))) for b in 1:nbins]
+    freq_to_bin(freq) =
+        clamp(round(Int, 12 * bins_per_semitone * log2(freq / fmin)) + 1, 1, nbins)
+    max_jump =
+        max(1, round(Int, max_transition_rate * 12 * bins_per_semitone * winstep / sr))
+
+    # triangular transition weights, normalized per source bin
+    log_jump_weight = [log(T(max_jump + 1 - abs(jump))) for jump in -max_jump:max_jump]
+    log_norm = zeros(T, nbins)
+
+    for b in 1:nbins
+        norm = zero(T)
+        for jump in -max_jump:max_jump
+            1 ≤ b + jump ≤ nbins && (norm += max_jump + 1 - abs(jump))
+        end
+        log_norm[b] = log(norm)
+    end
+    log_stay = log(1 - switch_prob)
+    log_switch = log(switch_prob)
+    prob_floor = T(1e-300)
+
+    # observation log-likelihoods for frame f: fills voiced_loglik, returns the unvoiced one
+    voiced_loglik = zeros(T, nbins)
+    function observe!(f)
+        fill!(voiced_loglik, zero(T))
+        for (freq, prob) in zip(freqs[f], probs[f])
+            voiced_loglik[freq_to_bin(freq)] += yin_trust * prob
+        end
+        unvoiced_prob = max((1 - yin_trust * vprob[f]) / nbins, prob_floor)
+        for b in 1:nbins
+            voiced_loglik[b] = log(max(voiced_loglik[b], prob_floor))
+        end
+        return log(unvoiced_prob)
+    end
+
+    # Viterbi (maximizes log-probability)
+    prev_voiced = zeros(T, nbins); prev_unvoiced = zeros(T, nbins)
+    cur_voiced = similar(prev_voiced); cur_unvoiced = similar(prev_unvoiced)
+    backptr = zeros(Int32, 2nbins, nframes)
+    unvoiced_loglik = observe!(1)
+    log_init = -log(2nbins)
+    for b in 1:nbins
+        prev_voiced[b] = log_init + voiced_loglik[b]
+        prev_unvoiced[b] = log_init + unvoiced_loglik
+    end
+
+    for f in 2:nframes
+        unvoiced_loglik = observe!(f)
+        @inbounds for cur_bin in 1:nbins
+            best_voiced = -Inf; best_voiced_prev = 0
+            best_unvoiced = -Inf; best_unvoiced_prev = 0
+            for prev_bin in max(1, cur_bin - max_jump):min(nbins, cur_bin + max_jump)
+                log_trans = log_jump_weight[cur_bin - prev_bin + max_jump + 1] - log_norm[prev_bin]
+                # voiced now
+                via = prev_voiced[prev_bin] + log_trans + log_stay
+                via > best_voiced && (best_voiced = via; best_voiced_prev = prev_bin)
+                via = prev_unvoiced[prev_bin] + log_trans + log_switch
+                via > best_voiced && (best_voiced = via; best_voiced_prev = nbins + prev_bin)
+                # unvoiced now
+                via = prev_unvoiced[prev_bin] + log_trans + log_stay
+                via > best_unvoiced && (best_unvoiced = via; best_unvoiced_prev = nbins + prev_bin)
+                via = prev_voiced[prev_bin] + log_trans + log_switch
+                via > best_unvoiced && (best_unvoiced = via; best_unvoiced_prev = prev_bin)
+            end
+            cur_voiced[cur_bin] = best_voiced + voiced_loglik[cur_bin]
+            cur_unvoiced[cur_bin] = best_unvoiced + unvoiced_loglik
+            backptr[cur_bin, f] = best_voiced_prev
+            backptr[nbins + cur_bin, f] = best_unvoiced_prev
+        end
+        # renormalize to avoid drift
+        peak = max(maximum(cur_voiced), maximum(cur_unvoiced))
+        prev_voiced .= cur_voiced .- peak
+        prev_unvoiced .= cur_unvoiced .- peak
+    end
+
+    # backtrack
+    state = 0; best = -Inf
+    for b in 1:nbins
+        prev_voiced[b] > best && (best = prev_voiced[b]; state = b)
+        prev_unvoiced[b] > best && (best = prev_unvoiced[b]; state = nbins + b)
+    end
+    f0 = zeros(T, nframes)
+    voiced = falses(nframes)
+    for f in nframes:-1:1
+        if state ≤ nbins
+            voiced[f] = true
+            f0[f] = _pick_freq(freqs[f], probs[f], state, bin_freqs[state], freq_to_bin)
+        end
+        f > 1 && (state = Int(backptr[state, f]))
+    end
+
+    return PitchTrack(f0, Vector{Bool}(voiced), vprob, setup)
 end
-
-# Lag of the minimum of the first dip of d' (stored as dn[τ + 1]) below `s`
-# within [τmin, τmax]; 0 if d' never drops below `s`.
-# function _first_dip_min(dn::Vector{T}, τmin::Int, τmax::Int, s::T)
-#     τ = τmin
-#     @inbounds while τ ≤ τmax && dn[τ + 1] ≥ s
-#         τ += 1
-#     end
-#     τ > τmax && return 0
-#     best = τ
-#     @inbounds while τ ≤ τmax && dn[τ + 1] < s
-#         dn[τ + 1] < dn[best + 1] && (best = τ)
-#         τ += 1
-#     end
-#     return best
-# end
-
-# Frequency for a decoded voiced bin: the most probable candidate in that bin
-# (or an adjacent one), else the bin centre.
-# function _pick_freq(fr, pr, b, fb, tobin)
-#     best = 0.0; out = fb
-#     for radius in 0:1
-#         for (f, p) in zip(fr, pr)
-#             if abs(tobin(f) - b) == radius && p > best
-#                 best = p; out = f
-#             end
-#         end
-#         best > 0 && return out
-#     end
-#     return out
-# end
