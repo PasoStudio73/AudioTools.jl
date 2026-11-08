@@ -59,8 +59,9 @@ function _digitalfilter(data::Vector{T}, decim::Int) where {T<:AbstractFloat}
     half = 8decim
     win = hanning(2half + 3)[2:(end-1)] # Hann without zero ends
     # cutoff relative to Nyquist
-    h = DSP.digitalfilter(DSP.Lowpass(0.9 / decim), DSP.FIRWindow(win))
-    return T.(DSP.resample(data, 1 // decim, h))
+    h = T.(DSP.digitalfilter(DSP.Lowpass(0.9 / decim), DSP.FIRWindow(win)))
+    # DSP.resample is inferred as AbstractVector: assert the concrete type
+    return DSP.resample(data, 1 // decim, h)::Vector{T}
 end
 
 # Copy x[start:start+span-1] into y (zero outside the array), subtract the mean of the
@@ -242,6 +243,8 @@ function _calc_pitch(
     n_cands::Integer=20
 ) where {T<:AbstractFloat}
     cand_thresh, lag_weight = T(cand_thresh), T(lag_weight)
+    trans_cost, trans_amp, trans_spec = T(trans_cost), T(trans_amp), T(trans_spec)
+    voice_bias, freq_weight, double_cost = T(voice_bias), T(freq_weight), T(double_cost)
     _check_args(sr, fmin, fmax, winstep, window, cand_thresh, n_cands)
 
     # They're internals in the reference implementation

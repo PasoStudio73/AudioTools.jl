@@ -120,10 +120,10 @@ include("stft/stft.jl")
 export LinSpec
 include("stft/lin_spec.jl")
 
-export PitchTrack, Rapt
+export PitchTrack, Rapt, Pyin
 include("prosody/pitch.jl")
 include("prosody/rapt.jl")
-# include("prosody/prosody.jl")
+include("prosody/pyin.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #
