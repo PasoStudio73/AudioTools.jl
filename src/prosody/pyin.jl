@@ -33,15 +33,55 @@ struct PyinSetup{T<:AbstractFloat} <: AbstractSetup
     fmax::Int
     winstep::Int
     window::T
-    cand_thresh::T
-    lag_weight::T
-    freq_weight::T
-    trans_cost::T
-    trans_amp::T
-    trans_spec::T
-    voice_bias::T
-    double_cost::T
-    n_cands::Int
+    n_thresholds::Int
+    beta_params::Tuple{T,T}
+    abs_min_prob::T
+    bins_per_semitone::Int
+    max_transition_rate::T
+    switch_prob::T
+    yin_trust::T
+
+    function PyinSetup{T}(
+        sr::Int,
+        fmin::Int,
+        fmax::Int,
+        winstep::Int,
+        window::Int,
+        n_thresholds::Int,
+        beta_params::Tuple{Real,Real},
+        abs_min_prob::Real,
+        bins_per_semitone::Int,
+        max_transition_rate::Real,
+        switch_prob::Real,
+        yin_trust::Real
+    ) where {T<:AbstractFloat}
+        _check_args(
+            sr,
+            fmin,
+            fmax,
+            winstep,
+            window,
+            n_thresholds,
+            beta_params,
+            bins_per_semitone,
+            switch_prob,
+            yin_trust
+        )
+        new{T}(
+            sr,
+            fmin,
+            fmax,
+            winstep,
+            window,
+            n_thresholds,
+            beta_params,
+            abs_min_prob,
+            bins_per_semitone,
+            max_transition_rate,
+            switch_prob,
+            yin_trust
+        )
+    end
 end
 
 struct Pyin <: AbstractPitchAlgo end
@@ -112,7 +152,7 @@ function _calc_pitch(
     fmin::Int=50,
     fmax::Int=400,
     winstep::Int=round(Int, 0.01 * sr),
-    window::Real=2 / fmin,
+    window::Int=round(Int, 0.2 * fmin),
     n_thresholds::Int=100,
     beta_params::Tuple{Real,Real}=(2.0, 18.0),
     abs_min_prob::Real=0.01,
@@ -121,19 +161,21 @@ function _calc_pitch(
     switch_prob::Real=0.01,
     yin_trust::Real=0.5
 ) where {T<:AbstractFloat}
-    beta_params, switch_prob, yin_trust = T.(beta_params), T(switch_prob), T(yin_trust)
-    _check_args(
+    setup = PyinSetup{T}(
         sr,
         fmin,
         fmax,
-        hop,
+        winstep,
         window,
         n_thresholds,
         beta_params,
+        abs_min_prob,
         bins_per_semitone,
+        max_transition_rate,
         switch_prob,
         yin_trust
     )
+
 
     # n = length(data)
     # nframes = n === 0 ? 0 : (n - 1) ÷ winstep + 1
