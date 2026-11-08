@@ -114,7 +114,7 @@ end
 # Vertex of the parabola through (-1, ym), (0, y0), (1, yp): (offset, value).
 @inline function _parabolic(ym::T, y0::T, yp::T) where {T<:AbstractFloat}
     den = ym - 2y0 + yp
-    if iszero || !isfinite(den)
+    if iszero(den) || !isfinite(den)
         return zero(T), y0
     end
     δ = T(0.5) * (ym - yp) / den
@@ -135,8 +135,8 @@ function _win_autocorr(
     seg = Vector{T}(undef, size)
     @inbounds for i in 1:size
         j = start + i - 1
-        cur = 1 <= j <= length(x) ? x[j] : zero(T)
-        prv = 1 <= j - 1 <= length(x) ? x[j - 1] : zero(T)
+        cur = 1 ≤ j ≤ length(x) ? x[j] : zero(T)
+        prv = 1 ≤ j - 1 ≤ length(x) ? x[j - 1] : zero(T)
         seg[i] = win[i] * (cur - preemph * prv)
     end
     r = zeros(T, order + 1)
@@ -260,7 +260,7 @@ function _calc_pitch(
     kmax = ceil(Int, sr / fmin)
     decim = max(1, round(Int, sr / (4 * fmax))) # decimation factor
     fds = round(Int, sr / decim)
-    nds = max(4, window * fds)
+    nds = max(4, round(Int, corrsize / decim))
     kmin_ds = max(2, floor(Int, fds / fmax))
     kmax_ds = ceil(Int, fds / fmin)
     half_width = decim + 1 # refinement half-width
@@ -282,8 +282,8 @@ function _calc_pitch(
     lags = Vector{Vector{T}}(undef, nframes) # refined lags (samples)
     vals = Vector{Vector{T}}(undef, nframes) # NCCF peak values
     maxval = zeros(T, nframes)
-    y = Vector{T}(undef, span_ds)
-    cs = Vector{T}(undef, span_ds + 1)
+    y = Vector{T}(undef, max(span, span_ds))
+    cs = Vector{T}(undef, max(span, span_ds) + 1)
     phi_ds = zeros(T, kmax_ds + 2)
 
     for f in 1:nframes
