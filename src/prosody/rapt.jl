@@ -114,7 +114,7 @@ end
 # Vertex of the parabola through (-1, ym), (0, y0), (1, yp): (offset, value).
 @inline function _parabolic(ym::T, y0::T, yp::T) where {T<:AbstractFloat}
     den = ym - 2y0 + yp
-    if den === 0 || !isfinite(den)
+    if iszero || !isfinite(den)
         return zero(T), y0
     end
     δ = T(0.5) * (ym - yp) / den
@@ -268,14 +268,14 @@ function _calc_pitch(
     statgap = round(Int, STAT_GAP * sr)
     order = min(40, round(Int, 2 + sr * STAT_ORDER))
 
-    span = n + kmax + 2 # full-rate frame span
+    span = corrsize + kmax + 2 # full-rate frame span
     span_ds = nds + kmax_ds + 2
     pad = 2 * (span + statsize + statgap) + 20decim
     xpad = _padded(data, n, pad)
     xds = _digitalfilter(xpad, decim)
 
     signal_power = sum(abs2, xpad) / n
-    efloor = max(n * signal_power * T(1e-8), floatmin(T))
+    efloor = max(corrsize * signal_power * T(1e-8), floatmin(T))
     efloor_ds = max(nds * signal_power * T(1e-8), floatmin(T))
 
     # candidates per frame
@@ -314,7 +314,7 @@ function _calc_pitch(
         end
 
         # fine pass at the full rate around each coarse candidate
-        _load_span!(y, cs, xpad, start, span, n)
+        _load_span!(y, cs, xpad, start, span, corrsize)
         fine_lags = T[]
         fine_peaks = T[]
 
@@ -325,7 +325,7 @@ function _calc_pitch(
 
             best = T(-Inf)
             for k in lo:hi
-                v = _nccf(y, cs, n, k, efloor)
+                v = _nccf(y, cs, corrsize, k, efloor)
                 if v > best
                     best = v
                     lo = k
@@ -333,8 +333,8 @@ function _calc_pitch(
             end
             best ≤ zero(T) && continue
 
-            left = _nccf(y, cs, n, lo - 1, efloor)
-            right = _nccf(y, cs, n, lo + 1, efloor)
+            left = _nccf(y, cs, corrsize, lo - 1, efloor)
+            right = _nccf(y, cs, corrsize, lo + 1, efloor)
             if left <= best && right <= best
                 δ, pv = _parabolic(left, best, right)
             else
