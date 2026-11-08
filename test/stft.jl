@@ -5,20 +5,20 @@ const AT = AudioTools
 using BenchmarkTools
 using InteractiveUtils
 
-test_files_dir()    = joinpath(dirname(@__FILE__), "test_files")
+test_files_dir() = joinpath(dirname(@__FILE__), "test_files")
 test_file(filename) = joinpath(test_files_dir(), filename)
 
 wav_file = test_file("test.wav")
 
 audiofile = AT.AudioFile(wav_file; sr=8000, norm=false)
-x32       = get_data(audiofile)
-sr        = get_sr(audiofile)
+x32 = get_data(audiofile)
+sr = get_sr(audiofile)
 
 # reference STFT: materialise the windowed frames, zero-pad to nfft, plain rfft
 function ref_stft(frames::Frames{T}, nfft::Int, f) where {T}
-    wf  = AT.get_winframes(frames)                      # winsize × nframes
+    wf = AT.get_winframes(frames)                       # winsize × nframes
     pad = vcat(wf, zeros(T, nfft - size(wf, 1), size(wf, 2)))
-    X   = AT.plan_rfft(pad, 1) * pad                    # bins × nframes
+    X = AT.plan_rfft(pad, 1) * pad                      # bins × nframes
     return permutedims(f.(X))                           # frames × bins
 end
 

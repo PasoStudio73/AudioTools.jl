@@ -59,6 +59,9 @@ with a frequency axis. Front ends (`Stft`, `Cwt`) and filterbank outputs
 """
 abstract type AbstractSpectrogram{T<:AbstractFloat} <: AbstractAudioSpectrum end
 
+abstract type AbstractPitchAlgo end
+abstract type AbstractPitch{T<:AbstractFloat} end
+
 # ---------------------------------------------------------------------------------------- #
 #                                         types                                            #
 # ---------------------------------------------------------------------------------------- #
@@ -117,8 +120,10 @@ include("stft/stft.jl")
 export LinSpec
 include("stft/lin_spec.jl")
 
-export ProsodySetup
-include("prosody/prosody.jl")
+export PitchTrack, Rapt
+include("prosody/pitch.jl")
+include("prosody/rapt.jl")
+# include("prosody/prosody.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #
