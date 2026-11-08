@@ -56,6 +56,34 @@ end
 struct Rapt <: AbstractPitchAlgo end
 
 # ---------------------------------------------------------------------------------------- #
+#                                           show                                           #
+# ---------------------------------------------------------------------------------------- #
+function Base.show(io::IO, s::RaptSetup{T}) where T
+    print(io, "RaptSetup{$T}(sr=$(s.sr) Hz, f0 $(s.fmin)-$(s.fmax) Hz, " *
+        "winstep=$(s.winstep), window=$(s.window), n_cands=$(s.n_cands))")
+end
+
+function Base.show(io::IO, ::MIME"text/plain", s::RaptSetup{T}) where T
+    println(io, "RaptSetup{$T}")
+    println(io, "  Analysis:")
+    println(io, "    Sample rate:         $(s.sr) Hz")
+    println(io, "    f0 range:            $(s.fmin) - $(s.fmax) Hz")
+    println(io, "    Hop size:            $(s.winstep) samples")
+    println(io, "    Window size:         $(s.window) samples")
+    println(io, "  Candidates:")
+    println(io, "    Max per frame:       $(s.n_cands)")
+    println(io, "    Threshold:           $(s.cand_thresh)")
+    println(io, "  Costs:")
+    println(io, "    Lag weight:          $(s.lag_weight)")
+    println(io, "    Frequency weight:    $(s.freq_weight)")
+    println(io, "    Transition:          $(s.trans_cost)")
+    println(io, "    Transition amp:      $(s.trans_amp)")
+    println(io, "    Transition spec:     $(s.trans_spec)")
+    println(io, "    Voice bias:          $(s.voice_bias)")
+    print(io,   "    Octave jump:         $(s.double_cost)")
+end
+
+# ---------------------------------------------------------------------------------------- #
 #                                         utils                                            #
 # ---------------------------------------------------------------------------------------- #
 function _check_args(
@@ -229,29 +257,31 @@ end
 #                                         rapt                                             #
 # ---------------------------------------------------------------------------------------- #
 """
-    rapt(x, sr; fmin=50, fmax=400, winstep=0.01, window=0.0075, kwargs...) -> F0Track
+    PitchTrack(x::Vector{T}, sr::Int, Rapt; kwargs...) -> PitchTrack{T}
 
 Estimate the f0 track of signal `x` sampled at `sr` Hz with a RAPT-style
 tracker (Talkin 1995): normalized cross-correlation (NCCF) candidates found on
 a decimated signal and refined at the full rate, followed by
 dynamic-programming tracking with voicing-transition and octave-jump costs.
 
-Returns an [`F0Track`](@ref) with frame times, f0 in Hz (`NaN` when unvoiced),
-the voiced flag and the NCCF peak strength of each frame.
+Returns a [`PitchTrack`](@ref) with one entry per frame: f0 in Hz (`0` when
+unvoiced), the voiced flag and the NCCF peak strength, plus the
+[`RaptSetup`](@ref) used. Frame `k` is centred on sample `1 + (k - 1) * winstep`.
 
 # Keyword arguments
 
-* `fmin`, `fmax`: f0 search range in Hz (default 50-400).
-* `winstep`: frame winstep in seconds (default 0.01).
-* `window`: NCCF correlation window in seconds (default 0.0075, Talkin'start
-  value). Unlike an autocorrelation window it does not need to span a pitch
-  period.
-* `cand_thresh = 0.3`: keep NCCF peaks above this fraction of the frame'start
+* `fmin = 50`, `fmax = 400`: f0 search range in Hz (integers; `fmax < sr / 4`).
+* `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
+* `window = round(Int, 0.0075 * sr)`: NCCF correlation window in samples
+  (7.5 ms, Talkin's value). Unlike an autocorrelation window it does not need
+  to span a pitch period.
+* `cand_thresh = 0.3`: keep NCCF peaks above this fraction of the frame's
   maximum.
 * `lag_weight = 0.3`: linear penalty on long lags (discourages subharmonics).
 * `freq_weight = 0.02`: weight of the log-frequency change between
-  consecutive voiced frames; divided by the winstep in seconds, as in Talkin'start
-  formulation, so that the cost of a given f0 slope does not depend on the winstep.
+  consecutive voiced frames; divided by the hop in seconds (`winstep / sr`), as
+  in Talkin's formulation, so that the cost of a given f0 slope does not depend
+  on the hop.
 * `trans_cost = 0.005`, `trans_amp = 0.5`, `trans_spec = 0.5`: fixed,
   rms-ratio and spectral-stationarity terms of the voicing-transition cost.
 * `voice_bias = 0.0`: added to the unvoiced cost; positive values favour
@@ -305,7 +335,7 @@ function _calc_pitch(
 
     n = length(data)
     nframes = n === 0 ? 0 : (n - 1) ÷ winstep + 1
-    # nframes === 0 && return PitchTrack(T[], T[], T[])
+    nframes === 0 && return PitchTrack(T[], T[], T[], setup)
 
     # analysis geometry
     corrsize = max(4, window) # full-rate window
@@ -513,7 +543,7 @@ function _calc_pitch(
         state = backptr[f][state]
     end
 
-    return PitchTrack(f0, Vector{Bool}(voiced), maxval)
+    return PitchTrack(f0, Vector{Bool}(voiced), maxval, setup)
 end
 
 # exact, lazy, no allocation

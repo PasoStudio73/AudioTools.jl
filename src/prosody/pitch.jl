@@ -21,6 +21,7 @@ struct PitchTrack{T<:AbstractFloat} <: AbstractPitch{T}
     f0::Vector{T}
     voiced::Vector{Bool}
     voicing::Vector{T}
+    info::AbstractSetup
 end
 
 Base.length(t::PitchTrack) = length(t.f0)

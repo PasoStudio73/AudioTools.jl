@@ -116,14 +116,14 @@ function _check_args(
 end
 
 """
-    pyin(data, sr; fmin=50, fmax=400, hop=0.01, window=2/fmin, kwargs...) -> F0Track
+    pyin(data, sr; fmin=50, fmax=400, hop=0.01, window=2/fmin, kwargs...) -> PitchTrack
 
 Estimate the f0 track of signal `data` sampled at `sr` Hz with pYIN (Mauch &
 Dixon 2014): YIN cumulative-mean-normalized difference with a Beta-distributed
 threshold prior gives per-frame pitch candidates and probabilities; an HMM with
 voiced and unvoiced states per pitch bin is decoded with Viterbi.
 
-Returns an [`F0Track`](@ref) with frame times, f0 in Hz (`NaN` when unvoiced),
+Returns an [`PitchTrack`](@ref) with frame times, f0 in Hz (`NaN` when unvoiced),
 the voiced flag and the per-frame voicing probability.
 
 # Keyword arguments
@@ -176,10 +176,9 @@ function _calc_pitch(
         yin_trust
     )
 
-
-    # n = length(data)
-    # nframes = n === 0 ? 0 : (n - 1) ÷ winstep + 1
-    # # nframes == 0 && return F0Track(T[], T[], Bool[], T[])
+    n = length(data)
+    nframes = n === 0 ? 0 : (n - 1) ÷ winstep + 1
+    nframes == 0 && return PitchTrack(T[], T[], Bool[], T[], setup)
 
     # W = max(2, round(Int, window * sr))
     # τmin = max(2, floor(Int, sr / fmax))
@@ -339,7 +338,7 @@ function _calc_pitch(
     #     end
     #     f > 1 && (st = Int(bp[st, f]))
     # end
-    # return F0Track(times, f0, Vector{Bool}(voiced), vprob)
+    # return PitchTrack(times, f0, Vector{Bool}(voiced), vprob)
 end
 
 # Lag of the minimum of the first dip of d' (stored as dn[τ + 1]) below `s`
