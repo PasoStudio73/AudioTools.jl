@@ -6,7 +6,7 @@ struct RaptSetup{T<:AbstractFloat} <: AbstractSetup
     fmin::Int
     fmax::Int
     winstep::Int
-    window::T
+    window::Int
     cand_thresh::T
     lag_weight::T
     freq_weight::T
@@ -16,6 +16,41 @@ struct RaptSetup{T<:AbstractFloat} <: AbstractSetup
     voice_bias::T
     double_cost::T
     n_cands::Int
+
+    function RaptSetup{T}(
+        sr::Int,
+        fmin::Int,
+        fmax::Int,
+        winstep::Int,
+        window::Int,
+        cand_thresh::Real,
+        lag_weight::Real,
+        freq_weight::Real,
+        trans_cost::Real,
+        trans_amp::Real,
+        trans_spec::Real,
+        voice_bias::Real,
+        double_cost::Real,
+        n_cands::Int
+    ) where {T<:AbstractFloat}
+        _check_args(sr, fmin, fmax, winstep, window, cand_thresh, n_cands)
+        new{T}(
+            sr,
+            fmin,
+            fmax,
+            winstep,
+            window,
+            cand_thresh,
+            lag_weight,
+            freq_weight,
+            trans_cost,
+            trans_amp,
+            trans_spec,
+            voice_bias,
+            double_cost,
+            n_cands
+        )
+    end
 end
 
 struct Rapt <: AbstractPitchAlgo end
@@ -240,12 +275,27 @@ function _calc_pitch(
     trans_spec::Real=0.5,
     voice_bias::Real=0.0,
     double_cost::Real=0.35,
-    n_cands::Integer=20
+    n_cands::Int=20
 ) where {T<:AbstractFloat}
-    cand_thresh, lag_weight = T(cand_thresh), T(lag_weight)
-    trans_cost, trans_amp, trans_spec = T(trans_cost), T(trans_amp), T(trans_spec)
-    voice_bias, freq_weight, double_cost = T(voice_bias), T(freq_weight), T(double_cost)
-    _check_args(sr, fmin, fmax, winstep, window, cand_thresh, n_cands)
+    setup = RaptSetup{T}(
+        sr,
+        fmin,
+        fmax,
+        winstep,
+        window,
+        cand_thresh,
+        lag_weight,
+        freq_weight,
+        trans_cost,
+        trans_amp,
+        trans_spec,
+        voice_bias,
+        double_cost,
+        n_cands
+    )
+    cand_thresh, lag_weight = setup.cand_thresh, setup.lag_weight
+    trans_cost, trans_amp, trans_spec = setup.trans_cost, setup.trans_amp, setup.trans_spec
+    double_cost = setup.double_cost
 
     # They're internals in the reference implementation
     STAT_WINSIZE = 0.030   # stationarity window (start)
@@ -396,11 +446,11 @@ function _calc_pitch(
 
     # dynamic programming
     # state 1 = unvoiced, state j+1 = candidate j
-    freq_penalty = freq_weight / (winstep / sr) # Talkin: FREQ_WT / frame interval
+    freq_penalty = setup.freq_weight / (winstep / sr) # Talkin: FREQ_WT / frame interval
     octave = log(2.0)
     path_cost = Vector{Vector{T}}(undef, nframes)
     backptr = Vector{Vector{Int}}(undef, nframes)
-    local_cost(f) = vcat(voice_bias + maxval[f],
+    local_cost(f) = vcat(setup.voice_bias + maxval[f],
         [1 - vals[f][j] * (1 - lag_weight * lags[f][j] / kmax) for j in eachindex(vals[f])])
     path_cost[1] = local_cost(1)
     backptr[1] = zeros(Int, length(path_cost[1]))
