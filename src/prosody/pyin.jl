@@ -32,7 +32,7 @@ struct PyinSetup{T<:AbstractFloat} <: AbstractSetup
     fmin::Int
     fmax::Int
     winstep::Int
-    window::T
+    window::Int
     n_thresholds::Int
     beta_params::Tuple{T,T}
     abs_min_prob::T
@@ -143,8 +143,29 @@ function _first_dip_min(dn::Vector{T}, τmin::Int, τmax::Int, s::T) where {T<:A
     return best
 end
 
+# Frequency for a decoded voiced bin: the most probable candidate in that bin
+# (or an adjacent one), else the bin centre.
+function _pick_freq(
+    cand_freqs::Vector{T},
+    cand_probs::Vector{T},
+    bin::Int,
+    bin_freq::T,
+    freq_to_bin
+) where {T<:AbstractFloat}
+    best = zero(T); choice = bin_freq
+    for radius in 0:1
+        for (freq, prob) in zip(cand_freqs, cand_probs)
+            if abs(freq_to_bin(freq) - bin) == radius && prob > best
+                best = prob; choice = freq
+            end
+        end
+        best > 0 && return choice
+    end
+    return choice
+end
+
 # ---------------------------------------------------------------------------------------- #
-#                                         pyin                                             #
+#                                         pyin                                          #
 # ---------------------------------------------------------------------------------------- #
 """
     pyin(data, sr; fmin=50, fmax=400, hop=0.01, window=2/fmin, kwargs...) -> PitchTrack
@@ -183,7 +204,7 @@ function _calc_pitch(
     fmin::Int=50,
     fmax::Int=400,
     winstep::Int=round(Int, 0.01 * sr),
-    window::Int=round(Int, 0.2 * fmin),
+    window::Int=round(Int, 2 * sr / fmin), # two periods of the lowest f0
     n_thresholds::Int=100,
     beta_params::Tuple{Real,Real}=(2.0, 18.0),
     abs_min_prob::Real=0.01,
@@ -212,7 +233,7 @@ function _calc_pitch(
     nframes = n === 0 ? 0 : (n - 1) ÷ winstep + 1
     nframes == 0 && return PitchTrack(T[], T[], Bool[], T[], setup)
 
-    diffsize = max(2, round(Int, window * sr))
+    diffsize = max(2, window) # difference-function window
     kmin = max(2, floor(Int, sr / fmax))
     kmax = ceil(Int, sr / fmin)
     span = diffsize + kmax + 1
@@ -240,7 +261,7 @@ function _calc_pitch(
         end
         if e ≤ efloor
             freqs[f] = T[]; probs[f] = T[]
-            # continue
+            continue
         end
         # difference function
         @inbounds for τ in 1:(kmax + 1)
@@ -259,8 +280,9 @@ function _calc_pitch(
         end
 
         # global minimum of d' within [kmin, kmax]
+        gmin = kmin
         @inbounds for τ in kmin:kmax
-            dn[τ + 1] < dn[kmin + 1] && (kmin = τ)
+            dn[τ + 1] < dn[gmin + 1] && (gmin = τ)
         end
 
         # threshold distribution -> probability per period candidate. For each
@@ -272,7 +294,7 @@ function _calc_pitch(
             if τsel > 0
                 lag_probs[τsel] = get(lag_probs, τsel, zero(T)) + prior[i]
             else
-                lag_probs[kmin] = get(lag_probs, kmin, zero(T)) + abs_min_prob * prior[i]
+                lag_probs[gmin] = get(lag_probs, gmin, zero(T)) + abs_min_prob * prior[i]
             end
         end
         cand_freqs = T[]
@@ -309,7 +331,9 @@ function _calc_pitch(
     end
     log_stay = log(1 - switch_prob)
     log_switch = log(switch_prob)
-    prob_floor = T(1e-300)
+    # floor applied in the log domain: 1e-300 underflows to 0 in Float32, its log doesn't
+    log_floor = T(log(1e-300))
+    floored_log(p) = p > 0 ? max(log(p), log_floor) : log_floor
 
     # observation log-likelihoods for frame f: fills voiced_loglik, returns the unvoiced one
     voiced_loglik = zeros(T, nbins)
@@ -318,11 +342,10 @@ function _calc_pitch(
         for (freq, prob) in zip(freqs[f], probs[f])
             voiced_loglik[freq_to_bin(freq)] += yin_trust * prob
         end
-        unvoiced_prob = max((1 - yin_trust * vprob[f]) / nbins, prob_floor)
         for b in 1:nbins
-            voiced_loglik[b] = log(max(voiced_loglik[b], prob_floor))
+            voiced_loglik[b] = floored_log(voiced_loglik[b])
         end
-        return log(unvoiced_prob)
+        return floored_log((1 - yin_trust * vprob[f]) / nbins)
     end
 
     # Viterbi (maximizes log-probability)
@@ -339,8 +362,8 @@ function _calc_pitch(
     for f in 2:nframes
         unvoiced_loglik = observe!(f)
         @inbounds for cur_bin in 1:nbins
-            best_voiced = -Inf; best_voiced_prev = 0
-            best_unvoiced = -Inf; best_unvoiced_prev = 0
+            best_voiced = T(-Inf); best_voiced_prev = 0
+            best_unvoiced = T(-Inf); best_unvoiced_prev = 0
             for prev_bin in max(1, cur_bin - max_jump):min(nbins, cur_bin + max_jump)
                 log_trans = log_jump_weight[cur_bin - prev_bin + max_jump + 1] - log_norm[prev_bin]
                 # voiced now
@@ -366,7 +389,7 @@ function _calc_pitch(
     end
 
     # backtrack
-    state = 0; best = -Inf
+    state = 0; best = T(-Inf)
     for b in 1:nbins
         prev_voiced[b] > best && (best = prev_voiced[b]; state = b)
         prev_unvoiced[b] > best && (best = prev_unvoiced[b]; state = nbins + b)
