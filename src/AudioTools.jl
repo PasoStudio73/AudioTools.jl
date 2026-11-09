@@ -7,7 +7,7 @@ using Reexport
 
 using FFTW: plan_rfft, plan_brfft
 using DSP
-using LinearAlgebra: mul!
+using LinearAlgebra: mul!, eigvals!
 using Statistics: mean, std, median
 
 # codecs for the internal audio loader
@@ -132,6 +132,9 @@ include("prosody/pitch/hps.jl")
 include("prosody/pitch/lhs.jl")
 include("prosody/pitch/pef.jl")
 include("prosody/pitch/specpeak.jl")
+
+export hnr, formants
+include("prosody/voice.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #
