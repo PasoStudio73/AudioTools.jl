@@ -443,7 +443,7 @@ function _calc_pitch(
         prev_unvoiced[b] > best && (best = prev_unvoiced[b]; state = nbins + b)
     end
     f0 = zeros(T, nframes)
-    voiced = fill(false, nframes)
+    voiced = falses(nframes)
     for f in nframes:-1:1
         if state ≤ nbins
             voiced[f] = true

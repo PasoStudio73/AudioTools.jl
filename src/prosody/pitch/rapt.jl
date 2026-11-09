@@ -606,7 +606,7 @@ function _calc_pitch(
 
     # backtrack
     f0 = zeros(T, nframes)
-    voiced = fill(false, nframes)
+    voiced = falses(nframes)
     state = 1
     for s in 2:(ncand[nframes] + 1)
         path_cost[s, nframes] < path_cost[state, nframes] && (state = s)

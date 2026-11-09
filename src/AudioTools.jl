@@ -121,6 +121,7 @@ export LinSpec
 include("stft/lin_spec.jl")
 
 export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, SpecPeak
+export get_f0, get_voiced
 include("prosody/pitch.jl")
 include("prosody/common.jl")
 include("prosody/pitch/rapt.jl")

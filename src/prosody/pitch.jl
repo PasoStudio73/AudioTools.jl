@@ -26,15 +26,21 @@ with `PitchTrack(x, sr, Algo; kwargs...)`.
 """
 struct PitchTrack{T<:AbstractFloat} <: AbstractPitch{T}
     f0::Vector{T}
-    voiced::Vector{Bool}
+    voiced::BitVector
     voicing::Vector{T}
     info::AbstractSetup
 end
 
+# ---------------------------------------------------------------------------------------- #
+#                                         methods                                          #
+# ---------------------------------------------------------------------------------------- #
 Base.length(t::PitchTrack) = length(t.f0)
 
+@inline get_f0(p::PitchTrack) = p.f0
+@inline get_voiced(p::PitchTrack) = p.voiced
+
 # ---------------------------------------------------------------------------------------- #
-#                                           show                                           #
+#                                          show                                            #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, t::PitchTrack{T}) where T
     print(io, "PitchTrack{$T}($(length(t)) frames, $(count(t.voiced)) voiced)")
