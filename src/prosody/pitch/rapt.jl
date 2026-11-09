@@ -50,6 +50,8 @@ struct RaptSetup{T<:AbstractFloat} <: AbstractSetup
     end
 end
 
+_fmin(s::RaptSetup) = s.f_range[1]
+
 struct Rapt <: AbstractPitchAlgo end
 
 # ---------------------------------------------------------------------------------------- #
@@ -363,7 +365,7 @@ function _calc_pitch(
 
     n = length(data)
     nframes = n === 0 ? 0 : (n - 1) ÷ winstep + 1
-    nframes === 0 && return PitchTrack(T[], Bool[], T[], setup)
+    nframes === 0 && return _pitch_track(T[], falses(0), T[], data, setup)
 
     # analysis geometry
     corrsize = max(4, winsize) # full-rate window
@@ -620,5 +622,5 @@ function _calc_pitch(
         state = Int(backptr[state, f])
     end
 
-    return PitchTrack(f0, voiced, maxval, setup)
+    return _pitch_track(f0, voiced, maxval, data, setup)
 end

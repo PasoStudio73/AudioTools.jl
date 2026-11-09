@@ -206,5 +206,5 @@ function _calc_pitch(
         _threshold_voicing(f, score, thresh), score
     end
 
-    return PitchTrack(f0, voiced, voicing, setup)
+    return _pitch_track(f0, voiced, voicing, data, setup)
 end

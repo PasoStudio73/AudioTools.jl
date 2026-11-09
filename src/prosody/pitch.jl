@@ -9,7 +9,7 @@ Result of an f0 estimator, one entry per analysis frame.
 Fields:
 * `f0::Vector{T}`: estimated fundamental frequency in Hz, `NaN` for
   unvoiced frames.
-* `voiced::Vector{Bool}`: voicing decision of the tracker
+* `voiced::BitVector`: voicing decision of the tracker
   (`voiced[k] == !isnan(f0[k])`).
 * `voicing::Vector{T}`: per-frame voicing strength in `[0, 1]`, computed
   before tracking. For [`pyin`](@ref) it is the voicing probability (the
@@ -19,6 +19,11 @@ Fields:
   aperiodicity at the selected lag, for `Ncf` the peak normalized correlation,
   and for the spectral methods (`Hps`, `Lhs`, `Pef`, `SpecPeak`) the
   normalized peak score of the winning candidate; silent frames get 0.
+* `amp::Vector{T}`: per-frame RMS amplitude of the input, on the same frame
+  grid as `f0`. The RMS window is two periods of the lowest searched f0
+  (`2 * sr / fmin` samples) for every algorithm, so it always spans whole
+  pitch periods and does not depend on the algorithm's own analysis window;
+  windows are clipped at the signal edges.
 * `info`: the setup of the algorithm that produced the track.
 
 Algorithms: `Rapt`, `Pyin`, `Yin`, `Ncf`, `Hps`, `Lhs`, `Pef`, `SpecPeak`, selected
@@ -28,6 +33,7 @@ struct PitchTrack{T<:AbstractFloat} <: AbstractPitch{T}
     f0::Vector{T}
     voiced::BitVector
     voicing::Vector{T}
+    amp::Vector{T}
     info::AbstractSetup
 end
 
@@ -38,6 +44,40 @@ Base.length(t::PitchTrack) = length(t.f0)
 
 @inline get_f0(p::PitchTrack) = p.f0
 @inline get_voiced(p::PitchTrack) = p.voiced
+@inline get_amp(p::PitchTrack) = p.amp
+
+# lowest searched f0 of a setup (Rapt stores the search range as a tuple)
+_fmin(s::AbstractSetup) = s.fmin
+
+# RMS amplitude of `data` on the shared frame grid: frame k is centred on sample
+# 1 + (k - 1) * winstep, the window is two periods of fmin, clipped at the edges
+function _frame_amp(data::AbstractVector{T}, nframes::Int, setup::AbstractSetup) where T
+    n = length(data)
+    half = max(1, round(Int, setup.sr / _fmin(setup)))
+    amp = Vector{T}(undef, nframes)
+    @inbounds for k in 1:nframes
+        c = 1 + (k - 1) * setup.winstep
+        lo, hi = max(1, c - half), min(n, c + half - 1)
+        acc = zero(T)
+        for i in lo:hi
+            acc += data[i]^2
+        end
+        amp[k] = hi ≥ lo ? sqrt(acc / (hi - lo + 1)) : zero(T)
+    end
+    return amp
+end
+
+# builds the track of an algorithm, adding the frame amplitudes of `data`
+function _pitch_track(
+    f0::Vector{T},
+    voiced::AbstractVector{Bool},
+    voicing::Vector{T},
+    data::AbstractVector,
+    setup::AbstractSetup
+) where {T<:AbstractFloat}
+    amp = _frame_amp(convert(AbstractVector{T}, data), length(f0), setup)
+    return PitchTrack(f0, BitVector(voiced), voicing, amp, setup)
+end
 
 # ---------------------------------------------------------------------------------------- #
 #                                          show                                            #

@@ -257,7 +257,7 @@ function _calc_pitch(
 
     n = length(data)
     nframes = n === 0 ? 0 : (n - 1) ÷ winstep + 1
-    nframes == 0 && return PitchTrack(T[], Bool[], T[], setup)
+    nframes == 0 && return _pitch_track(T[], falses(0), T[], data, setup)
 
     diffsize = max(2, window) # difference-function window
     kmin = max(2, floor(Int, sr / fmax))
@@ -453,5 +453,5 @@ function _calc_pitch(
         f > 1 && (state = Int(backptr[state, f]))
     end
 
-    return PitchTrack(f0, voiced, vprob, setup)
+    return _pitch_track(f0, voiced, vprob, data, setup)
 end
