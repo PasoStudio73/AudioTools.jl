@@ -7,7 +7,7 @@ using Reexport
 
 using FFTW: plan_rfft, plan_brfft
 using DSP
-using LinearAlgebra: mul!, eigvals!
+using LinearAlgebra: mul!, LAPACK
 using Statistics: mean, std, median
 
 # codecs for the internal audio loader
