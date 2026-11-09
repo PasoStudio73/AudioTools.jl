@@ -136,6 +136,9 @@ include("prosody/pitch/specpeak.jl")
 export hnr, formants
 include("prosody/voice.jl")
 
+export speech_mask, syllables, rhythm
+include("prosody/rhythm.jl")
+
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #
 # ---------------------------------------------------------------------------------------- #

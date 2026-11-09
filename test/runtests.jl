@@ -9,7 +9,7 @@ test_suites = [
     ("STFT", "stft.jl"),
     # ("FilterBanks", ["fbank.jl",]),
     ("Lin Spec", "lin_spec.jl"),
-    ("Pitch", ["prosody/pitch_timedomain.jl", "prosody/pitch_spectral.jl", "prosody/rapt.jl", "prosody/voice.jl"]),
+    ("Pitch", ["prosody/pitch_timedomain.jl", "prosody/pitch_spectral.jl", "prosody/rapt.jl", "prosody/voice.jl", "prosody/rhythm.jl"]),
     # ("Mel Spec", ["mel_spec.jl",]),
     # ("Bark Spec", ["bark_spec.jl",]),
     # ("Erb Spec", ["erb_spec.jl",]),
