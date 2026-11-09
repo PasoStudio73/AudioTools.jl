@@ -92,16 +92,16 @@ function _check_args(
     fmax::Int,
     winstep::Int,
     window::Int,
-    cand_thresh::T,
+    cand_thresh::Real,
     n_cands::Int
-) where{T<:AbstractFloat}
+)
     sr > 0 || throw(ArgumentError("sampling rate sr must be positive, got $sr"))
     0 < fmin < fmax || throw(ArgumentError("need 0 < fmin < fmax, " *
         "got fmin=$fmin, fmax=$fmax"))
     fmax < sr / 4 || throw(ArgumentError("fmax=$fmax Hz must be below sr/4 = $(sr / 4) Hz"))
     winstep > 0 || throw(ArgumentError("winstep must be positive, got $winstep"))
     window > 0 || throw(ArgumentError("window must be positive, got $window"))
-    zero(T) ≤ cand_thresh < one(T) || throw(ArgumentError("cand_thresh must be in [0, 1)"))
+    0 ≤ cand_thresh < 1 || throw(ArgumentError("cand_thresh must be in [0, 1)"))
     n_cands ≥ 2 || throw(ArgumentError("n_cands must be at least 2"))
     return nothing
 end
@@ -177,8 +177,36 @@ end
     return δ, y0 - T(0.25) * (ym - yp) * δ
 end
 
-# Windowed, pre-emphasized autocorrelation (lags 0..p) of x[s:s+n-1]; returns
-# (r, rms of the windowed segment).
+# Windowed, pre-emphasized autocorrelation (lags 0..order) of x[start:start+size-1]
+# into `r` (length order + 1), using `seg` (length size) as scratch; returns the rms of
+# the windowed segment.
+function _win_autocorr!(
+    r::Vector{T},
+    seg::Vector{T},
+    x::Vector{T},
+    start::Int,
+    size::Int,
+    win::Vector{T},
+    order::Int,
+    preemph::T
+) where {T<:AbstractFloat}
+    @inbounds for i in 1:size
+        j = start + i - 1
+        cur = 1 ≤ j ≤ length(x) ? x[j] : zero(T)
+        prv = 1 ≤ j - 1 ≤ length(x) ? x[j - 1] : zero(T)
+        seg[i] = win[i] * (cur - preemph * prv)
+    end
+    @inbounds for k in 0:order
+        acc = zero(T)
+        for i in 1:(size - k)
+            acc += seg[i] * seg[i + k]
+        end
+        r[k + 1] = acc
+    end
+    return sqrt(r[1] / size)
+end
+
+# Allocating variant: returns (r, rms).
 function _win_autocorr(
     x::Vector{T},
     start::Int,
@@ -187,32 +215,24 @@ function _win_autocorr(
     order::Int,
     preemph::T
 ) where {T<:AbstractFloat}
-    seg = Vector{T}(undef, size)
-    @inbounds for i in 1:size
-        j = start + i - 1
-        cur = 1 ≤ j ≤ length(x) ? x[j] : zero(T)
-        prv = 1 ≤ j - 1 ≤ length(x) ? x[j - 1] : zero(T)
-        seg[i] = win[i] * (cur - preemph * prv)
-    end
     r = zeros(T, order + 1)
-    @inbounds for k in 0:order
-        acc = zero(T)
-        for i in 1:(size - k)
-            acc += seg[i] * seg[i + k]
-        end
-        r[k + 1] = acc
-    end
-    return r, sqrt(r[1] / size)
+    rms = _win_autocorr!(r, Vector{T}(undef, size), x, start, size, win, order, preemph)
+    return r, rms
 end
 
 # Levinson-Durbin: autocorrelation r[1..p+1] (lags 0..p) -> predictor lpc_b[1..p+1]
-# (lpc_b[1] == 1) and prediction error energy.
-function _levinson(r::Vector{T}, order::Int) where {T<:AbstractFloat}
-    lpc_b = zeros(T, order + 1)
-    lpc_b[1] = 1.0
+# (lpc_b[1] == 1), written in place (`tmp` is scratch of the same length); returns the
+# prediction error energy.
+function _levinson!(
+    lpc_b::Vector{T},
+    tmp::Vector{T},
+    r::Vector{T},
+    order::Int
+) where {T<:AbstractFloat}
+    fill!(lpc_b, zero(T))
+    lpc_b[1] = one(T)
     err = r[1]
-    tmp = similar(lpc_b)
-    for i in 1:order
+    @inbounds for i in 1:order
         err ≤ 0 && break
         acc = r[i + 1]
         for j in 1:(i - 1)
@@ -226,7 +246,29 @@ function _levinson(r::Vector{T}, order::Int) where {T<:AbstractFloat}
         lpc_b[i + 1] = k
         err *= (1 - k^2)
     end
+    return err
+end
+
+# Allocating variant: returns (lpc_b, err).
+function _levinson(r::Vector{T}, order::Int) where {T<:AbstractFloat}
+    lpc_b = Vector{T}(undef, order + 1)
+    err = _levinson!(lpc_b, similar(lpc_b), r, order)
     return lpc_b, err
+end
+
+# DP local cost of state `s` (1 = unvoiced, j + 1 = candidate j) of frame `f`.
+@inline function _rapt_local_cost(
+    cand_val::Matrix{T},
+    cand_lag::Matrix{T},
+    maxval::Vector{T},
+    voice_bias::T,
+    lag_weight::T,
+    kmax::Int,
+    f::Int,
+    s::Int
+) where {T<:AbstractFloat}
+    s === 1 && return voice_bias + maxval[f]
+    return 1 - cand_val[s - 1, f] * (1 - lag_weight * cand_lag[s - 1, f] / kmax)
 end
 
 # Itakura ratio of predictor `a` against the autocorrelation `r` of another
@@ -326,7 +368,7 @@ function _calc_pitch(
 
     n = length(data)
     nframes = n === 0 ? 0 : (n - 1) ÷ winstep + 1
-    nframes === 0 && return PitchTrack(T[], T[], T[], setup)
+    nframes === 0 && return PitchTrack(T[], Bool[], T[], setup)
 
     # analysis geometry
     corrsize = max(4, window) # full-rate window
@@ -352,13 +394,24 @@ function _calc_pitch(
     efloor = max(corrsize * signal_power * T(1e-8), floatmin(T))
     efloor_ds = max(nds * signal_power * T(1e-8), floatmin(T))
 
-    # candidates per frame
-    lags = Vector{Vector{T}}(undef, nframes) # refined lags (samples)
-    vals = Vector{Vector{T}}(undef, nframes) # NCCF peak values
+    # candidates per frame, stored column-wise: frame f has ncand[f] candidates
+    # cand_lag[1:ncand[f], f] (refined lags, samples) and cand_val[1:ncand[f], f]
+    # (NCCF peak values), ranked by lag-weighted strength
+    maxc = n_cands - 1
+    cand_lag = Matrix{T}(undef, maxc, nframes)
+    cand_val = Matrix{T}(undef, maxc, nframes)
+    ncand = zeros(Int, nframes)
     maxval = zeros(T, nframes)
     y = Vector{T}(undef, max(span, span_ds))
     cs = Vector{T}(undef, max(span, span_ds) + 1)
     phi_ds = zeros(T, kmax_ds + 2)
+    # per-frame scratch: at most one coarse peak per lag in kmin_ds:kmax_ds
+    npeak_max = kmax_ds - kmin_ds + 1
+    coarse = Vector{T}(undef, npeak_max)
+    fine_lags = Vector{T}(undef, npeak_max)
+    fine_peaks = Vector{T}(undef, npeak_max)
+    keep = Vector{Int}(undef, npeak_max)
+    score = Vector{T}(undef, npeak_max)
 
     for f in 1:nframes
         centre = pad + 1 + (f - 1) * winstep # centre in xpad
@@ -375,24 +428,25 @@ function _calc_pitch(
         for k in kmin_ds:kmax_ds
             cmax = max(cmax, phi_ds[k])
         end
-        coarse = T[]
+        nc = 0
         if cmax > 0
             for k in kmin_ds:kmax_ds
                 if phi_ds[k] > cand_thresh * cmax &&
                     phi_ds[k] > phi_ds[k - 1] &&
                     phi_ds[k] >= phi_ds[k + 1]
                     δ, _ = _parabolic(phi_ds[k - 1], phi_ds[k], phi_ds[k + 1])
-                    push!(coarse, (k + δ) * decim)
+                    nc += 1
+                    coarse[nc] = (k + δ) * decim
                 end
             end
         end
 
         # fine pass at the full rate around each coarse candidate
         _load_span!(y, cs, xpad, start, span, corrsize)
-        fine_lags = T[]
-        fine_peaks = T[]
+        nf = 0
 
-        for coarse_lag in coarse
+        for c in 1:nc
+            coarse_lag = coarse[c]
             lo = max(kmin, round(Int, coarse_lag) - half_width)
             hi = min(kmax, round(Int, coarse_lag) + half_width)
             lo > hi && continue
@@ -416,24 +470,50 @@ function _calc_pitch(
             end
             lag = lo + δ
 
-            i = findfirst(l -> abs(l - lag) < one(T), fine_lags)
-            if i === nothing
-                push!(fine_lags, lag)
-                push!(fine_peaks, min(pv, one(T)))
+            # merge with an already found candidate less than one sample away
+            i = 0
+            for m in 1:nf
+                if abs(fine_lags[m] - lag) < one(T)
+                    i = m
+                    break
+                end
+            end
+            if i === 0
+                nf += 1
+                fine_lags[nf] = lag
+                fine_peaks[nf] = min(pv, one(T))
             elseif pv > fine_peaks[i]
                 fine_lags[i] = lag
                 fine_peaks[i] = min(pv, one(T))
             end
         end
 
-        maxpeak = isempty(fine_peaks) ? zero(T) : maximum(fine_peaks)
-        keep = [i for i in eachindex(fine_peaks) if fine_peaks[i] > cand_thresh * maxpeak]
-        # rank by lag-weighted strength and keep at most n_cands - 1
-        score = [fine_peaks[i] * (1 - lag_weight * fine_lags[i] / kmax) for i in keep]
-        keep = keep[sortperm(score; rev=true)]
-        length(keep) > n_cands - 1 && resize!(keep, n_cands - 1)
-        lags[f] = fine_lags[keep]
-        vals[f] = fine_peaks[keep]
+        maxpeak = zero(T)
+        for i in 1:nf
+            maxpeak = max(maxpeak, fine_peaks[i])
+        end
+        # keep peaks above cand_thresh * maxpeak, ranked by lag-weighted strength
+        # (stable insertion sort, descending), at most n_cands - 1
+        nk = 0
+        for i in 1:nf
+            fine_peaks[i] > cand_thresh * maxpeak || continue
+            sc = fine_peaks[i] * (1 - lag_weight * fine_lags[i] / kmax)
+            pos = nk + 1
+            while pos > 1 && score[pos - 1] < sc
+                keep[pos] = keep[pos - 1]
+                score[pos] = score[pos - 1]
+                pos -= 1
+            end
+            keep[pos] = i
+            score[pos] = sc
+            nk += 1
+        end
+        nk = min(nk, maxc)
+        for j in 1:nk
+            cand_lag[j, f] = fine_lags[keep[j]]
+            cand_val[j, f] = fine_peaks[keep[j]]
+        end
+        ncand[f] = nk
         maxval[f] = maxpeak
     end
 
@@ -443,13 +523,21 @@ function _calc_pitch(
     hwin = T.(hanning(statsize))
     signal_rms = sqrt(signal_power)
     eps_rms = T(1e-3) * signal_rms + floatmin(T)
+    seg = Vector{T}(undef, statsize)
+    ra = Vector{T}(undef, order + 1)
+    rb = Vector{T}(undef, order + 1)
+    lpc_a = Vector{T}(undef, order + 1)
+    lpc_b = Vector{T}(undef, order + 1)
+    lpc_tmp = Vector{T}(undef, order + 1)
 
     for f in 1:nframes
         centre = pad + 1 + (f - 1) * winstep
         start_a = centre - statgap ÷ 2 - statsize ÷ 2 # earlier window
         start_b = start_a + statgap              # later window
-        ra, rms_a = _win_autocorr(xpad, start_a, statsize, hwin, order, T(STAT_PREEMPH))
-        rb, rms_b = _win_autocorr(xpad, start_b, statsize, hwin, order, T(STAT_PREEMPH))
+        rms_a = _win_autocorr!(
+            ra, seg, xpad, start_a, statsize, hwin, order, T(STAT_PREEMPH))
+        rms_b = _win_autocorr!(
+            rb, seg, xpad, start_b, statsize, hwin, order, T(STAT_PREEMPH))
         rms_ratio[f] = (rms_b + eps_rms) / (rms_a + eps_rms)
         floor_r0 = statsize * signal_power * T(1e-8)
 
@@ -458,88 +546,84 @@ function _calc_pitch(
         else
             ra[1] *= one(T) + T(1e-9)
             rb[1] *= one(T) + T(1e-9)
-            _, err_a = _levinson(ra, order)
-            lpc_b, _ = _levinson(rb, order)
+            err_a = _levinson!(lpc_a, lpc_tmp, ra, order)
+            _levinson!(lpc_b, lpc_tmp, rb, order)
             itakura = err_a > zero(T) ? _itakura_ratio(lpc_b, ra, err_a) : T(10)
             stat[f] = 0.2 / max(itakura - 0.8, 0.2)
         end
     end
 
     # dynamic programming
-    # state 1 = unvoiced, state j+1 = candidate j
+    # state 1 = unvoiced, state j+1 = candidate j; column f holds frame f
     freq_penalty = setup.freq_weight / (winstep / sr) # Talkin: FREQ_WT / frame interval
     octave = log(2.0)
-    path_cost = Vector{Vector{T}}(undef, nframes)
-    backptr = Vector{Vector{Int}}(undef, nframes)
-    local_cost(f) = vcat(setup.voice_bias + maxval[f],
-        [1 - vals[f][j] * (1 - lag_weight * lags[f][j] / kmax) for j in eachindex(vals[f])])
-    path_cost[1] = local_cost(1)
-    backptr[1] = zeros(Int, length(path_cost[1]))
+    F = typeof(freq_penalty * octave) # precision of the transition costs
+    path_cost = Matrix{T}(undef, n_cands, nframes)
+    backptr = zeros(Int32, n_cands, nframes)
+    vbias = setup.voice_bias
+    for s in 1:(ncand[1] + 1)
+        path_cost[s, 1] = _rapt_local_cost(
+            cand_val, cand_lag, maxval, vbias, lag_weight, kmax, 1, s)
+    end
 
     for f in 2:nframes
-        cur_local = local_cost(f)
-        prev_cost = path_cost[f - 1]
-        prev_lags = lags[f - 1]
-        cur_lags = lags[f]
-
+        nprev = ncand[f - 1]
         # unvoiced -> voiced
         onset_cost = trans_cost + trans_spec * stat[f] + trans_amp / rms_ratio[f]
         # voiced -> unvoiced
         offset_cost = trans_cost + trans_spec * stat[f] + trans_amp * rms_ratio[f]
-        cur_cost = similar(cur_local)
-        cur_back = zeros(Int, length(cur_local))
 
         # unvoiced now
-        best = prev_cost[1]
+        best = path_cost[1, f - 1]
         best_prev = 1
-        for k in 2:length(prev_cost)
-            via = prev_cost[k] + offset_cost
+        for k in 2:(nprev + 1)
+            via = path_cost[k, f - 1] + offset_cost
             if via < best
                 best = via; best_prev = k
             end
         end
-        cur_cost[1] = cur_local[1] + best; cur_back[1] = best_prev
+        path_cost[1, f] = _rapt_local_cost(
+            cand_val, cand_lag, maxval, vbias,
+            lag_weight, kmax, f, 1) + best; backptr[1, f] = best_prev
 
         # voiced now
-        for j in eachindex(cur_lags)
-            best = prev_cost[1] + onset_cost; best_prev = 1
-            for k in eachindex(prev_lags)
-                log_jump = log(prev_lags[k] / cur_lags[j]) # log(F_now / F_prev)
+        for j in 1:ncand[f]
+            cur_lag = cand_lag[j, f]
+            vbest = F(path_cost[1, f - 1] + onset_cost); best_prev = 1
+            for k in 1:nprev
+                log_jump = log(cand_lag[k, f - 1] / cur_lag) # log(F_now / F_prev)
                 freq_jump = min(
                     abs(log_jump),
                     double_cost + abs(log_jump - octave),
                     double_cost + abs(log_jump + octave)
                 )
-                via = prev_cost[k + 1] + freq_penalty * freq_jump
-                if via < best
-                    best = via
+                via = path_cost[k + 1, f - 1] + freq_penalty * freq_jump
+                if via < vbest
+                    vbest = via
                     best_prev = k + 1
                 end
             end
-            cur_cost[j + 1] = cur_local[j + 1] + best; cur_back[j + 1] = best_prev
+            path_cost[j + 1, f] = _rapt_local_cost(
+                cand_val, cand_lag, maxval, vbias,
+                lag_weight, kmax, f, j + 1) + vbest; backptr[j + 1, f] = best_prev
         end
-        path_cost[f] = cur_cost; backptr[f] = cur_back
     end
 
     # backtrack
     f0 = zeros(T, nframes)
-    voiced = falses(nframes)
-    state = argmin(path_cost[nframes])
+    voiced = fill(false, nframes)
+    state = 1
+    for s in 2:(ncand[nframes] + 1)
+        path_cost[s, nframes] < path_cost[state, nframes] && (state = s)
+    end
 
     for f in nframes:-1:1
         if state > 1
-            f0[f] = sr / lags[f][state - 1]
+            f0[f] = sr / cand_lag[state - 1, f]
             voiced[f] = true
         end
-        state = backptr[f][state]
+        state = Int(backptr[state, f])
     end
 
-    return PitchTrack(f0, Vector{Bool}(voiced), maxval, setup)
+    return PitchTrack(f0, voiced, maxval, setup)
 end
-
-# exact, lazy, no allocation
-# times = range(0; step = winstep / sr, length = nframes)
-
-# or store winstep + sr in the track and provide
-# get_times(t)   = (0:length(t)-1) .* t.winstep ./ t.sr   # seconds
-# get_centres(t) = 1 .+ (0:length(t)-1) .* t.winstep       # samples

@@ -123,14 +123,14 @@ include("stft/lin_spec.jl")
 export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, SpecPeak
 include("prosody/pitch.jl")
 include("prosody/common.jl")
-include("prosody/rapt.jl")
-include("prosody/pyin.jl")
-include("prosody/yin.jl")
-include("prosody/ncf.jl")
-include("prosody/hps.jl")
-include("prosody/lhs.jl")
-include("prosody/pef.jl")
-include("prosody/specpeak.jl")
+include("prosody/pitch/rapt.jl")
+include("prosody/pitch/pyin.jl")
+include("prosody/pitch/yin.jl")
+include("prosody/pitch/ncf.jl")
+include("prosody/pitch/hps.jl")
+include("prosody/pitch/lhs.jl")
+include("prosody/pitch/pef.jl")
+include("prosody/pitch/specpeak.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #

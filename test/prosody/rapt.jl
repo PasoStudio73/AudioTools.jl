@@ -14,7 +14,63 @@ audiofile = AT.AudioFile(wav_file; sr=8000, norm=false)
 x32 = get_data(audiofile)
 sr = get_sr(audiofile)
 
-AT.PitchTrack(x32, sr, Rapt; n_cands=10)
+AT.PitchTrack(x32, sr, Rapt)
+AT.PitchTrack(x32, sr, Pyin)
+AT.PitchTrack(x32, sr, Yin)
+AT.PitchTrack(x32, sr, Hps)
+AT.PitchTrack(x32, sr, Lhs)
+AT.PitchTrack(x32, sr, Ncf)
+AT.PitchTrack(x32, sr, Pef)
+AT.PitchTrack(x32, sr, SpecPeak)
+
+@btime AT.PitchTrack(x32, sr, Rapt)
+#   730.083 μs (84 allocations: 254.52 KiB)
+# PitchTrack{Float32}
+#   Frames:      215
+#   Voiced:      25 (11.6%)
+#   f0 range:    62.7 - 319.8 Hz
+@btime AT.PitchTrack(x32, sr, Pyin)
+#   2.695 ms (59 allocations: 400.34 KiB)
+# PitchTrack{Float32}
+#   Frames:      215
+#   Voiced:      7 (3.3%)
+#   f0 range:    216.8 - 231.9 Hz
+@btime AT.PitchTrack(x32, sr, Yin)
+#   555.459 μs (18 allocations: 76.70 KiB)
+# PitchTrack{Float32}
+#   Frames:      215
+#   Voiced:      3 (1.4%)
+#   f0 range:    229.3 - 232.1 Hz
+@btime AT.PitchTrack(x32, sr, Hps)
+#   6.120 ms (34 allocations: 166.05 KiB)
+# PitchTrack{Float32}
+#   Frames:      215
+#   Voiced:      72 (33.5%)
+#   f0 range:    50.8 - 232.4 Hz
+@btime AT.PitchTrack(x32, sr, Lhs)
+#   8.213 ms (34 allocations: 166.05 KiB)
+# PitchTrack{Float32}
+#   Frames:      215
+#   Voiced:      72 (33.5%)
+#   f0 range:    50.8 - 232.4 Hz
+@btime AT.PitchTrack(x32, sr, Ncf)
+#   454.750 μs (32 allocations: 84.69 KiB)
+# PitchTrack{Float32}
+#   Frames:      215
+#   Voiced:      99 (46.0%)
+#   f0 range:    8.0 - 1029.3 Hz
+@btime AT.PitchTrack(x32, sr, Pef)
+#   25.343 ms (77 allocations: 131.11 KiB)
+# PitchTrack{Float32}
+#   Frames:      215
+#   Voiced:      54 (25.1%)
+#   f0 range:    50.1 - 324.2 Hz
+@btime AT.PitchTrack(x32, sr, SpecPeak)
+#   1.603 ms (41 allocations: 91.60 KiB)
+# PitchTrack{Float32}
+#   Frames:      215
+#   Voiced:      29 (13.5%)
+#   f0 range:    51.7 - 318.2 Hz
 
 # ---------------------------------------------------------------------------------------- #
 #                                     type stability                                       #
