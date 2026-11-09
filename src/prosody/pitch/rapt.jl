@@ -3,10 +3,9 @@
 # ---------------------------------------------------------------------------------------- #
 struct RaptSetup{T<:AbstractFloat} <: AbstractSetup
     sr::Int
-    fmin::Int
-    fmax::Int
+    f_range::Tuple{Int,Int}
+    winsize::Int
     winstep::Int
-    window::Int
     cand_thresh::T
     lag_weight::T
     freq_weight::T
@@ -19,10 +18,9 @@ struct RaptSetup{T<:AbstractFloat} <: AbstractSetup
 
     function RaptSetup{T}(
         sr::Int,
-        fmin::Int,
-        fmax::Int,
+        f_range::Tuple{Int,Int},
+        winsize::Int,
         winstep::Int,
-        window::Int,
         cand_thresh::Real,
         lag_weight::Real,
         freq_weight::Real,
@@ -33,13 +31,12 @@ struct RaptSetup{T<:AbstractFloat} <: AbstractSetup
         double_cost::Real,
         n_cands::Int
     ) where {T<:AbstractFloat}
-        _check_args(sr, fmin, fmax, winstep, window, cand_thresh, n_cands)
+        _check_args(sr, f_range, winsize, winstep, cand_thresh, n_cands)
         new{T}(
             sr,
-            fmin,
-            fmax,
+            f_range,
+            winsize,
             winstep,
-            window,
             cand_thresh,
             lag_weight,
             freq_weight,
@@ -59,17 +56,17 @@ struct Rapt <: AbstractPitchAlgo end
 #                                           show                                           #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, s::RaptSetup{T}) where T
-    print(io, "RaptSetup{$T}(sr=$(s.sr) Hz, f0 $(s.fmin)-$(s.fmax) Hz, " *
-        "winstep=$(s.winstep), window=$(s.window), n_cands=$(s.n_cands))")
+    print(io, "RaptSetup{$T}(sr=$(s.sr) Hz, f0 $(s.f_range[1])-$(s.f_range[2]) Hz, " *
+        "winstep=$(s.winstep), winsize=$(s.winsize), n_cands=$(s.n_cands))")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", s::RaptSetup{T}) where T
     println(io, "RaptSetup{$T}")
     println(io, "  Analysis:")
     println(io, "    Sample rate:         $(s.sr) Hz")
-    println(io, "    f0 range:            $(s.fmin) - $(s.fmax) Hz")
-    println(io, "    Hop size:            $(s.winstep) samples")
-    println(io, "    Window size:         $(s.window) samples")
+    println(io, "    f0 range:            $(s.f_range[1]) - $(s.f_range[2]) Hz")
+    println(io, "    Window size:         $(s.winsize) samples")
+    println(io, "    Window step:         $(s.winstep) samples")
     println(io, "  Candidates:")
     println(io, "    Max per frame:       $(s.n_cands)")
     println(io, "    Threshold:           $(s.cand_thresh)")
@@ -88,19 +85,19 @@ end
 # ---------------------------------------------------------------------------------------- #
 function _check_args(
     sr::Int,
-    fmin::Int,
-    fmax::Int,
+    f_range::Tuple{Int,Int},
+    winsize::Int,
     winstep::Int,
-    window::Int,
     cand_thresh::Real,
     n_cands::Int
 )
     sr > 0 || throw(ArgumentError("sampling rate sr must be positive, got $sr"))
-    0 < fmin < fmax || throw(ArgumentError("need 0 < fmin < fmax, " *
-        "got fmin=$fmin, fmax=$fmax"))
-    fmax < sr / 4 || throw(ArgumentError("fmax=$fmax Hz must be below sr/4 = $(sr / 4) Hz"))
+    0 < f_range[1] < f_range[2] || throw(ArgumentError("need 0 < f_range[1] < " *
+        "f_range[2], got f_range[1]=$f_range[1], f_range[2]=$f_range[2]"))
+    f_range[2] < sr / 4 || throw(ArgumentError("f_range[2]=$f_range[2] Hz must be " *
+        "below sr/4 = $(sr / 4) Hz"))
+    winsize > 0 || throw(ArgumentError("winsize must be positive, got $winsize"))
     winstep > 0 || throw(ArgumentError("winstep must be positive, got $winstep"))
-    window > 0 || throw(ArgumentError("window must be positive, got $window"))
     0 ≤ cand_thresh < 1 || throw(ArgumentError("cand_thresh must be in [0, 1)"))
     n_cands ≥ 2 || throw(ArgumentError("n_cands must be at least 2"))
     return nothing
@@ -303,9 +300,9 @@ unvoiced), the voiced flag and the NCCF peak strength, plus the
 
 # Keyword arguments
 
-* `fmin = 50`, `fmax = 400`: f0 search range in Hz (integers; `fmax < sr / 4`).
+* `f_range = (50, 400)`: f0 search range in Hz (integers; `f_range[2] < sr / 4`).
 * `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
-* `window = round(Int, 0.0075 * sr)`: NCCF correlation window in samples
+* `winsize = round(Int, 0.0075 * sr)`: NCCF correlation window in samples
   (7.5 ms, Talkin's value). Unlike an autocorrelation window it does not need
   to span a pitch period.
 * `cand_thresh = 0.3`: keep NCCF peaks above this fraction of the frame's
@@ -326,10 +323,9 @@ function _calc_pitch(
     ::Type{Rapt},
     data::Vector{T}, 
     sr::Int;
-    fmin::Int=50,
-    fmax::Int=400,
+    f_range::Tuple{Int,Int}=(50, 400),
+    winsize::Int=round(Int, 0.0075 * sr),
     winstep::Int=round(Int, 0.01 * sr),
-    window::Int=round(Int, 0.0075 * sr),
     cand_thresh::Real=0.3,
     lag_weight::Real=0.3,
     freq_weight::Real=0.02,
@@ -342,10 +338,9 @@ function _calc_pitch(
 ) where {T<:AbstractFloat}
     setup = RaptSetup{T}(
         sr,
-        fmin,
-        fmax,
+        f_range,
+        winsize,
         winstep,
-        window,
         cand_thresh,
         lag_weight,
         freq_weight,
@@ -361,24 +356,24 @@ function _calc_pitch(
     double_cost = setup.double_cost
 
     # They're internals in the reference implementation
-    STAT_WINSIZE = 0.030   # stationarity window (start)
-    STAT_GAP = 0.020    # distance between the two stationarity windows (start)
+    STAT_WINSIZE = 0.030 # stationarity window (start)
+    STAT_GAP = 0.020     # distance between the two stationarity windows (start)
     STAT_ORDER = 0.001
-    STAT_PREEMPH = 0.4        # pre-emphasis for the stationarity LPC analysis
+    STAT_PREEMPH = 0.4   # pre-emphasis for the stationarity LPC analysis
 
     n = length(data)
     nframes = n === 0 ? 0 : (n - 1) ÷ winstep + 1
     nframes === 0 && return PitchTrack(T[], Bool[], T[], setup)
 
     # analysis geometry
-    corrsize = max(4, window) # full-rate window
-    kmin = max(2, floor(Int, sr / fmax))
-    kmax = ceil(Int, sr / fmin)
-    decim = max(1, round(Int, sr / (4 * fmax))) # decimation factor
+    corrsize = max(4, winsize) # full-rate window
+    kmin = max(2, floor(Int, sr / f_range[2]))
+    kmax = ceil(Int, sr / f_range[1])
+    decim = max(1, round(Int, sr / (4 * f_range[2]))) # decimation factor
     fds = round(Int, sr / decim)
     nds = max(4, round(Int, corrsize / decim))
-    kmin_ds = max(2, floor(Int, fds / fmax))
-    kmax_ds = ceil(Int, fds / fmin)
+    kmin_ds = max(2, floor(Int, fds / f_range[2]))
+    kmax_ds = ceil(Int, fds / f_range[1])
     half_width = decim + 1 # refinement half-width
     statsize = round(Int, STAT_WINSIZE * sr)
     statgap = round(Int, STAT_GAP * sr)
@@ -415,7 +410,7 @@ function _calc_pitch(
 
     for f in 1:nframes
         centre = pad + 1 + (f - 1) * winstep # centre in xpad
-        start = centre - corrsize ÷ 2                   # reference window start in xpad
+        start = centre - corrsize ÷ 2        # referencew) # f window start in xpad
         # coarse pass on the decimated signal
         sds = round(Int, (start - 1) / decim) + 1
 
@@ -533,7 +528,7 @@ function _calc_pitch(
     for f in 1:nframes
         centre = pad + 1 + (f - 1) * winstep
         start_a = centre - statgap ÷ 2 - statsize ÷ 2 # earlier window
-        start_b = start_a + statgap              # later window
+        start_b = start_a + statgap                   # later window
         rms_a = _win_autocorr!(
             ra, seg, xpad, start_a, statsize, hwin, order, T(STAT_PREEMPH))
         rms_b = _win_autocorr!(
