@@ -61,7 +61,7 @@ section("frames.jl — windows")
 @code_warntype AT.point(256)
 @code_warntype AT.triangular(256)
 @code_warntype AT.etsi(256)
-@code_warntype AT._make_window(Float32, hanning, 256, true)
+@code_warntype AT.make_window(Float32, hanning, 256, true)
 
 section("frames.jl — pre-emphasis / padding")
 @code_warntype AT.preemphasis(v32; coef=0.97)
@@ -94,7 +94,7 @@ section("@inferred summary")
     @test @inferred(AT.preemphasis(v32)) isa Vector{Float32}
     @test @inferred(AT.deemphasis(v32)) isa Vector{Float32}
     @test @inferred(AT._pad_center(v32, 128, :constant)) isa Vector{Float32}
-    @test @inferred(AT._make_window(Float32, hanning, 256, true)) isa Vector{Float32}
+    @test @inferred(AT.make_window(Float32, hanning, 256, true)) isa Vector{Float32}
     @test @inferred(AT.get_data(frames)) isa Matrix{Float32}
     @test @inferred(AT.get_energy(frames)) isa Vector{Float32}
     @test @inferred(AT.frame!(buf, frames, 1)) isa AbstractVector{Float32}

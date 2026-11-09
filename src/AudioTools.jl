@@ -5,7 +5,7 @@ module AudioTools
 # ---------------------------------------------------------------------------------------- #
 using Reexport
 
-using FFTW: plan_rfft
+using FFTW: plan_rfft, plan_brfft
 using DSP
 using LinearAlgebra: mul!
 using Statistics: mean, std, median
@@ -120,10 +120,17 @@ include("stft/stft.jl")
 export LinSpec
 include("stft/lin_spec.jl")
 
-export PitchTrack, Rapt, Pyin
+export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, SpecPeak
 include("prosody/pitch.jl")
+include("prosody/common.jl")
 include("prosody/rapt.jl")
 include("prosody/pyin.jl")
+include("prosody/yin.jl")
+include("prosody/ncf.jl")
+include("prosody/hps.jl")
+include("prosody/lhs.jl")
+include("prosody/pef.jl")
+include("prosody/specpeak.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #

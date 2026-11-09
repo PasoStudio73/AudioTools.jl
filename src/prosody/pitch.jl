@@ -15,7 +15,14 @@ Fields:
   before tracking. For [`pyin`](@ref) it is the voicing probability (the
   total probability mass of the frame's pitch candidates); for
   [`rapt`](@ref) it is the peak normalized cross-correlation of the strongest
-  candidate (0 if the frame has no candidate).
+  candidate (0 if the frame has no candidate). For `Yin` it is one minus the
+  aperiodicity at the selected lag, for `Ncf` the peak normalized correlation,
+  and for the spectral methods (`Hps`, `Lhs`, `Pef`, `SpecPeak`) the
+  normalized peak score of the winning candidate; silent frames get 0.
+* `info`: the setup of the algorithm that produced the track.
+
+Algorithms: `Rapt`, `Pyin`, `Yin`, `Ncf`, `Hps`, `Lhs`, `Pef`, `SpecPeak`, selected
+with `PitchTrack(x, sr, Algo; kwargs...)`.
 """
 struct PitchTrack{T<:AbstractFloat} <: AbstractPitch{T}
     f0::Vector{T}
@@ -57,16 +64,4 @@ function PitchTrack(
     kwargs...
 ) where{T<:AbstractFloat,P<:AbstractPitchAlgo}
     _calc_pitch(algo, data, sr; kwargs...)
-end
-
-# ---------------------------------------------------------------------------------------- #
-#                                      common utils                                        #
-# ---------------------------------------------------------------------------------------- #
-# Zero-pad `data` by `pad` samples on each side (as T).
-function _padded(data::Vector{T}, n::Int, pad::Int) where {T<:AbstractFloat}
-    xpad = zeros(T, n + 2pad)
-    for i in eachindex(data)
-        xpad[pad + i] = data[i]
-    end
-    return xpad
 end

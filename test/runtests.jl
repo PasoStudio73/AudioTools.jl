@@ -9,6 +9,7 @@ test_suites = [
     ("STFT", "stft.jl"),
     # ("FilterBanks", ["fbank.jl",]),
     ("Lin Spec", "lin_spec.jl"),
+    ("Pitch", ["prosody/pitch_timedomain.jl", "prosody/pitch_spectral.jl", "prosody/rapt.jl"]),
     # ("Mel Spec", ["mel_spec.jl",]),
     # ("Bark Spec", ["bark_spec.jl",]),
     # ("Erb Spec", ["erb_spec.jl",]),
@@ -45,7 +46,7 @@ test_suites = [
         name = test[1]
         list = test[2]
         println("\n" * ("#"^50))
-        include(list)
+        foreach(include, list isa AbstractString ? [list] : list)
     end
     println()
 end
