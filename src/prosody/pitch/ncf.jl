@@ -7,22 +7,20 @@
 # ---------------------------------------------------------------------------------------- #
 struct NcfSetup{T<:AbstractFloat} <: AbstractSetup
     sr::Int
-    fmin::Int
-    fmax::Int
+    f_range::Tuple{Int,Int}
     winstep::Int
-    window::Int
+    winsize::Int
     threshold::T
 
     function NcfSetup{T}(
         sr::Int,
-        fmin::Int,
-        fmax::Int,
+        f_range::Tuple{Int,Int},
         winstep::Int,
-        window::Int,
+        winsize::Int,
         threshold::Real
     ) where {T<:AbstractFloat}
-        _check_args(Ncf, sr, fmin, fmax, winstep, window, threshold)
-        new{T}(sr, fmin, fmax, winstep, window, threshold)
+        _check_args(Ncf, sr, f_range, winstep, winsize, threshold)
+        new{T}(sr, f_range, winstep, winsize, threshold)
     end
 end
 
@@ -32,17 +30,17 @@ struct Ncf <: AbstractPitchAlgo end
 #                                           show                                           #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, s::NcfSetup{T}) where T
-    print(io, "NcfSetup{$T}(sr=$(s.sr) Hz, f0 $(s.fmin)-$(s.fmax) Hz, " *
-        "winstep=$(s.winstep), window=$(s.window), threshold=$(s.threshold))")
+    print(io, "NcfSetup{$T}(sr=$(s.sr) Hz, f0 $(s.f_range[1])-$(s.f_range[2]) Hz, " *
+        "winstep=$(s.winstep), winsize=$(s.winsize), threshold=$(s.threshold))")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", s::NcfSetup{T}) where T
     println(io, "NcfSetup{$T}")
     println(io, "  Analysis:")
     println(io, "    Sample rate:         $(s.sr) Hz")
-    println(io, "    f0 range:            $(s.fmin) - $(s.fmax) Hz")
+    println(io, "    f0 range:            $(s.f_range[1]) - $(s.f_range[2]) Hz")
     println(io, "    Hop size:            $(s.winstep) samples")
-    println(io, "    Window size:         $(s.window) samples")
+    println(io, "    Window size:         $(s.winsize) samples")
     println(io, "  Voicing:")
     print(io,   "    Threshold:           $(s.threshold)")
 end
@@ -53,15 +51,15 @@ end
 function _check_args(
     ::Type{Ncf},
     sr::Int,
-    fmin::Int,
-    fmax::Int,
+    f_range::Tuple{Int,Int},
     winstep::Int,
-    window::Int,
+    winsize::Int,
     threshold::Real
 )
-    _check_frame_args(sr, fmin, fmax, winstep, window)
-    ceil(Int, sr / fmin) < window || throw(ArgumentError("window=$window samples " *
-        "is too short for fmin=$fmin Hz: NCF needs more than $(ceil(Int, sr / fmin))"))
+    _check_frame_args(sr, f_range, winstep, winsize)
+    fmin, fmax = f_range
+    ceil(Int, sr / fmin) < winsize || throw(ArgumentError("winsize=$winsize samples " *
+        "is too short for f_range[1]=$fmin Hz: NCF needs more than $(ceil(Int, sr / fmin))"))
     floor(Int, sr / fmax) < ceil(Int, sr / fmin) || throw(ArgumentError(
         "f0 range $fmin-$fmax Hz is not resolvable at $sr Hz"))
     -1 ≤ threshold < 1 || throw(ArgumentError("threshold must be in [-1, 1), got $threshold"))
@@ -124,8 +122,8 @@ end
 
 Normalised correlation function f0 estimator (MATLAB `pitch`, `Method="NCF"`),
 one decision per frame: `r[k] / sqrt(r[0]·e[k])`, with `r` the autocorrelation
-of the frame of `window` samples and `e[k]` the energy of the lagged segment,
-is maximised over the lags of `fmin:fmax` and the peak refined by parabolic
+of the frame of `winsize` samples and `e[k]` the energy of the lagged segment,
+is maximised over the lags of `f_range[1]:f_range[2]` and the peak refined by parabolic
 interpolation.
 
 Voicing: the strength is the peak normalised correlation (clamped to
@@ -134,9 +132,9 @@ unvoiced (`f0 = NaN`). Frame `k` is centred on sample `1 + (k - 1) * winstep`.
 
 # Keyword arguments
 
-* `fmin = 50`, `fmax = 400`: f0 search range in Hz (integers; `fmax < sr / 2`).
+* `f_range = (50, 400)`: f0 search range in Hz (integers; `f_range[2] < sr / 2`).
 * `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
-* `window`: frame length in samples (64 ms, at least two periods of `fmin`).
+* `winsize`: frame length in samples (64 ms, at least two periods of `f_range[1]`).
 * `threshold = 0.0`: minimum peak correlation of a voiced frame (Audio911's
   default; raise it, e.g. to `0.5`, to reject noisy frames).
 """
@@ -144,24 +142,23 @@ function _calc_pitch(
     ::Type{Ncf},
     data::Vector{T},
     sr::Int;
-    fmin::Int=50,
-    fmax::Int=400,
+    f_range::Tuple{Int,Int}=(50, 400),
     winstep::Int=round(Int, 0.01 * sr),
-    window::Int=_default_window(sr, fmin),
+    winsize::Int=_default_window(sr, f_range[1]),
     threshold::Real=0.0
 ) where {T<:AbstractFloat}
-    setup = NcfSetup{T}(sr, fmin, fmax, winstep, window, threshold)
+    setup = NcfSetup{T}(sr, f_range, winstep, winsize, threshold)
     thresh = setup.threshold
 
-    kmin, kmax = _lag_range(sr, fmin, fmax, window)
-    m = nextpow(2, 2window)
+    kmin, kmax = _lag_range(sr, f_range, winsize)
+    m = nextpow(2, 2winsize)
     buf = zeros(T, m)
     X = Vector{Complex{T}}(undef, m ÷ 2 + 1)
     r = Vector{T}(undef, kmax + 1)
     plan = plan_rfft(buf)
     iplan = plan_brfft(X, m)
 
-    f0, voiced, voicing = _track_frames(data, winstep, window) do frame
+    f0, voiced, voicing = _track_frames(data, winstep, winsize) do frame
         _ncf_frame(buf, X, r, plan, iplan, frame, kmin, kmax, sr, thresh)
     end
 

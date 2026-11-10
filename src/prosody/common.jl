@@ -23,13 +23,15 @@ _default_window(sr::Int, fmin::Int) =
     max(round(Int, 0.064 * sr), 2 * ceil(Int, sr / fmin) + 2)
 
 # Argument checks common to the frame-based estimators.
-function _check_frame_args(sr::Int, fmin::Int, fmax::Int, winstep::Int, window::Int)
+function _check_frame_args(sr::Int, f_range::Tuple{Int,Int}, winstep::Int, winsize::Int)
+    fmin, fmax = f_range
     sr > 0 || throw(ArgumentError("sampling rate sr must be positive, got $sr"))
-    0 < fmin < fmax || throw(ArgumentError("need 0 < fmin < fmax, " *
-        "got fmin=$fmin, fmax=$fmax"))
-    fmax < sr / 2 || throw(ArgumentError("fmax=$fmax Hz must be below sr/2 = $(sr / 2) Hz"))
+    0 < fmin < fmax || throw(ArgumentError("need 0 < f_range[1] < f_range[2], " *
+        "got f_range=$f_range"))
+    fmax < sr / 2 || throw(ArgumentError("f_range[2]=$fmax Hz must be below " *
+        "sr/2 = $(sr / 2) Hz"))
     winstep > 0 || throw(ArgumentError("winstep must be positive, got $winstep"))
-    window > 1 || throw(ArgumentError("window must be at least 2 samples, got $window"))
+    winsize > 1 || throw(ArgumentError("winsize must be at least 2 samples, got $winsize"))
     return nothing
 end
 
@@ -87,9 +89,9 @@ function _round_pow2(v::Integer)
 end
 
 # Bins (0-based) of a spectrum of `nfft` points at `sr` whose frequency lies in
-# [fmin, fmax].
-_bin_range(fmin::Int, fmax::Int, sr::Int, nfft::Int) =
-    ceil(Int, fmin * nfft / sr):floor(Int, fmax * nfft / sr)
+# [f_range[1], f_range[2]].
+_bin_range(f_range::Tuple{Int,Int}, sr::Int, nfft::Int) =
+    ceil(Int, f_range[1] * nfft / sr):floor(Int, f_range[2] * nfft / sr)
 
 # 1-based index into a one-sided spectrum (`nfft ÷ 2 + 1` bins) of the 0-based bin
 # `m` of the full, conjugate-symmetric spectrum of a real signal.
@@ -121,7 +123,7 @@ end
 
 # FFT size of the HPS/LHS analysis: the power of two nearest to `sr` (about 1 Hz per
 # bin), at least the frame length.
-_harmonic_nfft(sr::Int, window::Int) = max(_round_pow2(sr), nextpow(2, window))
+_harmonic_nfft(sr::Int, winsize::Int) = max(_round_pow2(sr), nextpow(2, winsize))
 
 # Number of harmonics that fit below the Nyquist frequency for every candidate.
 _harmonic_count(harmonics::Int, sr::Int, fmax::Int) =
@@ -155,8 +157,9 @@ end
 # ---------------------------------------------------------------------------------------- #
 #                                  time-domain helpers                                     #
 # ---------------------------------------------------------------------------------------- #
-# Lag range (samples) of the f0 range [fmin, fmax] for an analysis of `n` lags.
-function _lag_range(sr::Int, fmin::Int, fmax::Int, n::Int)
+# Lag range (samples) of the f0 range `f_range` for an analysis of `n` lags.
+function _lag_range(sr::Int, f_range::Tuple{Int,Int}, n::Int)
+    fmin, fmax = f_range
     kmin = max(1, floor(Int, sr / fmax))
     kmax = min(n - 1, ceil(Int, sr / fmin))
     kmin < kmax || throw(ArgumentError("f0 range $fmin-$fmax Hz is not resolvable " *

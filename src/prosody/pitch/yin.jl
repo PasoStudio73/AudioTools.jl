@@ -7,22 +7,20 @@
 # ---------------------------------------------------------------------------------------- #
 struct YinSetup{T<:AbstractFloat} <: AbstractSetup
     sr::Int
-    fmin::Int
-    fmax::Int
+    f_range::Tuple{Int,Int}
     winstep::Int
-    window::Int
+    winsize::Int
     threshold::T
 
     function YinSetup{T}(
         sr::Int,
-        fmin::Int,
-        fmax::Int,
+        f_range::Tuple{Int,Int},
         winstep::Int,
-        window::Int,
+        winsize::Int,
         threshold::Real
     ) where {T<:AbstractFloat}
-        _check_args(Yin, sr, fmin, fmax, winstep, window, threshold)
-        new{T}(sr, fmin, fmax, winstep, window, threshold)
+        _check_args(Yin, sr, f_range, winstep, winsize, threshold)
+        new{T}(sr, f_range, winstep, winsize, threshold)
     end
 end
 
@@ -32,17 +30,17 @@ struct Yin <: AbstractPitchAlgo end
 #                                           show                                           #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, s::YinSetup{T}) where T
-    print(io, "YinSetup{$T}(sr=$(s.sr) Hz, f0 $(s.fmin)-$(s.fmax) Hz, " *
-        "winstep=$(s.winstep), window=$(s.window), threshold=$(s.threshold))")
+    print(io, "YinSetup{$T}(sr=$(s.sr) Hz, f0 $(s.f_range[1])-$(s.f_range[2]) Hz, " *
+        "winstep=$(s.winstep), winsize=$(s.winsize), threshold=$(s.threshold))")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", s::YinSetup{T}) where T
     println(io, "YinSetup{$T}")
     println(io, "  Analysis:")
     println(io, "    Sample rate:         $(s.sr) Hz")
-    println(io, "    f0 range:            $(s.fmin) - $(s.fmax) Hz")
+    println(io, "    f0 range:            $(s.f_range[1]) - $(s.f_range[2]) Hz")
     println(io, "    Hop size:            $(s.winstep) samples")
-    println(io, "    Window size:         $(s.window) samples")
+    println(io, "    Window size:         $(s.winsize) samples")
     println(io, "  Voicing:")
     print(io,   "    Threshold:           $(s.threshold)")
 end
@@ -53,15 +51,15 @@ end
 function _check_args(
     ::Type{Yin},
     sr::Int,
-    fmin::Int,
-    fmax::Int,
+    f_range::Tuple{Int,Int},
     winstep::Int,
-    window::Int,
+    winsize::Int,
     threshold::Real
 )
-    _check_frame_args(sr, fmin, fmax, winstep, window)
-    ceil(Int, sr / fmin) ≤ window ÷ 2 || throw(ArgumentError("window=$window samples " *
-        "is too short for fmin=$fmin Hz: YIN needs at least $(2 * ceil(Int, sr / fmin))"))
+    _check_frame_args(sr, f_range, winstep, winsize)
+    fmin, fmax = f_range
+    ceil(Int, sr / fmin) ≤ winsize ÷ 2 || throw(ArgumentError("winsize=$winsize samples " *
+        "is too short for f_range[1]=$fmin Hz: YIN needs at least $(2 * ceil(Int, sr / fmin))"))
     floor(Int, sr / fmax) < ceil(Int, sr / fmin) || throw(ArgumentError(
         "f0 range $fmin-$fmax Hz is not resolvable at $sr Hz"))
     0 < threshold < 1 || throw(ArgumentError("threshold must be in (0, 1), got $threshold"))
@@ -130,7 +128,7 @@ end
 
 YIN f0 estimator (de Cheveigné & Kawahara 2002, librosa `yin`), one decision per
 frame: cumulative mean normalised difference function of each frame of
-`window` samples, minimum of its first dip below `threshold`, parabolic
+`winsize` samples, minimum of its first dip below `threshold`, parabolic
 interpolation of the lag.
 
 Voicing: a frame is voiced when such a dip exists; otherwise (and for silent
@@ -141,10 +139,10 @@ when there is no dip), clamped to `[0, 1]`. Frame `k` is centred on sample
 
 # Keyword arguments
 
-* `fmin = 50`, `fmax = 400`: f0 search range in Hz (integers; `fmax < sr / 2`).
+* `f_range = (50, 400)`: f0 search range in Hz (integers; `f_range[2] < sr / 2`).
 * `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
-* `window`: frame length in samples (64 ms, at least two periods of `fmin`);
-  lags up to `sr / fmin` are compared over the first `window - sr / fmin`
+* `winsize`: frame length in samples (64 ms, at least two periods of `f_range[1]`);
+  lags up to `sr / f_range[1]` are compared over the first `winsize - sr / f_range[1]`
   samples.
 * `threshold = 0.1`: dip threshold on the normalised difference.
 """
@@ -152,20 +150,19 @@ function _calc_pitch(
     ::Type{Yin},
     data::Vector{T},
     sr::Int;
-    fmin::Int=50,
-    fmax::Int=400,
+    f_range::Tuple{Int,Int}=(50, 400),
     winstep::Int=round(Int, 0.01 * sr),
-    window::Int=_default_window(sr, fmin),
+    winsize::Int=_default_window(sr, f_range[1]),
     threshold::Real=0.1
 ) where {T<:AbstractFloat}
-    setup = YinSetup{T}(sr, fmin, fmax, winstep, window, threshold)
+    setup = YinSetup{T}(sr, f_range, winstep, winsize, threshold)
     thresh = setup.threshold
 
-    kmin, kmax = _lag_range(sr, fmin, fmax, window ÷ 2 + 1)
+    kmin, kmax = _lag_range(sr, f_range, winsize ÷ 2 + 1)
     d = Vector{T}(undef, kmax + 1)
     cmnd = Vector{T}(undef, kmax + 1)
 
-    f0, voiced, voicing = _track_frames(data, winstep, window) do frame
+    f0, voiced, voicing = _track_frames(data, winstep, winsize) do frame
         _yin_frame(d, cmnd, frame, kmin, kmax, sr, thresh)
     end
 

@@ -12,7 +12,7 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
             x = harmonic_tone(f0, sr, 1.0)
             inner = inner_frames(length(x), 512, 1024)
             for A in SPECTRAL_ALGOS
-                p = PitchTrack(x, sr, A; fmin=50, fmax=500, window=1024, winstep=512)
+                p = PitchTrack(x, sr, A; f_range=(50, 500), winsize=1024, winstep=512)
                 check_track(p, PITCH_SETUPS[A])
                 @test all(p.voiced[inner])
                 # PEF's log grid biases it by up to ~0.4 semitones (the edge frames,
@@ -26,7 +26,7 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
         x = sum(sin.(2π * k * 150 .* ((0:sr-1) ./ sr)) for k in 2:6)
         inner = inner_frames(length(x), 1024, 2048)
         for A in SPECTRAL_ALGOS
-            p = PitchTrack(x, sr, A; fmin=80, fmax=400, window=2048, winstep=1024)
+            p = PitchTrack(x, sr, A; f_range=(80, 400), winsize=2048, winstep=1024)
             @test all(p.voiced[inner])
             @test all(semitones.(p.f0[inner], 150) .< 0.5)
         end
@@ -37,19 +37,19 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
         x32 = Float32.(sin.(2π * 220 .* t))
         h32 = Float32.(sum(sin.(2π * k * 220 .* t) ./ k for k in 1:4))
         for A in SPECTRAL_ALGOS
-            p = PitchTrack(h32, sr, A; window=1024, winstep=512)
+            p = PitchTrack(h32, sr, A; winsize=1024, winstep=512)
             @test p isa PitchTrack{Float32}
             @test eltype(p.f0) == eltype(p.voicing) == Float32
             check_track(p, PITCH_SETUPS[A])
-            p64 = PitchTrack(Float64.(h32), sr, A; window=1024, winstep=512)
+            p64 = PitchTrack(Float64.(h32), sr, A; winsize=1024, winstep=512)
             @test p64 isa PitchTrack{Float64}
         end
         inner = inner_frames(length(h32), 512, 1024)
-        p = PitchTrack(h32, sr, Hps; harmonics=3, wintype=hanning, window=1024, winstep=512)
+        p = PitchTrack(h32, sr, Hps; harmonics=3, wintype=hanning, winsize=1024, winstep=512)
         @test all(isapprox.(p.f0[inner], 220; atol=2))
         @test p.info.harmonics == 3 && p.info.wintype === hanning
         # PEF with custom filter parameters on a pure tone (estimator only)
-        p = PitchTrack(x32, sr, Pef; alpha=5, beta=0.6, gamma=1.6, window=1024,
+        p = PitchTrack(x32, sr, Pef; alpha=5, beta=0.6, gamma=1.6, winsize=1024,
             winstep=512, voicing_thresh=0)
         @test all(isapprox.(p.f0[inner], 220; rtol=0.03))
         # a silent signal has no peaks
@@ -76,7 +76,7 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
                               c < length(x) - window ÷ 2), centres)
         @test !isempty(silent) && !isempty(tonal)
         for A in SPECTRAL_ALGOS
-            p = PitchTrack(x, sr, A; winstep, window)
+            p = PitchTrack(x, sr, A; winstep, winsize=window)
             check_track(p, PITCH_SETUPS[A])
             @test !any(p.voiced[silent])
             @test all(isnan, p.f0[silent]) && all(iszero, p.voicing[silent])
@@ -103,8 +103,8 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
     @testset "argument checks" begin
         x = harmonic_tone(200.0, sr, 0.1)
         for A in SPECTRAL_ALGOS
-            @test_throws ArgumentError PitchTrack(x, sr, A; fmin=400, fmax=200)
-            @test_throws ArgumentError PitchTrack(x, sr, A; fmax=sr ÷ 2)
+            @test_throws ArgumentError PitchTrack(x, sr, A; f_range=(400, 200))
+            @test_throws ArgumentError PitchTrack(x, sr, A; f_range=(50, sr ÷ 2))
             @test_throws ArgumentError PitchTrack(x, sr, A; winstep=0)
             @test_throws ArgumentError PitchTrack(x, sr, A; voicing_thresh=1.5)
             @test_throws ArgumentError PitchTrack(x, sr, A; wintype=sin)
@@ -112,7 +112,7 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
         @test_throws ArgumentError PitchTrack(x, sr, Hps; harmonics=0)
         @test_throws ArgumentError PitchTrack(x, sr, Lhs; harmonics=0)
         @test_throws ArgumentError PitchTrack(x, sr, Pef; gamma=1)
-        @test_throws ArgumentError PitchTrack(x, sr, Pef; fmin=5)
+        @test_throws ArgumentError PitchTrack(x, sr, Pef; f_range=(5, 400))
         @test_throws ArgumentError PitchTrack(x, sr, SpecPeak; tolerance=0)
         @test_throws ArgumentError PitchTrack(x, sr, SpecPeak; peak_db=0)
     end
@@ -121,7 +121,7 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
         @test AT._round_pow2(16000) == 16384
         @test AT._round_pow2(44100) == 32768
         @test AT._round_pow2(1024) == 1024
-        @test AT._bin_range(50, 400, 16000, 16384) == 52:409
+        @test AT._bin_range((50, 400), 16000, 16384) == 52:409
         @test AT._fold_bin(0, 16) == 1
         @test AT._fold_bin(8, 16) == 9
         @test AT._fold_bin(9, 16) == 8
@@ -144,7 +144,7 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
         x32 = Float32.(harmonic_tone(220.0, sr, 0.25))
         for A in SPECTRAL_ALGOS, x in (x32, Float64.(x32))
             @test (@inferred PitchTrack(x, sr, A)) isa PitchTrack{eltype(x)}
-            @test (@inferred AT._calc_pitch(A, x, sr; fmin=60, fmax=300)) isa
+            @test (@inferred AT._calc_pitch(A, x, sr; f_range=(60, 300))) isa
                 PitchTrack{eltype(x)}
         end
         @test (@inferred AT._calc_pitch(Hps, x32, sr; harmonics=3, wintype=hanning)) isa
