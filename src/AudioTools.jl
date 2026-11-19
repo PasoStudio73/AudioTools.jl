@@ -58,6 +58,21 @@ with a frequency axis. Front ends (`Stft`, `Cwt`) and filterbank outputs
 [pipeline design](@ref design) for the interface a subtype must implement.
 """
 abstract type AbstractSpectrogram{T<:AbstractFloat} <: AbstractAudioSpectrum end
+Base.eltype(::AbstractSpectrogram{T}) where T = T
+
+"""
+    AbstractFBank
+
+Supertype of filterbank designs ([`FBank`](@ref)).
+"""
+abstract type AbstractFBank end
+
+"""
+    AbstractCepstrum <: AbstractAudioSpectrum
+
+Cepstral coefficients (`Mfcc`, `Gtcc`).
+"""
+abstract type AbstractCepstrum <: AbstractAudioSpectrum end
 
 abstract type AbstractPitchAlgo end
 abstract type AbstractPitch{T<:AbstractFloat} end
@@ -88,10 +103,11 @@ const FreqRange = Tuple{T, T} where {T<:Int}
 """
     get_low(fr), get_hi(fr)
 
-Lower and upper bound of a [`FreqRange`](@ref) or [`ScaleRange`](@ref).
+Lower and upper bound of a [`FreqRange`](@ref), or of any `(low, high)` real tuple
+(e.g. a frequency range mapped to a perceptual scale).
 """
-get_low(fr::FreqRange) = fr[1]
-get_hi(fr::FreqRange)  = fr[2]
+get_low(fr::Tuple{T,T}) where {T<:Real} = fr[1]
+get_hi(fr::Tuple{T,T}) where {T<:Real}  = fr[2]
 
 export FreqRange, get_low, get_hi
 
@@ -119,6 +135,21 @@ include("stft/stft.jl")
 
 export LinSpec
 include("stft/lin_spec.jl")
+
+export FBank
+export htk, slaney, bark, linspace, erb, octave, logspace
+export area, bandwidth, none_norm
+export triangular, etsi, point, bohman, kaiser, gauss
+export auditory_fbank, gammatone_fbank
+include("stft/fbank.jl")
+
+export MelSpec, BarkSpec, ErbSpec
+include("stft/mel_spec.jl")
+
+export Mfcc, Gtcc
+export mlog, nlog, cubic_root, db
+export dct_ortho, dct_htk, dct_plain
+include("stft/mfcc.jl")
 
 export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, SpecPeak
 export get_f0, get_voiced, get_amp

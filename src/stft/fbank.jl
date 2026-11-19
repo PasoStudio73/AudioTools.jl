@@ -432,10 +432,10 @@ or warped frequency domains for different spectral analysis applications.
 - `sr::Int`: Sampling rate in Hz (required)
 
 # Keyword Arguments
-- `sfreq::Union{AbstractVector{<:AbstractFloat},Nothing}`: frequency grid (Hz)
+- `sfreq::Union{AbstractVector{<:Real},Nothing}`: frequency grid (Hz)
   the filterbank is evaluated on. Any ascending grid works (an FFT grid, the
-  geometric grid of a scalogram, ...); its element type fixes the element
-  type of the filterbank. If `nothing`, the one-sided FFT grid of `nfft` is
+  geometric grid of a scalogram, ...), integer or float; it is converted to
+  `T`. If `nothing`, the one-sided FFT grid of `nfft` is
   used. default = `nothing`
 - `nfft::Int`: FFT length used to build the grid when `sfreq` is not given.
   Setting tips:
@@ -588,7 +588,7 @@ fb = auditory_fbank(16000;
 """
 function auditory_fbank(
     sr::Int;
-    sfreq::Union{AbstractVector{<:AbstractFloat},Nothing}=nothing,
+    sfreq::Union{AbstractVector{<:Real},Nothing}=nothing,
     nfft::Int=512,
     nbands::Int=26,
     scale::Function=htk, # htk, slaney, bark, linspace, erb, octave, logspace
@@ -603,7 +603,9 @@ function auditory_fbank(
         sfreq = (0:_onesided_length(nfft) - 1) .* (T(sr) / T(nfft))
     end
 
-    T = eltype(sfreq)
+    # the grid may be integer (Stft keeps an integer Hz range): design in `T`
+    T <: AbstractFloat || throw(ArgumentError("T must be an AbstractFloat type, got $T"))
+    sfreq = T.(sfreq)
     scale in AVAIL_SCALES || throw(ArgumentError(
         "scale must be one of $(AVAIL_SCALES), got $scale"))
     style in AVAIL_STYLES || throw(ArgumentError(
@@ -721,7 +723,7 @@ fb, f, bw = get_data(fbank), get_freq(fbank), get_bandwidth(fbank)
 - [`Stft`](@ref): Stft Spectrogram computation
 """
 auditory_fbank(s::AbstractSpectrogram; kwargs...) =
-    auditory_fbank(get_sr(s); sfreq=get_freq(s), kwargs...)
+    auditory_fbank(get_sr(s); sfreq=get_freq(s), T=eltype(s), kwargs...)
 
 """
     gammatone_fbank(sr::Int; kwargs...) -> FBank
@@ -798,7 +800,7 @@ fb = gammatone_fbank(44100;
 """
 function gammatone_fbank(
     sr::Int;
-    sfreq::Union{AbstractVector{<:AbstractFloat},Nothing}=nothing,
+    sfreq::Union{AbstractVector{<:Real},Nothing}=nothing,
     nfft::Int=512,
     nbands::Int=26,
     norm::Function=bandwidth, # area, bandwidth, or none_norm
@@ -808,7 +810,9 @@ function gammatone_fbank(
     if isnothing(sfreq)
         sfreq = (0:_onesided_length(nfft) - 1) .* (T(sr) / T(nfft))
     end
-    T = eltype(sfreq)
+    # the grid may be integer (Stft keeps an integer Hz range): design in `T`
+    T <: AbstractFloat || throw(ArgumentError("T must be an AbstractFloat type, got $T"))
+    sfreq = T.(sfreq)
     0 ≤ get_low(freqrange) < get_hi(freqrange) ≤ sr ÷ 2 || throw(ArgumentError(
         "freqrange must satisfy 0 ≤ low < high ≤ sr/2, got $freqrange with sr = $sr"))
 
@@ -895,4 +899,4 @@ Also
 - [`Stft`](@ref): Stft Spectrogram computation
 """
 gammatone_fbank(s::AbstractSpectrogram; kwargs...) =
-    gammatone_fbank(get_sr(s); sfreq=get_freq(s), kwargs...)
+    gammatone_fbank(get_sr(s); sfreq=get_freq(s), T=eltype(s), kwargs...)

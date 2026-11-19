@@ -33,11 +33,11 @@ time-frequency front end of the pipeline.
 Build one with [`Stft(frames; nfft, spectrum)`](@ref Stft(::Frames)) or
 [`Stft(audio; kwargs...)`](@ref Stft(::AudioFile)).
 
-`R` is the concrete type of the integer frequency range, kept as a type
+`R` is the concrete type of the frequency range, kept as a type
 parameter so that [`get_freq`](@ref) is type-stable; write `Stft{T}` to match
 any of them.
 """
-struct Stft{T<:AbstractFloat,R<:StepRangeLen{Int}} <: AbstractSpectrogram{T}
+struct Stft{T<:AbstractFloat,R<:AbstractRange{T}} <: AbstractSpectrogram{T}
     spec::Matrix{T}
     freq::R
     frames::Frames{T}
@@ -97,7 +97,7 @@ function Stft(
     spec = Matrix{T}(undef, length(frames), _onesided_length(nfft))
     _stft!(spec, frames, nfft, spectrum, get_window(frames))
 
-    freq = (0:size(spec, 2)-1) .* round(Int, sr / nfft)
+    freq = range(zero(T); step=T(sr / nfft), length=size(spec, 2))
     info = StftSetup{T}(
         sr,
         nfft,
@@ -151,61 +151,60 @@ Stft(a::AudioFile; kwargs...) = Stft(get_data(a), get_sr(a); kwargs...)
 # ---------------------------------------------------------------------------------------- #
 #                                         methods                                          #
 # ---------------------------------------------------------------------------------------- #
-Base.eltype(::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} = T
+Base.eltype(::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = T
 
 """
     get_spec(s::Stft) -> Matrix
 
 The spectrogram as stored, `frames × bins` (not a copy).
 """
-@inline get_spec(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} = s.spec
+@inline get_spec(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = s.spec
 
 """
-    get_freq(s::Stft) -> StepRangeLen{Int}
+    get_freq(s::Stft) -> AbstractRange{T}
 
 Centre frequency of every bin in Hz, one per column of the spectrogram:
-`(0:nfft÷2) .* round(Int, sr / nfft)`. The step is rounded to whole Hz, so
-when `sr / nfft` is not an integer the axis drifts from the exact bin
-frequencies (`8000 / 512 = 15.625` gives a step of 16 Hz).
+`(0:nfft÷2) .* (sr / nfft)`, exact bin frequencies in the spectrogram's
+element type (`8000 / 512` gives a step of 15.625 Hz).
 """
-@inline get_freq(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} = s.freq
+@inline get_freq(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = s.freq
 
 """
     get_setup(s::Stft) -> StftSetup
 
 Parameters used to compute the STFT.
 """
-@inline get_setup(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} = s.info
+@inline get_setup(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = s.info
 
 """
     get_sr(s::Stft) -> Int
 
 Sample rate in Hz.
 """
-@inline get_sr(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} = s.info.sr
+@inline get_sr(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = s.info.sr
 
 """
     get_nfft(s::Stft) -> Int
 
 FFT size. The one-sided spectrum has `nfft ÷ 2 + 1` bins.
 """
-@inline get_nfft(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} = s.info.nfft
+@inline get_nfft(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = s.info.nfft
 
-@inline get_spectrum(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} =
+@inline get_spectrum(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
     s.info.spectrum
-@inline get_winsize(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} =
+@inline get_winsize(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
     s.info.winsize
-@inline get_winstep(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} =
+@inline get_winstep(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
     s.info.winstep
-@inline get_overlap(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} =
+@inline get_overlap(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
     s.info.overlap
-@inline get_offset(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} =
+@inline get_offset(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
     s.info.offset
-@inline get_window(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} =
+@inline get_window(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
     s.info.window
-@inline get_frames(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} = s.frames
+@inline get_frames(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = s.frames
 
-@inline get_energy(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}} =
+@inline get_energy(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
     get_energy(s.frames)
 
 # Scalar window-normalisation factor used when a filterbank stage is built with
@@ -213,7 +212,7 @@ FFT size. The one-sided spectrum has `nfft ÷ 2 + 1` bins.
 # spectrum and `1 / sum(w)` for a magnitude spectrum (MATLAB's
 # `WindowNormalization`). A front end without a window returns `1`, which makes
 # `win_norm` a safe no-op.
-function get_winnorm(s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}}
+function get_winnorm(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}}
     win = get_window(s)
     isnothing(win) && return one(T)
     return get_spectrum(s) === magnitude ? winmagnitude(one(T), win) : winpower(one(T), win)
@@ -223,7 +222,7 @@ end
 function _freq_indices(
     stft::Stft{T,R},
     freqrange::FreqRange
-) where {T<:AbstractFloat,R<:StepRangeLen{Int}}
+) where {T<:AbstractFloat,R<:AbstractRange{T}}
     nfft, sr = get_nfft(stft), get_sr(stft)
     bin_low = cld(get_low(freqrange) * nfft, sr) + 1
     bin_high = fld(get_hi(freqrange) * nfft, sr) + 1
@@ -234,9 +233,9 @@ function _freq_indices(
 end
 
 # indices of the one-sided bins that have no negative-frequency twin: DC, and
-# Nyquist when nfft is even. Decided on the bin index, not on `get_freq`, whose
-# step is rounded to whole Hz.
-function _edge_bins(stft::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}}
+# Nyquist when nfft is even. Decided on the bin index, not on a float compare
+# against `get_freq`.
+function _edge_bins(stft::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}}
     nfft = get_nfft(stft)
     return iseven(nfft) ? (1, _onesided_length(nfft)) : (1,)
 end
@@ -244,7 +243,7 @@ end
 # ---------------------------------------------------------------------------------------- #
 #                                           show                                           #
 # ---------------------------------------------------------------------------------------- #
-function Base.show(io::IO, s::Stft{T,R}) where {T<:AbstractFloat,R<:StepRangeLen{Int}}
+function Base.show(io::IO, s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}}
     nframes, nfreqs = size(get_spec(s))
     print(io, "Stft{$T}($nframes frames × $nfreqs bins, sr=$(s.info.sr) Hz, " *
         "spectrum=$(s.info.spectrum))")
@@ -254,7 +253,7 @@ function Base.show(
     io::IO,
     ::MIME"text/plain",
     s::Stft{T,R}
-) where {T<:AbstractFloat,R<:StepRangeLen{Int}}
+) where {T<:AbstractFloat,R<:AbstractRange{T}}
     nframes, nfreqs = size(get_spec(s))
     println(io, "Stft{$T}")
     println(io, "    Sample rate:     $(s.info.sr) Hz")

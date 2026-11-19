@@ -141,7 +141,8 @@ end
 
     freq = AT.get_freq(s)
     @test first(freq) == 0
-    @test step(freq) == round(Int, sr / 1024)
+    @test step(freq) == Float32(sr / 1024)
+    @test last(freq) ≈ sr / 2
     @test length(freq) == 513
 
     @test AT.get_offset(Stft(x32, sr; winsize=512, center=true)) == -256
@@ -230,7 +231,7 @@ section("@inferred summary")
     @test @inferred(Stft(x32, sr)) isa Stft{Float32}
     @test @inferred(Stft(x32, sr; winsize=1024, center=true, nfft=2048)) isa Stft{Float32}
     @test @inferred(Stft(audiofile)) isa Stft{Float32}
-    @test @inferred(AT.get_freq(stft)) isa StepRangeLen{Int}
+    @test @inferred(AT.get_freq(stft)) isa AbstractRange{Float32}
     @test @inferred(get_setup(stft)) isa AT.StftSetup{Float32}
     @test @inferred(AT.get_energy(stft)) isa Vector{Float32}
 end
