@@ -163,24 +163,27 @@ export SpectralFlatness, SpectralFlux, SpectralKurtosis, SpectralRolloff
 export SpectralSkewness, SpectralSlope, SpectralSpread, SpectralBandwidth
 include("stft/spectral.jl")
 
+export Chroma, ChromaFBank, chroma_fbank, hz_to_octs, Tonnetz, SpectralContrast, PolyFeatures
+include("features/chroma.jl")
+
 export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, SpecPeak
 export get_f0, get_voiced, get_amp
-include("prosody/pitch.jl")
-include("prosody/common.jl")
-include("prosody/pitch/rapt.jl")
-include("prosody/pitch/pyin.jl")
-include("prosody/pitch/yin.jl")
-include("prosody/pitch/ncf.jl")
-include("prosody/pitch/hps.jl")
-include("prosody/pitch/lhs.jl")
-include("prosody/pitch/pef.jl")
-include("prosody/pitch/specpeak.jl")
+include("features/pitch.jl")
+include("features/common.jl")
+include("features/pitch/rapt.jl")
+include("features/pitch/pyin.jl")
+include("features/pitch/yin.jl")
+include("features/pitch/ncf.jl")
+include("features/pitch/hps.jl")
+include("features/pitch/lhs.jl")
+include("features/pitch/pef.jl")
+include("features/pitch/specpeak.jl")
 
 export hnr, formants
-include("prosody/voice.jl")
+include("features/voice.jl")
 
 export speech_mask, syllables, rhythm
-include("prosody/rhythm.jl")
+include("features/rhythm.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #
