@@ -74,6 +74,13 @@ Cepstral coefficients (`Mfcc`, `Gtcc`).
 """
 abstract type AbstractCepstrum <: AbstractAudioSpectrum end
 
+"""
+    AbstractSpectral <: AbstractAudioSpectrum
+
+One value per frame descriptors (`SpectralCentroid`, `Rms`, ...).
+"""
+abstract type AbstractSpectral <: AbstractAudioSpectrum end
+
 abstract type AbstractPitchAlgo end
 abstract type AbstractPitch{T<:AbstractFloat} end
 
@@ -150,6 +157,11 @@ export Mfcc, Gtcc
 export mlog, nlog, cubic_root, db
 export dct_ortho, dct_htk, dct_plain
 include("stft/mfcc.jl")
+
+export SpectralCentroid, SpectralCrest, SpectralDecrease, SpectralEntropy
+export SpectralFlatness, SpectralFlux, SpectralKurtosis, SpectralRolloff
+export SpectralSkewness, SpectralSlope, SpectralSpread, SpectralBandwidth
+include("stft/spectral.jl")
 
 export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, SpecPeak
 export get_f0, get_voiced, get_amp
