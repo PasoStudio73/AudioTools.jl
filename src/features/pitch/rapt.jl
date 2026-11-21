@@ -3,7 +3,7 @@
 # ---------------------------------------------------------------------------------------- #
 struct RaptSetup{T<:AbstractFloat} <: AbstractSetup
     sr::Int
-    f_range::Tuple{Int,Int}
+    pitchrange::Tuple{Int,Int}
     winsize::Int
     winstep::Int
     cand_thresh::T
@@ -18,7 +18,7 @@ struct RaptSetup{T<:AbstractFloat} <: AbstractSetup
 
     function RaptSetup{T}(
         sr::Int,
-        f_range::Tuple{Int,Int},
+        pitchrange::Tuple{Int,Int},
         winsize::Int,
         winstep::Int,
         cand_thresh::Real,
@@ -31,10 +31,10 @@ struct RaptSetup{T<:AbstractFloat} <: AbstractSetup
         double_cost::Real,
         n_cands::Int
     ) where {T<:AbstractFloat}
-        _check_args(sr, f_range, winsize, winstep, cand_thresh, n_cands)
+        _check_args(sr, pitchrange, winsize, winstep, cand_thresh, n_cands)
         new{T}(
             sr,
-            f_range,
+            pitchrange,
             winsize,
             winstep,
             cand_thresh,
@@ -50,7 +50,7 @@ struct RaptSetup{T<:AbstractFloat} <: AbstractSetup
     end
 end
 
-_fmin(s::RaptSetup) = s.f_range[1]
+_fmin(s::RaptSetup) = s.pitchrange[1]
 
 struct Rapt <: AbstractPitchAlgo end
 
@@ -58,7 +58,7 @@ struct Rapt <: AbstractPitchAlgo end
 #                                           show                                           #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, s::RaptSetup{T}) where T
-    print(io, "RaptSetup{$T}(sr=$(s.sr) Hz, f0 $(s.f_range[1])-$(s.f_range[2]) Hz, " *
+    print(io, "RaptSetup{$T}(sr=$(s.sr) Hz, f0 $(s.pitchrange[1])-$(s.pitchrange[2]) Hz, " *
         "winstep=$(s.winstep), winsize=$(s.winsize), n_cands=$(s.n_cands))")
 end
 
@@ -66,7 +66,7 @@ function Base.show(io::IO, ::MIME"text/plain", s::RaptSetup{T}) where T
     println(io, "RaptSetup{$T}")
     println(io, "  Analysis:")
     println(io, "    Sample rate:         $(s.sr) Hz")
-    println(io, "    f0 range:            $(s.f_range[1]) - $(s.f_range[2]) Hz")
+    println(io, "    f0 range:            $(s.pitchrange[1]) - $(s.pitchrange[2]) Hz")
     println(io, "    Window size:         $(s.winsize) samples")
     println(io, "    Window step:         $(s.winstep) samples")
     println(io, "  Candidates:")
@@ -87,16 +87,16 @@ end
 # ---------------------------------------------------------------------------------------- #
 function _check_args(
     sr::Int,
-    f_range::Tuple{Int,Int},
+    pitchrange::Tuple{Int,Int},
     winsize::Int,
     winstep::Int,
     cand_thresh::Real,
     n_cands::Int
 )
     sr > 0 || throw(ArgumentError("sampling rate sr must be positive, got $sr"))
-    0 < f_range[1] < f_range[2] || throw(ArgumentError("need 0 < f_range[1] < " *
-        "f_range[2], got f_range[1]=$f_range[1], f_range[2]=$f_range[2]"))
-    f_range[2] < sr / 4 || throw(ArgumentError("f_range[2]=$f_range[2] Hz must be " *
+    0 < pitchrange[1] < pitchrange[2] || throw(ArgumentError("need 0 < pitchrange[1] < " *
+        "pitchrange[2], got pitchrange[1]=$pitchrange[1], pitchrange[2]=$pitchrange[2]"))
+    pitchrange[2] < sr / 4 || throw(ArgumentError("pitchrange[2]=$pitchrange[2] Hz must be " *
         "below sr/4 = $(sr / 4) Hz"))
     winsize > 0 || throw(ArgumentError("winsize must be positive, got $winsize"))
     winstep > 0 || throw(ArgumentError("winstep must be positive, got $winstep"))
@@ -302,7 +302,7 @@ unvoiced), the voiced flag and the NCCF peak strength, plus the
 
 # Keyword arguments
 
-* `f_range = (50, 400)`: f0 search range in Hz (integers; `f_range[2] < sr / 4`).
+* `pitchrange = (50, 400)`: f0 search range in Hz (integers; `pitchrange[2] < sr / 4`).
 * `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
 * `winsize = round(Int, 0.0075 * sr)`: NCCF correlation window in samples
   (7.5 ms, Talkin's value). Unlike an autocorrelation window it does not need
@@ -325,7 +325,7 @@ function _calc_pitch(
     ::Type{Rapt},
     data::Vector{T}, 
     sr::Int;
-    f_range::Tuple{Int,Int}=(50, 400),
+    pitchrange::Tuple{Int,Int}=(50, 400),
     winsize::Int=round(Int, 0.0075 * sr),
     winstep::Int=round(Int, 0.01 * sr),
     cand_thresh::Real=0.3,
@@ -340,7 +340,7 @@ function _calc_pitch(
 ) where {T<:AbstractFloat}
     setup = RaptSetup{T}(
         sr,
-        f_range,
+        pitchrange,
         winsize,
         winstep,
         cand_thresh,
@@ -369,13 +369,13 @@ function _calc_pitch(
 
     # analysis geometry
     corrsize = max(4, winsize) # full-rate window
-    kmin = max(2, floor(Int, sr / f_range[2]))
-    kmax = ceil(Int, sr / f_range[1])
-    decim = max(1, round(Int, sr / (4 * f_range[2]))) # decimation factor
+    kmin = max(2, floor(Int, sr / pitchrange[2]))
+    kmax = ceil(Int, sr / pitchrange[1])
+    decim = max(1, round(Int, sr / (4 * pitchrange[2]))) # decimation factor
     fds = round(Int, sr / decim)
     nds = max(4, round(Int, corrsize / decim))
-    kmin_ds = max(2, floor(Int, fds / f_range[2]))
-    kmax_ds = ceil(Int, fds / f_range[1])
+    kmin_ds = max(2, floor(Int, fds / pitchrange[2]))
+    kmax_ds = ceil(Int, fds / pitchrange[1])
     half_width = decim + 1 # refinement half-width
     statsize = round(Int, STAT_WINSIZE * sr)
     statgap = round(Int, STAT_GAP * sr)

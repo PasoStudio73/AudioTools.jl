@@ -7,20 +7,20 @@
 # ---------------------------------------------------------------------------------------- #
 struct YinSetup{T<:AbstractFloat} <: AbstractSetup
     sr::Int
-    f_range::Tuple{Int,Int}
+    pitchrange::Tuple{Int,Int}
     winstep::Int
     winsize::Int
     threshold::T
 
     function YinSetup{T}(
         sr::Int,
-        f_range::Tuple{Int,Int},
+        pitchrange::Tuple{Int,Int},
         winstep::Int,
         winsize::Int,
         threshold::Real
     ) where {T<:AbstractFloat}
-        _check_args(Yin, sr, f_range, winstep, winsize, threshold)
-        new{T}(sr, f_range, winstep, winsize, threshold)
+        _check_args(Yin, sr, pitchrange, winstep, winsize, threshold)
+        new{T}(sr, pitchrange, winstep, winsize, threshold)
     end
 end
 
@@ -30,7 +30,7 @@ struct Yin <: AbstractPitchAlgo end
 #                                           show                                           #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, s::YinSetup{T}) where T
-    print(io, "YinSetup{$T}(sr=$(s.sr) Hz, f0 $(s.f_range[1])-$(s.f_range[2]) Hz, " *
+    print(io, "YinSetup{$T}(sr=$(s.sr) Hz, f0 $(s.pitchrange[1])-$(s.pitchrange[2]) Hz, " *
         "winstep=$(s.winstep), winsize=$(s.winsize), threshold=$(s.threshold))")
 end
 
@@ -38,7 +38,7 @@ function Base.show(io::IO, ::MIME"text/plain", s::YinSetup{T}) where T
     println(io, "YinSetup{$T}")
     println(io, "  Analysis:")
     println(io, "    Sample rate:         $(s.sr) Hz")
-    println(io, "    f0 range:            $(s.f_range[1]) - $(s.f_range[2]) Hz")
+    println(io, "    f0 range:            $(s.pitchrange[1]) - $(s.pitchrange[2]) Hz")
     println(io, "    Hop size:            $(s.winstep) samples")
     println(io, "    Window size:         $(s.winsize) samples")
     println(io, "  Voicing:")
@@ -51,15 +51,15 @@ end
 function _check_args(
     ::Type{Yin},
     sr::Int,
-    f_range::Tuple{Int,Int},
+    pitchrange::Tuple{Int,Int},
     winstep::Int,
     winsize::Int,
     threshold::Real
 )
-    _check_frame_args(sr, f_range, winstep, winsize)
-    fmin, fmax = f_range
+    _check_frame_args(sr, pitchrange, winstep, winsize)
+    fmin, fmax = pitchrange
     ceil(Int, sr / fmin) ≤ winsize ÷ 2 || throw(ArgumentError("winsize=$winsize samples " *
-        "is too short for f_range[1]=$fmin Hz: YIN needs at least $(2 * ceil(Int, sr / fmin))"))
+        "is too short for pitchrange[1]=$fmin Hz: YIN needs at least $(2 * ceil(Int, sr / fmin))"))
     floor(Int, sr / fmax) < ceil(Int, sr / fmin) || throw(ArgumentError(
         "f0 range $fmin-$fmax Hz is not resolvable at $sr Hz"))
     0 < threshold < 1 || throw(ArgumentError("threshold must be in (0, 1), got $threshold"))
@@ -139,10 +139,10 @@ when there is no dip), clamped to `[0, 1]`. Frame `k` is centred on sample
 
 # Keyword arguments
 
-* `f_range = (50, 400)`: f0 search range in Hz (integers; `f_range[2] < sr / 2`).
+* `pitchrange = (50, 400)`: f0 search range in Hz (integers; `pitchrange[2] < sr / 2`).
 * `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
-* `winsize`: frame length in samples (64 ms, at least two periods of `f_range[1]`);
-  lags up to `sr / f_range[1]` are compared over the first `winsize - sr / f_range[1]`
+* `winsize`: frame length in samples (64 ms, at least two periods of `pitchrange[1]`);
+  lags up to `sr / pitchrange[1]` are compared over the first `winsize - sr / pitchrange[1]`
   samples.
 * `threshold = 0.1`: dip threshold on the normalised difference.
 """
@@ -150,15 +150,15 @@ function _calc_pitch(
     ::Type{Yin},
     data::Vector{T},
     sr::Int;
-    f_range::Tuple{Int,Int}=(50, 400),
+    pitchrange::Tuple{Int,Int}=(50, 400),
     winstep::Int=round(Int, 0.01 * sr),
-    winsize::Int=_default_window(sr, f_range[1]),
+    winsize::Int=_default_window(sr, pitchrange[1]),
     threshold::Real=0.1
 ) where {T<:AbstractFloat}
-    setup = YinSetup{T}(sr, f_range, winstep, winsize, threshold)
+    setup = YinSetup{T}(sr, pitchrange, winstep, winsize, threshold)
     thresh = setup.threshold
 
-    kmin, kmax = _lag_range(sr, f_range, winsize ÷ 2 + 1)
+    kmin, kmax = _lag_range(sr, pitchrange, winsize ÷ 2 + 1)
     d = Vector{T}(undef, kmax + 1)
     cmnd = Vector{T}(undef, kmax + 1)
 

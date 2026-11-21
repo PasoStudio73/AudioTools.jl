@@ -10,7 +10,7 @@ using Test, AudioTools, Statistics, Random
         P = mean(abs2, h)
         for snr in (20, 10, 0)
             x = Float32.(h .+ sqrt(P / 10^(snr / 10)) .* randn(rng, length(t)))
-            p = PitchTrack(x, sr, Rapt; f_range=(60, 400))
+            p = PitchTrack(x, sr, Rapt; pitchrange=(60, 400))
             v = hnr(x, p)
             @test v isa Vector{Float32} && length(v) == length(p)
             @test all(isnan, v[.!get_voiced(p)])
@@ -27,7 +27,7 @@ using Test, AudioTools, Statistics, Random
             y = AudioTools.DSP.filt([1.0], [1.0, -2r * cos(θ), r^2], y)
         end
         y = Float32.(y ./ maximum(abs, y) .+ 1e-3 .* randn(rng, length(y)))
-        p = PitchTrack(y, sr, Rapt; f_range=(60, 300))
+        p = PitchTrack(y, sr, Rapt; pitchrange=(60, 300))
         fm = formants(y, p)
         @test fm isa Matrix{Float32} && size(fm) == (3, length(p))
         for j in 1:3

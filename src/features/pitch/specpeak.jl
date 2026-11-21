@@ -9,7 +9,7 @@
 # ---------------------------------------------------------------------------------------- #
 struct SpecPeakSetup{T<:AbstractFloat} <: AbstractSetup
     sr::Int
-    f_range::Tuple{Int,Int}
+    pitchrange::Tuple{Int,Int}
     winstep::Int
     winsize::Int
     wintype::Base.Callable
@@ -19,7 +19,7 @@ struct SpecPeakSetup{T<:AbstractFloat} <: AbstractSetup
 
     function SpecPeakSetup{T}(
         sr::Int,
-        f_range::Tuple{Int,Int},
+        pitchrange::Tuple{Int,Int},
         winstep::Int,
         winsize::Int,
         wintype::Base.Callable,
@@ -27,9 +27,9 @@ struct SpecPeakSetup{T<:AbstractFloat} <: AbstractSetup
         tolerance::Real,
         voicing_thresh::Real
     ) where {T<:AbstractFloat}
-        _check_args(SpecPeak, sr, f_range, winstep, winsize, peak_db, tolerance,
+        _check_args(SpecPeak, sr, pitchrange, winstep, winsize, peak_db, tolerance,
             voicing_thresh)
-        new{T}(sr, f_range, winstep, winsize, wintype, peak_db, tolerance,
+        new{T}(sr, pitchrange, winstep, winsize, wintype, peak_db, tolerance,
             voicing_thresh)
     end
 end
@@ -40,7 +40,7 @@ struct SpecPeak <: AbstractPitchAlgo end
 #                                           show                                           #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, s::SpecPeakSetup{T}) where T
-    print(io, "SpecPeakSetup{$T}(sr=$(s.sr) Hz, f0 $(s.f_range[1])-$(s.f_range[2]) Hz, " *
+    print(io, "SpecPeakSetup{$T}(sr=$(s.sr) Hz, f0 $(s.pitchrange[1])-$(s.pitchrange[2]) Hz, " *
         "winstep=$(s.winstep), winsize=$(s.winsize), peak_db=$(s.peak_db))")
 end
 
@@ -48,7 +48,7 @@ function Base.show(io::IO, ::MIME"text/plain", s::SpecPeakSetup{T}) where T
     println(io, "SpecPeakSetup{$T}")
     println(io, "  Analysis:")
     println(io, "    Sample rate:         $(s.sr) Hz")
-    println(io, "    f0 range:            $(s.f_range[1]) - $(s.f_range[2]) Hz")
+    println(io, "    f0 range:            $(s.pitchrange[1]) - $(s.pitchrange[2]) Hz")
     println(io, "    Hop size:            $(s.winstep) samples")
     println(io, "    Window size:         $(s.winsize) samples")
     println(io, "    Window type:         $(s.wintype)")
@@ -65,14 +65,14 @@ end
 function _check_args(
     ::Type{SpecPeak},
     sr::Int,
-    f_range::Tuple{Int,Int},
+    pitchrange::Tuple{Int,Int},
     winstep::Int,
     winsize::Int,
     peak_db::Real,
     tolerance::Real,
     voicing_thresh::Real
 )
-    _check_frame_args(sr, f_range, winstep, winsize)
+    _check_frame_args(sr, pitchrange, winstep, winsize)
     peak_db > 0 || throw(ArgumentError("peak_db must be positive, got $peak_db"))
     0 < tolerance < 0.5 || throw(ArgumentError("tolerance must be in (0, 0.5), " *
         "got $tolerance"))
@@ -87,13 +87,13 @@ function _specpeak_frame(
     pf::Vector{T},
     pd::Vector{T},
     mag::Vector{T},
-    f_range::Tuple{Int,Int},
+    pitchrange::Tuple{Int,Int},
     sr::Int,
     nfft::Int,
     peak_db::T,
     tolerance::T
 ) where {T<:AbstractFloat}
-    fmin, fmax = f_range
+    fmin, fmax = pitchrange
     tiny = floatmin(T)
     db(k) = 20 * log10(max(mag[k], tiny))
     top = T(-Inf)
@@ -149,7 +149,7 @@ end
 Spectral-peak f0 estimator with a harmonic sieve (after audioFlux
 `PitchSTFT`). The local maxima of each windowed frame's magnitude spectrum
 within `peak_db` dB of the strongest one are located with quadratic
-interpolation on the log magnitude; every peak in `f_range[1]:f_range[2]`, and its halves
+interpolation on the log magnitude; every peak in `pitchrange[1]:pitchrange[2]`, and its halves
 and thirds, is a candidate fundamental, scored by the dB-weighted number of
 peaks lying within `tolerance` (relative) of one of its harmonics. The
 best-scoring candidate wins. audioFlux's own voting heuristics (`trist`) are
@@ -163,9 +163,9 @@ winning candidate (in `[0, 1]`); frames below
 
 # Keyword arguments
 
-* `f_range = (50, 400)`: f0 search range in Hz (integers; `f_range[2] < sr / 2`).
+* `pitchrange = (50, 400)`: f0 search range in Hz (integers; `pitchrange[2] < sr / 2`).
 * `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
-* `winsize`: frame length in samples (64 ms, at least two periods of `f_range[1]`);
+* `winsize`: frame length in samples (64 ms, at least two periods of `pitchrange[1]`);
   the FFT size is the next power of two.
 * `wintype = hamming`: analysis window function.
 * `peak_db = 20`: peaks more than this many dB below the strongest are ignored.
@@ -176,15 +176,15 @@ function _calc_pitch(
     ::Type{SpecPeak},
     data::Vector{T},
     sr::Int;
-    f_range::Tuple{Int,Int}=(50, 400),
+    pitchrange::Tuple{Int,Int}=(50, 400),
     winstep::Int=round(Int, 0.01 * sr),
-    winsize::Int=_default_window(sr, f_range[1]),
+    winsize::Int=_default_window(sr, pitchrange[1]),
     wintype::Base.Callable=hamming,
     peak_db::Real=20,
     tolerance::Real=0.03,
     voicing_thresh::Real=0.6
 ) where {T<:AbstractFloat}
-    setup = SpecPeakSetup{T}(sr, f_range, winstep, winsize, wintype, peak_db,
+    setup = SpecPeakSetup{T}(sr, pitchrange, winstep, winsize, wintype, peak_db,
         tolerance, voicing_thresh)
     thresh, pdb, tol = setup.voicing_thresh, setup.peak_db, setup.tolerance
 
@@ -198,7 +198,7 @@ function _calc_pitch(
 
     f0, voiced, voicing = _track_frames(data, winstep, winsize) do frame
         _frame_mag!(mag, buf, X, plan, frame, win)
-        f, score = _specpeak_frame(pf, pd, mag, f_range, sr, nfft, pdb, tol)
+        f, score = _specpeak_frame(pf, pd, mag, pitchrange, sr, nfft, pdb, tol)
         _threshold_voicing(f, score, thresh), score
     end
 

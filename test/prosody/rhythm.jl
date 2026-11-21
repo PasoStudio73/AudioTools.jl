@@ -13,7 +13,7 @@ using Test, AudioTools, Statistics, Random
     x = vcat(seg(0.3), [vcat(burst(140, 0.18), seg(0.22)) for _ in 1:3]..., seg(1.0),
              [vcat(burst(160, 0.18), seg(0.22)) for _ in 1:3]..., seg(0.3))
     x = Float32.(x .+ 1e-4 .* randn(rng, length(x)))
-    p = PitchTrack(x, sr, Rapt; f_range=(60, 300))
+    p = PitchTrack(x, sr, Rapt; pitchrange=(60, 300))
 
     @testset "speech mask" begin
         s = speech_mask(p)

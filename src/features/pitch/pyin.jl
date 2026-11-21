@@ -29,7 +29,7 @@
 # ---------------------------------------------------------------------------------------- #
 struct PyinSetup{T<:AbstractFloat} <: AbstractSetup
     sr::Int
-    f_range::Tuple{Int,Int}
+    pitchrange::Tuple{Int,Int}
     winstep::Int
     winsize::Int
     n_thresholds::Int
@@ -42,7 +42,7 @@ struct PyinSetup{T<:AbstractFloat} <: AbstractSetup
 
     function PyinSetup{T}(
         sr::Int,
-        f_range::Tuple{Int,Int},
+        pitchrange::Tuple{Int,Int},
         winstep::Int,
         winsize::Int,
         n_thresholds::Int,
@@ -55,7 +55,7 @@ struct PyinSetup{T<:AbstractFloat} <: AbstractSetup
     ) where {T<:AbstractFloat}
         _check_args(
             sr,
-            f_range,
+            pitchrange,
             winstep,
             winsize,
             n_thresholds,
@@ -66,7 +66,7 @@ struct PyinSetup{T<:AbstractFloat} <: AbstractSetup
         )
         new{T}(
             sr,
-            f_range,
+            pitchrange,
             winstep,
             winsize,
             n_thresholds,
@@ -87,7 +87,7 @@ struct Pyin <: AbstractPitchAlgo end
 # ---------------------------------------------------------------------------------------- #
 function _check_args(
     sr::Int,
-    f_range::Tuple{Int,Int},
+    pitchrange::Tuple{Int,Int},
     winstep::Int,
     winsize::Int,
     n_thresholds::Int,
@@ -97,9 +97,9 @@ function _check_args(
     yin_trust::T
 ) where{T<:AbstractFloat}
     sr > 0 || throw(ArgumentError("sampling rate sr must be positive, got $sr"))
-    0 < f_range[1] < f_range[2] || throw(ArgumentError("need 0 < f_range[1] < " *
-        "f_range[2], got f_range=$f_range[1], $f_range[2]"))
-    f_range[2] < sr / 4 || throw(ArgumentError("f_range[2]=$f_range[2] Hz must be below " *
+    0 < pitchrange[1] < pitchrange[2] || throw(ArgumentError("need 0 < pitchrange[1] < " *
+        "pitchrange[2], got pitchrange=$pitchrange[1], $pitchrange[2]"))
+    pitchrange[2] < sr / 4 || throw(ArgumentError("pitchrange[2]=$pitchrange[2] Hz must be below " *
         "sr/4 = $(sr / 4) Hz"))
     winstep > 0 || throw(ArgumentError("winstep must be positive, got $winstep"))
     winsize > 0 || throw(ArgumentError("winsize must be positive, got $winsize"))
@@ -190,7 +190,7 @@ end
 #                                         pyin                                             #
 # ---------------------------------------------------------------------------------------- #
 """
-    pyin(data, sr; f_range=(50, 400), hop=0.01, winsize=2/f_range[1], kwargs...) -> PitchTrack
+    pyin(data, sr; pitchrange=(50, 400), hop=0.01, winsize=2/pitchrange[1], kwargs...) -> PitchTrack
 
 Estimate the f0 track of signal `data` sampled at `sr` Hz with pYIN (Mauch &
 Dixon 2014): YIN cumulative-mean-normalized difference with a Beta-distributed
@@ -202,10 +202,10 @@ the voiced flag and the per-frame voicing probability.
 
 # Keyword arguments
 
-* `f_range`: f0 search range in Hz (default 50-400).
+* `pitchrange`: f0 search range in Hz (default 50-400).
 * `hop`: frame hop in seconds (default 0.01).
-* `winsize`: YIN integration window in seconds (default `2/f_range[1]`, two periods of
-  the lowest f0). Each frame spans `winsize + 1/f_range[1]` seconds.
+* `winsize`: YIN integration window in seconds (default `2/pitchrange[1]`, two periods of
+  the lowest f0). Each frame spans `winsize + 1/pitchrange[1]` seconds.
 * `n_thresholds = 100`: number of thresholds, evenly spaced in (0, 1].
 * `beta_params = (2.0, 18.0)`: Beta prior on the threshold (mean 0.1).
   The paper also uses means 0.15 `(2.0, 11.33)` and 0.2 `(2.0, 8.0)`.
@@ -223,9 +223,9 @@ function _calc_pitch(
     ::Type{Pyin},
     data::Vector{T},
     sr::Int;
-    f_range::Tuple{Int,Int}=(50,400),
+    pitchrange::Tuple{Int,Int}=(50,400),
     winstep::Int=round(Int, 0.01 * sr),
-    winsize::Int=round(Int, 2 * sr / f_range[1]), # two periods of the lowest f0
+    winsize::Int=round(Int, 2 * sr / pitchrange[1]), # two periods of the lowest f0
     n_thresholds::Int=100,
     beta_params::Tuple{Real,Real}=(2.0, 18.0),
     abs_min_prob::Real=0.01,
@@ -236,7 +236,7 @@ function _calc_pitch(
 ) where {T<:AbstractFloat}
     setup = PyinSetup{T}(
         sr,
-        f_range,
+        pitchrange,
         winstep,
         winsize,
         n_thresholds,
@@ -254,8 +254,8 @@ function _calc_pitch(
     nframes == 0 && return _pitch_track(T[], falses(0), T[], data, setup)
 
     diffsize = max(2, winsize) # difference-function window
-    kmin = max(2, floor(Int, sr / f_range[2]))
-    kmax = ceil(Int, sr / f_range[1])
+    kmin = max(2, floor(Int, sr / pitchrange[2]))
+    kmax = ceil(Int, sr / pitchrange[1])
     span = diffsize + kmax + 1
     pad = span + 1
     xpad = _padded(data, n, pad)
@@ -343,10 +343,10 @@ function _calc_pitch(
 
     # stage 2: HMM over pitch bins, each either voiced or unvoiced
     # state b = voiced in bin b, state nbins + b = unvoiced in bin b
-    nbins = floor(Int, 12 * bins_per_semitone * log2(f_range[2] / f_range[1])) + 1
-    bin_freqs = [T(f_range[1] * 2^((b - 1) / (12 * bins_per_semitone))) for b in 1:nbins]
+    nbins = floor(Int, 12 * bins_per_semitone * log2(pitchrange[2] / pitchrange[1])) + 1
+    bin_freqs = [T(pitchrange[1] * 2^((b - 1) / (12 * bins_per_semitone))) for b in 1:nbins]
     freq_to_bin(freq) =
-        clamp(round(Int, 12 * bins_per_semitone * log2(freq / f_range[1])) + 1, 1, nbins)
+        clamp(round(Int, 12 * bins_per_semitone * log2(freq / pitchrange[1])) + 1, 1, nbins)
     max_jump =
         max(1, round(Int, max_transition_rate * 12 * bins_per_semitone * winstep / sr))
 

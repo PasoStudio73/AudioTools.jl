@@ -47,7 +47,7 @@ Base.length(t::PitchTrack) = length(t.f0)
 @inline get_amp(p::PitchTrack) = p.amp
 
 # lowest searched f0 of a setup (Rapt stores the search range as a tuple)
-_fmin(s::AbstractSetup) = s.f_range[1]
+_fmin(s::AbstractSetup) = s.pitchrange[1]
 
 # RMS amplitude of `data` on the shared frame grid: frame k is centred on sample
 # 1 + (k - 1) * winstep, the window is two periods of fmin, clipped at the edges

@@ -8,7 +8,7 @@
 # ---------------------------------------------------------------------------------------- #
 struct LhsSetup{T<:AbstractFloat} <: AbstractSetup
     sr::Int
-    f_range::Tuple{Int,Int}
+    pitchrange::Tuple{Int,Int}
     winstep::Int
     winsize::Int
     wintype::Base.Callable
@@ -17,15 +17,15 @@ struct LhsSetup{T<:AbstractFloat} <: AbstractSetup
 
     function LhsSetup{T}(
         sr::Int,
-        f_range::Tuple{Int,Int},
+        pitchrange::Tuple{Int,Int},
         winstep::Int,
         winsize::Int,
         wintype::Base.Callable,
         harmonics::Int,
         voicing_thresh::Real
     ) where {T<:AbstractFloat}
-        _check_args(Lhs, sr, f_range, winstep, winsize, harmonics, voicing_thresh)
-        new{T}(sr, f_range, winstep, winsize, wintype, harmonics, voicing_thresh)
+        _check_args(Lhs, sr, pitchrange, winstep, winsize, harmonics, voicing_thresh)
+        new{T}(sr, pitchrange, winstep, winsize, wintype, harmonics, voicing_thresh)
     end
 end
 
@@ -35,7 +35,7 @@ struct Lhs <: AbstractPitchAlgo end
 #                                           show                                           #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, s::LhsSetup{T}) where T
-    print(io, "LhsSetup{$T}(sr=$(s.sr) Hz, f0 $(s.f_range[1])-$(s.f_range[2]) Hz, " *
+    print(io, "LhsSetup{$T}(sr=$(s.sr) Hz, f0 $(s.pitchrange[1])-$(s.pitchrange[2]) Hz, " *
         "winstep=$(s.winstep), winsize=$(s.winsize), harmonics=$(s.harmonics))")
 end
 
@@ -43,7 +43,7 @@ function Base.show(io::IO, ::MIME"text/plain", s::LhsSetup{T}) where T
     println(io, "LhsSetup{$T}")
     println(io, "  Analysis:")
     println(io, "    Sample rate:         $(s.sr) Hz")
-    println(io, "    f0 range:            $(s.f_range[1]) - $(s.f_range[2]) Hz")
+    println(io, "    f0 range:            $(s.pitchrange[1]) - $(s.pitchrange[2]) Hz")
     println(io, "    Hop size:            $(s.winstep) samples")
     println(io, "    Window size:         $(s.winsize) samples")
     println(io, "    Window type:         $(s.wintype)")
@@ -59,13 +59,13 @@ end
 function _check_args(
     ::Type{Lhs},
     sr::Int,
-    f_range::Tuple{Int,Int},
+    pitchrange::Tuple{Int,Int},
     winstep::Int,
     winsize::Int,
     harmonics::Int,
     voicing_thresh::Real
 )
-    _check_frame_args(sr, f_range, winstep, winsize)
+    _check_frame_args(sr, pitchrange, winstep, winsize)
     harmonics ≥ 1 || throw(ArgumentError("harmonics must be positive, got $harmonics"))
     0 ≤ voicing_thresh ≤ 1 || throw(ArgumentError("voicing_thresh must be in [0, 1]"))
     return nothing
@@ -103,7 +103,7 @@ end
 Log-harmonic summation f0 estimator (Hermes 1988; MATLAB and audioFlux
 `LHS`): as [`Hps`](@ref) with the sum of the log magnitudes
 `Σ_{k=1}^{H} log |X[k·j]|` over `harmonics` multiples of every candidate bin
-`j` in `f_range[1]:f_range[2]`.
+`j` in `pitchrange[1]:pitchrange[2]`.
 
 Voicing: the strength is the harmonic salience of the winning candidate, in
 `[0, 1]`, as for [`Hps`](@ref) (the two share it);
@@ -112,31 +112,31 @@ Frame `k` is centred on sample `1 + (k - 1) * winstep`.
 
 # Keyword arguments
 
-* `f_range = (50, 400)`: f0 search range in Hz (integers; `f_range[2] < sr / 2`).
+* `pitchrange = (50, 400)`: f0 search range in Hz (integers; `pitchrange[2] < sr / 2`).
 * `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
-* `winsize`: frame length in samples (64 ms, at least two periods of `f_range[1]`).
+* `winsize`: frame length in samples (64 ms, at least two periods of `pitchrange[1]`).
 * `wintype = hamming`: analysis window function.
 * `harmonics = 5`: number of harmonics in the sum (clamped so that every
-  harmonic of `f_range[2]` stays below the Nyquist frequency).
+  harmonic of `pitchrange[2]` stays below the Nyquist frequency).
 * `voicing_thresh = 0.5`: minimum voicing strength of a voiced frame.
 """
 function _calc_pitch(
     ::Type{Lhs},
     data::Vector{T},
     sr::Int;
-    f_range::Tuple{Int,Int}=(50, 400),
+    pitchrange::Tuple{Int,Int}=(50, 400),
     winstep::Int=round(Int, 0.01 * sr),
-    winsize::Int=_default_window(sr, f_range[1]),
+    winsize::Int=_default_window(sr, pitchrange[1]),
     wintype::Base.Callable=hamming,
     harmonics::Int=5,
     voicing_thresh::Real=0.5
 ) where {T<:AbstractFloat}
-    setup = LhsSetup{T}(sr, f_range, winstep, winsize, wintype, harmonics, voicing_thresh)
+    setup = LhsSetup{T}(sr, pitchrange, winstep, winsize, wintype, harmonics, voicing_thresh)
     thresh = setup.voicing_thresh
 
     nfft = _harmonic_nfft(sr, winsize)
-    nharm = _harmonic_count(harmonics, sr, f_range[2])
-    bins = _bin_range(f_range, sr, nfft)
+    nharm = _harmonic_count(harmonics, sr, pitchrange[2])
+    bins = _bin_range(pitchrange, sr, nfft)
     win = make_window(T, wintype, winsize, true)
     buf = zeros(T, nfft)
     X = Vector{Complex{T}}(undef, nfft ÷ 2 + 1)

@@ -8,7 +8,7 @@
 # ---------------------------------------------------------------------------------------- #
 struct PefSetup{T<:AbstractFloat} <: AbstractSetup
     sr::Int
-    f_range::Tuple{Int,Int}
+    pitchrange::Tuple{Int,Int}
     winstep::Int
     winsize::Int
     wintype::Base.Callable
@@ -20,7 +20,7 @@ struct PefSetup{T<:AbstractFloat} <: AbstractSetup
 
     function PefSetup{T}(
         sr::Int,
-        f_range::Tuple{Int,Int},
+        pitchrange::Tuple{Int,Int},
         winstep::Int,
         winsize::Int,
         wintype::Base.Callable,
@@ -30,9 +30,9 @@ struct PefSetup{T<:AbstractFloat} <: AbstractSetup
         gamma::Real,
         voicing_thresh::Real
     ) where {T<:AbstractFloat}
-        _check_args(Pef, sr, f_range, winstep, winsize, cutoff, alpha, beta, gamma,
+        _check_args(Pef, sr, pitchrange, winstep, winsize, cutoff, alpha, beta, gamma,
             voicing_thresh)
-        new{T}(sr, f_range, winstep, winsize, wintype, cutoff, alpha, beta, gamma,
+        new{T}(sr, pitchrange, winstep, winsize, wintype, cutoff, alpha, beta, gamma,
             voicing_thresh)
     end
 end
@@ -43,7 +43,7 @@ struct Pef <: AbstractPitchAlgo end
 #                                           show                                           #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, s::PefSetup{T}) where T
-    print(io, "PefSetup{$T}(sr=$(s.sr) Hz, f0 $(s.f_range[1])-$(s.f_range[2]) Hz, " *
+    print(io, "PefSetup{$T}(sr=$(s.sr) Hz, f0 $(s.pitchrange[1])-$(s.pitchrange[2]) Hz, " *
         "winstep=$(s.winstep), winsize=$(s.winsize), cutoff=$(s.cutoff) Hz)")
 end
 
@@ -51,7 +51,7 @@ function Base.show(io::IO, ::MIME"text/plain", s::PefSetup{T}) where T
     println(io, "PefSetup{$T}")
     println(io, "  Analysis:")
     println(io, "    Sample rate:         $(s.sr) Hz")
-    println(io, "    f0 range:            $(s.f_range[1]) - $(s.f_range[2]) Hz")
+    println(io, "    f0 range:            $(s.pitchrange[1]) - $(s.pitchrange[2]) Hz")
     println(io, "    Hop size:            $(s.winstep) samples")
     println(io, "    Window size:         $(s.winsize) samples")
     println(io, "    Window type:         $(s.wintype)")
@@ -70,7 +70,7 @@ end
 function _check_args(
     ::Type{Pef},
     sr::Int,
-    f_range::Tuple{Int,Int},
+    pitchrange::Tuple{Int,Int},
     winstep::Int,
     winsize::Int,
     cutoff::Real,
@@ -79,9 +79,9 @@ function _check_args(
     gamma::Real,
     voicing_thresh::Real
 )
-    _check_frame_args(sr, f_range, winstep, winsize)
-    f_range[1] ≥ 10 || throw(ArgumentError("f_range[1] must be at least 10 Hz (the PEF " *
-        "log grid starts at 10 Hz), got $(f_range[1])"))
+    _check_frame_args(sr, pitchrange, winstep, winsize)
+    pitchrange[1] ≥ 10 || throw(ArgumentError("pitchrange[1] must be at least 10 Hz (the PEF " *
+        "log grid starts at 10 Hz), got $(pitchrange[1])"))
     cutoff > 0 || throw(ArgumentError("cutoff must be positive, got $cutoff"))
     alpha > 0 || throw(ArgumentError("alpha must be positive, got $alpha"))
     beta > 0 || throw(ArgumentError("beta must be positive, got $beta"))
@@ -93,10 +93,10 @@ end
 # Frame-independent part of the PEF for frames of `N` samples: the `2N` log-spaced
 # frequencies from 10 Hz to the cutoff, their bandwidth weights, the zero-mean
 # estimation filter over `N` log-spaced `q` from `β` to `α + β`, the filter's offset
-# on the log grid (`count(q .< 1)`) and the log-grid lag range of `f_range`.
+# on the log grid (`count(q .< 1)`) and the log-grid lag range of `pitchrange`.
 function _pef_grid(s::PefSetup{T}) where {T<:AbstractFloat}
     N = s.winsize
-    cut = min(max(s.cutoff, T(s.f_range[2])), T(s.sr / 2 - 1))
+    cut = min(max(s.cutoff, T(s.pitchrange[2])), T(s.sr / 2 - 1))
     logf = T[exp10(v) for v in LinRange(one(T), log10(cut), 2N)]
     bw = similar(logf)
     @inbounds for i in 2:(2N - 1)
@@ -112,7 +112,7 @@ function _pef_grid(s::PefSetup{T}) where {T<:AbstractFloat}
     offset = count(<(1), q)
 
     near(f) = argmin(abs.(logf .- f)) - 1
-    lags = near(T(s.f_range[1])):near(T(s.f_range[2]))
+    lags = near(T(s.pitchrange[1])):near(T(s.pitchrange[2]))
     return logf, bw, filt, offset, lags
 end
 
@@ -167,7 +167,7 @@ length) is interpolated on `2N` log-spaced frequencies from 10 Hz to `cutoff`
 and weighted by the log-grid spacing; it is cross-correlated with the filter
 `1/(γ - cos 2πq) - mean` over `N` log-spaced `q` from `β` to `α + β`, whose
 peaks sit on the harmonics; the lag of the correlation maximum within
-`f_range[1]:f_range[2]` is the fundamental on the log grid.
+`pitchrange[1]:pitchrange[2]` is the fundamental on the log grid.
 
 Voicing: the strength is the normalised correlation (cosine similarity, in
 `[0, 1]`) between the filter and the log-grid spectrum at the winning lag;
@@ -176,12 +176,12 @@ Frame `k` is centred on sample `1 + (k - 1) * winstep`.
 
 # Keyword arguments
 
-* `f_range = (50, 400)`: f0 search range in Hz (integers; `10 ≤ f_range[1]`,
-  `f_range[2] < sr / 2`).
+* `pitchrange = (50, 400)`: f0 search range in Hz (integers; `10 ≤ pitchrange[1]`,
+  `pitchrange[2] < sr / 2`).
 * `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
-* `winsize`: frame length `N` in samples (64 ms, at least two periods of `f_range[1]`).
+* `winsize`: frame length `N` in samples (64 ms, at least two periods of `pitchrange[1]`).
 * `wintype = hamming`: analysis window function.
-* `cutoff = 4000`: upper frequency of the log grid in Hz (at least `f_range[2]`, at
+* `cutoff = 4000`: upper frequency of the log grid in Hz (at least `pitchrange[2]`, at
   most `sr / 2 - 1`).
 * `alpha = 10`, `beta = 0.5`, `gamma = 1.8`: filter span, start and peak
   sharpness (`gamma > 1`).
@@ -191,9 +191,9 @@ function _calc_pitch(
     ::Type{Pef},
     data::Vector{T},
     sr::Int;
-    f_range::Tuple{Int,Int}=(50, 400),
+    pitchrange::Tuple{Int,Int}=(50, 400),
     winstep::Int=round(Int, 0.01 * sr),
-    winsize::Int=_default_window(sr, f_range[1]),
+    winsize::Int=_default_window(sr, pitchrange[1]),
     wintype::Base.Callable=hamming,
     cutoff::Real=4000,
     alpha::Real=10,
@@ -201,7 +201,7 @@ function _calc_pitch(
     gamma::Real=1.8,
     voicing_thresh::Real=0.3
 ) where {T<:AbstractFloat}
-    setup = PefSetup{T}(sr, f_range, winstep, winsize, wintype, cutoff, alpha, beta,
+    setup = PefSetup{T}(sr, pitchrange, winstep, winsize, wintype, cutoff, alpha, beta,
         gamma, voicing_thresh)
     thresh = setup.voicing_thresh
 

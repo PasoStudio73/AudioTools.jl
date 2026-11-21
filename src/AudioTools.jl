@@ -81,6 +81,13 @@ One value per frame descriptors (`Centroid`, `Rms`, ...).
 """
 abstract type AbstractSpectral <: AbstractAudioSpectrum end
 
+"""
+    AbstractDelta <: AbstractAudioSpectrum
+
+Temporal derivatives of a feature matrix (`Delta`).
+"""
+abstract type AbstractDelta <: AbstractAudioSpectrum end
+
 abstract type AbstractPitchAlgo end
 abstract type AbstractPitch{T<:AbstractFloat} end
 
@@ -157,6 +164,9 @@ export Mfcc, Gtcc
 export mlog, nlog, cubic_root, db
 export dct_ortho, dct_htk, dct_plain
 include("stft/mfcc.jl")
+
+export Delta
+include("stft/delta.jl")
 
 export Centroid, Crest, Decrease, Entropy, Flatness, Flux
 export Kurtosis, Rolloff, Skewness, Slope, Spread, Bandwidth
