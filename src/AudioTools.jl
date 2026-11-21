@@ -77,7 +77,7 @@ abstract type AbstractCepstrum <: AbstractAudioSpectrum end
 """
     AbstractSpectral <: AbstractAudioSpectrum
 
-One value per frame descriptors (`SpectralCentroid`, `Rms`, ...).
+One value per frame descriptors (`Centroid`, `Rms`, ...).
 """
 abstract type AbstractSpectral <: AbstractAudioSpectrum end
 
@@ -158,12 +158,12 @@ export mlog, nlog, cubic_root, db
 export dct_ortho, dct_htk, dct_plain
 include("stft/mfcc.jl")
 
-export SpectralCentroid, SpectralCrest, SpectralDecrease, SpectralEntropy
-export SpectralFlatness, SpectralFlux, SpectralKurtosis, SpectralRolloff
-export SpectralSkewness, SpectralSlope, SpectralSpread, SpectralBandwidth
+export Centroid, Crest, Decrease, Entropy, Flatness, Flux
+export Kurtosis, Rolloff, Skewness, Slope, Spread, Bandwidth
 include("stft/spectral.jl")
 
-export Chroma, ChromaFBank, chroma_fbank, hz_to_octs, Tonnetz, SpectralContrast, PolyFeatures
+export Chroma, ChromaFBank, chroma_fbank, hz_to_octs
+export Tonnetz, SpectralContrast, PolyFeatures
 include("features/chroma.jl")
 
 export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, SpecPeak
