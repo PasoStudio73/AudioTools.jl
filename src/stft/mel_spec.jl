@@ -41,7 +41,7 @@ Mel spectrogram: a front end multiplied by a triangular mel filterbank
 Build one with [`MelSpec(spec; kwargs...)`](@ref MelSpec(::AbstractSpectrogram))
 or [`MelSpec(spec, fbank; win_norm)`](@ref MelSpec(::AbstractSpectrogram, ::AbstractFBank)).
 """
-struct MelSpec{F,B,T} <: AbstractSpectrogram{T}
+struct MelSpec{F,B,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     fbank  :: B
     parent :: F
@@ -177,7 +177,7 @@ end
 Bark spectrogram (MATLAB's `barkSpectrum`): a [`MelSpec`](@ref) whose
 filterbank is designed on the bark scale.
 """
-struct BarkSpec{F,B,T} <: AbstractSpectrogram{T}
+struct BarkSpec{F,B,T<:AbstractFloat} <: AbstractSpectrogram{T}
     mel :: MelSpec{F,B,T}
 end
 
@@ -244,7 +244,7 @@ end
 ERB spectrogram (MATLAB's `erbSpectrum`): a front end multiplied by a
 gammatone filterbank designed with [`gammatone_fbank`](@ref).
 """
-struct ErbSpec{F,B,T} <: AbstractSpectrogram{T}
+struct ErbSpec{F,B,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     fbank  :: B
     parent :: F

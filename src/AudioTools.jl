@@ -196,6 +196,34 @@ export speech_mask, syllables, rhythm
 include("features/rhythm.jl")
 
 # ---------------------------------------------------------------------------------------- #
+#                                 features extraction                                      #
+# ---------------------------------------------------------------------------------------- #
+export FeatureSetup
+export get_filterbank,
+get_cepstrum,
+spectral_name,
+
+get_sr,
+get_winsize,
+get_step,
+get_winstep,
+get_overlap,
+get_preemph,
+get_nfft,
+get_nbands,
+get_freqrange,
+get_ncoeffs,
+get_energy,
+get_deltas,
+get_delta_length,
+get_ncontrast,
+get_spectrals,
+get_spectral_names,
+get_nformants,
+get_formant_names
+include("feature_setup.jl")
+
+# ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #
 # ---------------------------------------------------------------------------------------- #
 # general
