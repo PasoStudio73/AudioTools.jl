@@ -17,9 +17,8 @@ struct MfccSetup{T<:AbstractFloat} <: AbstractSetup
     top_db::T
 
     function MfccSetup{T}(
-        bands::AbstractSpectrogram{T},
-        sr::Int=get_sr(bands),
-        ncoeffs::Int=size(get_spec(bands), 1) ÷ 2,
+        sr::Int,
+        ncoeffs::Int,
         rect::Base.Callable=mlog,
         dither::Real=1.0,
         floor::Real=isone(dither) ? 1e-8 : floatmin(Float32),
