@@ -1,0 +1,96 @@
+# ---------------------------------------------------------------------------------------- #
+#                                audio features extraction                                 #
+# ---------------------------------------------------------------------------------------- #
+function check_args(audio::AudioFile, audio_setup::FeatureSetup)
+    get_sr(audio) === get_sr(audio_setup) || throw(
+        ArgumentError("audio and setup sr mismatch"))
+end
+
+function spectral_features(
+    audio::AudioFile{T},
+    audio_setup::FeatureSetup{T}
+) where {T<:AbstractFloat}
+    check_args(audio, audio_setup)
+
+    energy_mode = get_energy_mode(audio_setup)
+
+    stft = Stft(
+        audio;
+        winsize=get_winsize(audio_setup),
+        winstep=get_winstep(audio_setup),
+        nfft=get_nfft(audio_setup)
+    )
+    # band spectrogram (MelSpec, BarkSpec or ErbSpec) and its cepstrum (Mfcc or Gtcc)
+    bands = get_filterbank(audio_setup)(
+        stft;
+        nbands=get_nbands(audio_setup),
+        freqrange=get_freqrange(audio_setup)
+    )
+
+    cepstrum = get_cepstrum(audio_setup)(
+        bands;
+        ncoeffs=get_ncoeffs(audio_setup),
+        energy_mode=get_energy_mode(audio_setup)
+    )
+    # coeffs = AudioTools.get_data(cepstrum)
+
+    # if energy_mode == :append
+    #     log_energy = coeffs[:,end]
+    #     coeffs = coeffs[:,1:end-1]
+    # end
+
+    # # deltas on the full frame sequence (before VAD), appended as extra columns
+    # get_deltas(audio_setup) > 0 && (coeffs = add_deltas(coeffs, audio_setup))
+
+    # lin = AudioTools.LinSpec(
+    #     stft,
+    #     freqrange=get_freqrange(audio_setup)
+    # )
+
+    # # frames × descriptors, one column per type in `get_spectrals(audio_setup)`
+    # spectrals = get_spectrals(audio_setup)
+    # descr = isempty(spectrals) ?
+    #     Matrix{T}(undef, size(coeffs, 1), 0) :
+    #     reduce(hcat, [AudioTools.get_data(s(lin)) for s in spectrals])
+
+    # keep = get_vad(audio_setup) ?
+    #     vad_mask(log_energy, get_vad_db(audio_setup), get_min_frames(audio_setup)) :
+    #     axes(coeffs, 1)
+
+    # speech_coeffs = coeffs[keep, :]
+    # speech_descr = descr[keep, :]   # frames × descriptors, same frames as the mfcc
+
+    # ### pitch related ###
+    # pitch = pitch_track(data, sr, audio_setup)
+    # voiced = AudioTools.get_voiced(pitch)
+    # f0 = AudioTools.get_f0(pitch)[voiced]
+    # isempty(f0) && (f0 = zeros(T, 1))
+
+    # # formants: median of each track over the frames where it was found (0 if never)
+    # nformants = get_nformants(audio_setup)
+    # fmt = if nformants == 0
+    #     T[]
+    # else
+    #     fm = AudioTools.formants(data, pitch; nformants)
+    #     map(1:nformants) do j
+    #         v = filter(!isnan, view(fm, j, :))
+    #         isempty(v) ? zero(T) : T(median(v))
+    #     end
+    # end
+
+    # aggr_result = mapreduce(vcat, aggregations) do agg
+    #     vcat(
+    #         colagg(agg, speech_coeffs),
+    #         colagg(agg, speech_descr),
+    #         agg(f0)
+    #     )
+    # end
+
+    # # voice quality: jitter, shimmer and hnr on the voiced part of the pitch track, cpp on
+    # # the speech (VAD) frames of the stft
+    # vq = get_voice_quality(audio_setup) ?
+    #     T.(voice_quality(Vector{T}(data), pitch, view(AudioTools.get_spec(stft), keep, :))) :
+    #     T[]
+
+    # return vcat(aggr_result, fmt, vq)
+end

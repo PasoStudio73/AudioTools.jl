@@ -206,6 +206,9 @@ export get_min_frames, get_max_length, get_pitch_algo, get_pitchrange, get_pitch
 export get_voice_quality
 include("statistics/feature_setup.jl")
 
+export spectral_features
+include("statistics/spectral_features.jl")
+
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #
 # ---------------------------------------------------------------------------------------- #

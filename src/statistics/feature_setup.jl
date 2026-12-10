@@ -5,8 +5,8 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
     sr::Int
     winsize::Int
     winstep::Int
-    preemph::T
     nfft::Int
+    preemph::T
     nbands::Int
     freqrange::FreqRange
     ncoeffs::Int
@@ -29,8 +29,8 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
         sr::Int;
         winsize::Int=512,
         winstep::Int=256,
-        preemph::Float64=0.97,
         nfft::Int=nextpow(2, winsize),
+        preemph::Float64=0.97,
         nbands::Int=26,
         filterbank::Type{S}=MelSpec,
         freqrange::FreqRange=(20, sr ÷ 2),
@@ -54,7 +54,7 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
     ) where {T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
 
         check_args(;
-            sr, winsize, winstep, preemph, nfft, nbands, freqrange, ncoeffs, energy_mode,
+            sr, winsize, winstep, nfft, preemph, nbands, freqrange, ncoeffs, energy_mode,
             deltas, delta_length, ncontrast, spectrals, nformants, vad_db, min_frames,
             max_length, pitchrange
         )
@@ -63,8 +63,8 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
             sr,
             winsize,
             winstep,
-            preemph,
             nfft,
+            preemph,
             nbands,
             freqrange,
             ncoeffs,
@@ -96,9 +96,9 @@ Base.eltype(::FeatureSetup{T}) where {T} = T
 @inline get_sr(f::FeatureSetup) = f.sr
 @inline get_winsize(f::FeatureSetup) = f.winsize
 @inline get_winstep(f::FeatureSetup) = f.winstep
+@inline get_nfft(f::FeatureSetup) = f.nfft
 @inline get_overlap(f::FeatureSetup) = f.winsize - f.winstep
 @inline get_preemph(f::FeatureSetup) = f.preemph
-@inline get_nfft(f::FeatureSetup) = f.nfft
 @inline get_nbands(f::FeatureSetup) = f.nbands
 @inline get_freqrange(f::FeatureSetup) = f.freqrange
 @inline get_ncoeffs(f::FeatureSetup) = f.ncoeffs
@@ -127,29 +127,29 @@ end
 
 function Base.show(io::IO, ::MIME"text/plain", f::FeatureSetup{T}) where T
     println(io, "FeatureSetup{$T}")
-    println(io, "    Sample rate:     $(f.sr) Hz")
-    println(io, "    Window:          $(f.winsize) samples, step $(f.winstep) " *
+    println(io, "  Sample rate:     $(f.sr) Hz")
+    println(io, "  Window:          $(f.winsize) samples, step $(f.winstep) " *
         "(overlap $(get_overlap(f)))")
-    println(io, "    Pre-emphasis:    $(f.preemph)")
-    println(io, "    FFT length:      $(f.nfft)")
-    println(io, "    Filterbank:      $(nameof(get_filterbank(f))), $(f.nbands) bands")
-    println(io, "    Frequency range: $(f.freqrange[1]) - $(f.freqrange[2]) Hz")
-    println(io, "    Cepstrum:        $(nameof(get_cepstrum(f))), $(f.ncoeffs) coefficients")
-    println(io, "    Energy:          $(f.energy_mode)")
-    println(io, "    Deltas:          $(f.deltas == 0 ? "none" :
+    println(io, "  Pre-emphasis:    $(f.preemph)")
+    println(io, "  FFT length:      $(f.nfft)")
+    println(io, "  Filterbank:      $(nameof(get_filterbank(f))), $(f.nbands) bands")
+    println(io, "  Frequency range: $(f.freqrange[1]) - $(f.freqrange[2]) Hz")
+    println(io, "  Cepstrum:        $(nameof(get_cepstrum(f))), $(f.ncoeffs) coefficients")
+    println(io, "  Energy:          $(f.energy_mode)")
+    println(io, "  Deltas:          $(f.deltas == 0 ? "none" :
         "order $(f.deltas), length $(f.delta_length)")")
-    println(io, "    Contrast bands:  $(f.ncontrast)")
-    println(io, "    Spectrals:       $(isempty(f.spectrals) ? "none" :
+    println(io, "  Contrast bands:  $(f.ncontrast)")
+    println(io, "  Spectrals:       $(isempty(f.spectrals) ? "none" :
         join(nameof.(f.spectrals), ", "))")
-    println(io, "    Formants:        $(f.nformants == 0 ? "none" : f.nformants)")
-    println(io, "    VAD:             $(f.vad ?
+    println(io, "  Formants:        $(f.nformants == 0 ? "none" : f.nformants)")
+    println(io, "  VAD:             $(f.vad ?
         "yes, $(f.vad_db) dB, min $(f.min_frames) frames" : "no")")
-    println(io, "    Max length:      $(f.max_length == 0 ? "unlimited" : f.max_length)")
-    println(io, "    Pitch range:     $(f.pitchrange[1]) - $(f.pitchrange[2]) Hz")
-    println(io, "    Pitch algorithm: $(nameof(f.pitch_algo))")
-    println(io, "    Pitch kwargs:    $(isempty(f.pitch_kwargs) ?
+    println(io, "  Max length:      $(f.max_length == 0 ? "unlimited" : f.max_length)")
+    println(io, "  Pitch range:     $(f.pitchrange[1]) - $(f.pitchrange[2]) Hz")
+    println(io, "  Pitch algorithm: $(nameof(f.pitch_algo))")
+    println(io, "  Pitch kwargs:    $(isempty(f.pitch_kwargs) ?
         "defaults" : f.pitch_kwargs)")
-    print(io,   "    Voice quality:   $(f.voice_quality ?
+    print(io,   "  Voice quality:   $(f.voice_quality ?
         "jitter, shimmer, hnr, cpp" : "no")")
 end
 

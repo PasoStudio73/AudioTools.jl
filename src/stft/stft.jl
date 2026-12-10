@@ -151,14 +151,14 @@ Stft(a::AudioFile; kwargs...) = Stft(get_data(a), get_sr(a); kwargs...)
 # ---------------------------------------------------------------------------------------- #
 #                                         methods                                          #
 # ---------------------------------------------------------------------------------------- #
-Base.eltype(::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = T
+Base.eltype(::Stft{T}) where T = T
 
 """
     get_spec(s::Stft) -> Matrix
 
 The spectrogram as stored, `frames × bins` (not a copy).
 """
-@inline get_spec(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = s.spec
+@inline get_spec(s::Stft) = s.spec
 
 """
     get_freq(s::Stft) -> AbstractRange{T}
@@ -167,45 +167,37 @@ Centre frequency of every bin in Hz, one per column of the spectrogram:
 `(0:nfft÷2) .* (sr / nfft)`, exact bin frequencies in the spectrogram's
 element type (`8000 / 512` gives a step of 15.625 Hz).
 """
-@inline get_freq(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = s.freq
+@inline get_freq(s::Stft) = s.freq
 
 """
     get_setup(s::Stft) -> StftSetup
 
 Parameters used to compute the STFT.
 """
-@inline get_setup(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = s.info
+@inline get_setup(s::Stft) = s.info
 
 """
     get_sr(s::Stft) -> Int
 
 Sample rate in Hz.
 """
-@inline get_sr(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = s.info.sr
+@inline get_sr(s::Stft) = s.info.sr
 
 """
     get_nfft(s::Stft) -> Int
 
 FFT size. The one-sided spectrum has `nfft ÷ 2 + 1` bins.
 """
-@inline get_nfft(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = s.info.nfft
+@inline get_nfft(s::Stft) = s.info.nfft
+@inline get_spectrum(s::Stft) = s.info.spectrum
+@inline get_winsize(s::Stft) = s.info.winsize
+@inline get_winstep(s::Stft) = s.info.winstep
+@inline get_overlap(s::Stft) = s.info.overlap
+@inline get_offset(s::Stft) = s.info.offset
+@inline get_window(s::Stft) = s.info.window
+@inline get_frames(s::Stft) = s.frames
 
-@inline get_spectrum(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
-    s.info.spectrum
-@inline get_winsize(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
-    s.info.winsize
-@inline get_winstep(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
-    s.info.winstep
-@inline get_overlap(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
-    s.info.overlap
-@inline get_offset(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
-    s.info.offset
-@inline get_window(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
-    s.info.window
-@inline get_frames(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} = s.frames
-
-@inline get_energy(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}} =
-    get_energy(s.frames)
+@inline get_energy(s::Stft) = get_energy(s.frames)
 
 # Scalar window-normalisation factor used when a filterbank stage is built with
 # `win_norm=true`. For a windowed front end it is `1 / sum(w)^2` for a power
@@ -256,14 +248,14 @@ function Base.show(
 ) where {T<:AbstractFloat,R<:AbstractRange{T}}
     nframes, nfreqs = size(get_spec(s))
     println(io, "Stft{$T}")
-    println(io, "    Sample rate:     $(s.info.sr) Hz")
-    println(io, "    Frames:          $nframes")
-    println(io, "    Bins:            $nfreqs")
-    println(io, "    FFT size:        $(s.info.nfft)")
-    println(io, "    Window size:     $(s.info.winsize) samples")
-    println(io, "    Hop size:        $(s.info.winstep) samples")
-    println(io, "    Overlap:         $(s.info.overlap) samples")
-    print(io,   "    Spectrum type:   $(s.info.spectrum)")
+    println(io, "  Sample rate:   $(s.info.sr) Hz")
+    println(io, "  Frames:        $nframes")
+    println(io, "  Bins:          $nfreqs")
+    println(io, "  FFT size:      $(s.info.nfft)")
+    println(io, "  Window size:   $(s.info.winsize) samples")
+    println(io, "  Hop size:      $(s.info.winstep) samples")
+    println(io, "  Overlap:       $(s.info.overlap) samples")
+    print(io,   "  Spectrum type: $(s.info.spectrum)")
 end
 
 # ---------------------------------------------------------------------------------------- #
