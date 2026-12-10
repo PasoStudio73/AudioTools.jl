@@ -5,31 +5,32 @@ struct MfccSetup{T<:AbstractFloat} <: AbstractSetup
     sr::Int
     ncoeffs::Int
     rect::Base.Callable
-    dither::Bool
+    dither::T
     floor::T
     dct::Base.Callable
     lifter::Int
     lifter_offset::Int
     first::Int
-    energy::Base.Callable
-    energy_mode::Symbol
+    energy::Type{<:AbstractEnergySource}
+    energy_mode::Type{<:AbstractEnergyMethod}
     energy_floor::T
     top_db::T
 
     function MfccSetup{T}(
-        sr::Int,
-        ncoeffs::Int,
-        rect::Base.Callable,
-        dither::Bool,
-        floor::Real,
-        dct::Base.Callable,
-        lifter::Int,
-        lifter_offset::Int,
-        first::Int,
-        energy::Base.Callable,
-        energy_mode::Symbol,
-        energy_floor::Real,
-        top_db::Real
+        bands::AbstractSpectrogram{T},
+        sr::Int=get_sr(bands),
+        ncoeffs::Int=size(get_spec(bands), 1) ÷ 2,
+        rect::Base.Callable=mlog,
+        dither::Real=1.0,
+        floor::Real=isone(dither) ? 1e-8 : floatmin(Float32),
+        dct::Base.Callable=dct_ortho,
+        lifter::Int=0,
+        lifter_offset::Int=0,
+        first::Int=0,
+        energy::Type{<:AbstractEnergySource}=RawEnergy,
+        energy_mode::Type{<:AbstractEnergyMethod}=Append,
+        energy_floor::Real=eps(Float32),
+        top_db::Real=(-Inf),
     ) where {T<:AbstractFloat}
     new{T}(
         sr,
@@ -53,24 +54,24 @@ end
 #                                      mfcc structs                                        #
 # ---------------------------------------------------------------------------------------- #
 """
-    Mfcc{F,T} <: AbstractCepstrum
+    Mfcc{F,T} <: AbstractCepstrum{T}
 
 Mel-frequency cepstral coefficients, stored as `ncoeffs × frames`. `F` is the
 type of the spectrogram they were computed from. See [`Mfcc(bands; kwargs...)`](@ref Mfcc(::AbstractSpectrogram)).
 """
-struct Mfcc{F,T<:AbstractFloat} <: AbstractCepstrum
+struct Mfcc{F,T<:AbstractFloat} <: AbstractCepstrum{T}
     bands::Matrix{T}
     parent::F
     info::MfccSetup
 end
 
 """
-    Gtcc{F,T} <: AbstractCepstrum
+    Gtcc{F,T} <: AbstractCepstrum{T}
 
 Gammatone cepstral coefficients (MATLAB's `gtcc`), the cepstrum of an
 [`ErbSpec`](@ref). See [`Gtcc`](@ref Gtcc(::ErbSpec)).
 """
-struct Gtcc{F,T<:AbstractFloat} <: AbstractCepstrum
+struct Gtcc{F,T<:AbstractFloat} <: AbstractCepstrum{T}
     bands::Matrix{T}
     parent::F
     info::MfccSetup
@@ -215,47 +216,26 @@ function dct_plain(::Type{T}, N::Int) where {T<:AbstractFloat}
 end
 
 # ---------------------------------------------------------------------------------------- #
-#                                energy sources                                #
-# ---------------------------------------------------------------------------------------- #
-"""
-    raw_energy(s) -> Vector
-
-Per-frame energy of the raw signal, `sum(x.^2)` before pre-emphasis and
-windowing (HTK `RAWENERGY=T`, Kaldi `raw_energy=true`). Pass as
-`energy=raw_energy` to [`Mfcc`](@ref).
-"""
-raw_energy(s::AbstractAudioSpectrum) = get_energy(s)
-
-"""
-    spectrum_energy(s) -> Vector
-
-Per-frame energy taken as the sum of the front-end spectrum bins
-(python_speech_features `appendEnergy`). Pass as `energy=spectrum_energy`
-to [`Mfcc`](@ref).
-"""
-spectrum_energy(s::AbstractAudioSpectrum) = vec(sum(get_spec(get_frontend(s)), dims=1))
-
-# ---------------------------------------------------------------------------------------- #
 #                                         cepstrum                                         #
 # ---------------------------------------------------------------------------------------- #
 function _cepstrum(
     bands::AbstractSpectrogram{T};
     ncoeffs::Int=size(get_spec(bands), 1) ÷ 2,
     rect::Base.Callable=mlog,
-    dither::Bool=false,
-    floor::Real=dither ? 1e-8 : floatmin(Float32),
+    dither::Real=one(T),
+    floor::Real=isone(dither) ? floatmin(T) : 1e-8,
     dct::Base.Callable=dct_ortho,
     lifter::Int=0,
     lifter_offset::Int=0,
     first::Int=0,
-    energy::Base.Callable=raw_energy,
-    energy_mode::Symbol=:none,
-    energy_floor::Real=eps(Float32),
+    energy::Type{<:AbstractEnergySource}=RawEnergy,
+    energy_mode::Type{<:AbstractEnergyMethod}=Append,
+    energy_floor::Real=eps(T),
     top_db::Real=(-Inf),
 ) where {T<:AbstractFloat}
     spec = get_spec(bands)
     nobs, nfeats = size(spec)
-    check_args(nobs, ncoeffs, first, lifter, energy_mode)
+    check_args(nobs, ncoeffs, first, lifter)
 
     rectified = Matrix{T}(undef, nobs, nfeats)
     @inbounds for i in eachindex(spec)
@@ -281,18 +261,19 @@ function _cepstrum(
         coeffs .*= weights
     end
 
-    # log energy
-    if energy_mode != :none
-        e  = energy(bands)
-        le = T[log(max(T(v), energy_floor)) for v in e]
-        if energy_mode == :replace
-            coeffs[1, :] .= le
-        elseif energy_mode == :append
-            coeffs = vcat(coeffs, permutedims(le))
-        else
-            coeffs = vcat(permutedims(le), coeffs)
-        end
-    end
+    # # log energy
+    # if energy_mode != :none
+    #     e  = energy(bands)
+    #     le = T[log(max(T(v), energy_floor)) for v in e]
+    #     if energy_mode == :replace
+    #         coeffs[1, :] .= le
+    #     elseif energy_mode == :append
+    #         coeffs = vcat(coeffs, permutedims(le))
+    #     else
+    #         coeffs = vcat(permutedims(le), coeffs)
+    #     end
+    # end
+    coeffs = place_energy(energy_mode, energy, bands, coeffs)
 
     info = MfccSetup{T}(
         get_sr(bands),
@@ -315,14 +296,12 @@ end
 # ---------------------------------------------------------------------------------------- #
 #                                    cepstrum check_args                                   #
 # ---------------------------------------------------------------------------------------- #
-function check_args(nobs::Int, ncoeffs::Int, first::Int, lifter::Int, energy_mode::Symbol)
+function check_args(nobs::Int, ncoeffs::Int, first::Int, lifter::Int)
     ncoeffs ≥ 1 || throw(ArgumentError("ncoeffs must be ≥ 1, got $ncoeffs"))
     first ≥ 0 || throw(ArgumentError("first must be ≥ 0, got $first"))
     first + ncoeffs ≤ nobs || throw(ArgumentError(
         "first + ncoeffs = $(first + ncoeffs) exceeds the number of bands ($nobs)"))
     lifter ≥ 0 || throw(ArgumentError("lifter must be ≥ 0, got $lifter"))
-    energy_mode in (:none, :replace, :append, :prepend) || throw(ArgumentError(
-        "energy_mode must be :none, :replace, :append or :prepend, got $energy_mode"))
 end
 
 """

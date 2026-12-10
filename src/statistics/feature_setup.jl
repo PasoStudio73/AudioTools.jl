@@ -10,7 +10,7 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
     nbands::Int
     freqrange::FreqRange
     ncoeffs::Int
-    energy_mode::Symbol
+    energy_mode::Type{<:AbstractEnergyMethod}
     deltas::Int
     delta_length::Int
     ncontrast::Int
@@ -36,7 +36,7 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
         freqrange::FreqRange=(20, sr ÷ 2),
         ncoeffs::Int=20,
         cepstrum::Type{C}=Mfcc,
-        energy_mode::Symbol=:append,
+        energy_mode::Type{<:AbstractEnergyMethod}=Append,
         deltas::Int=0,
         delta_length::Int=5,
         ncontrast::Int=6,
@@ -54,7 +54,7 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
     ) where {T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
 
         check_args(;
-            sr, winsize, winstep, nfft, preemph, nbands, freqrange, ncoeffs, energy_mode,
+            sr, winsize, winstep, nfft, preemph, nbands, freqrange, ncoeffs,
             deltas, delta_length, ncontrast, spectrals, nformants, vad_db, min_frames,
             max_length, pitchrange
         )
@@ -168,7 +168,6 @@ function check_args(;
     nbands::Int,
     freqrange::FreqRange,
     ncoeffs::Int,
-    energy_mode::Symbol,
     deltas::Int,
     delta_length::Int,
     ncontrast::Int,
@@ -202,8 +201,6 @@ function check_args(;
     # cepstrum
     1 ≤ ncoeffs ≤ nbands || throw(ArgumentError(
         "ncoeffs must be in [1, nbands = $nbands], got $ncoeffs"))
-    energy_mode in (:none, :replace, :append, :prepend) || throw(ArgumentError(
-        "energy_mode must be :none, :replace, :append or :prepend, got :$energy_mode"))
     deltas ≥ 0 || throw(ArgumentError("deltas must be ≥ 0, got $deltas"))
     if deltas > 0
         delta_length > 2 || throw(ArgumentError(

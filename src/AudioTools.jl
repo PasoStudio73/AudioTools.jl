@@ -21,72 +21,22 @@ using mpg123_jll: libmpg123
 # ---------------------------------------------------------------------------------------- #
 #                                     abstract types                                       #
 # ---------------------------------------------------------------------------------------- #
-"""
-    AbstractSetup
-
-Supertype of the immutable `info` records every stage carries.
-"""
 abstract type AbstractSetup end
 
-"""
-    AbstractFrame
-
-Supertype of framed time-domain signals ([`Frames`](@ref)).
-"""
+abstract type AbstractAudioFile end
 abstract type AbstractFrame end
 
-"""
-    AbstractAudioFile
+abstract type AbstractAudioSpectrum{T<:AbstractFloat} end
+abstract type AbstractSpectrogram{T<:AbstractFloat} <: AbstractAudioSpectrum{T} end
 
-Supertype of loaded audio ([`AudioFile`](@ref)).
-"""
-abstract type AbstractAudioFile end
-
-"""
-    AbstractAudioSpectrum
-
-Supertype of every frame-rate feature of the pipeline.
-"""
-abstract type AbstractAudioSpectrum end
-
-"""
-    AbstractSpectrogram <: AbstractAudioSpectrum
-
-A time-frequency representation: a real, non-negative `frames × bins` matrix
-with a frequency axis. Front ends (`Stft`, `Cwt`) and filterbank outputs
-(`LinSpec`, `MelSpec`, `BarkSpec`, `ErbSpec`) are subtypes. See the
-[pipeline design](@ref design) for the interface a subtype must implement.
-"""
-abstract type AbstractSpectrogram{T<:AbstractFloat} <: AbstractAudioSpectrum end
-Base.eltype(::AbstractSpectrogram{T}) where T = T
-
-"""
-    AbstractFBank
-
-Supertype of filterbank designs ([`FBank`](@ref)).
-"""
 abstract type AbstractFBank end
 
-"""
-    AbstractCepstrum <: AbstractAudioSpectrum
+abstract type AbstractEnergySource end
+abstract type AbstractEnergyMethod end
 
-Cepstral coefficients (`Mfcc`, `Gtcc`).
-"""
-abstract type AbstractCepstrum <: AbstractAudioSpectrum end
-
-"""
-    AbstractSpectral <: AbstractAudioSpectrum
-
-One value per frame descriptors (`Centroid`, `Rms`, ...).
-"""
-abstract type AbstractSpectral <: AbstractAudioSpectrum end
-
-"""
-    AbstractDelta <: AbstractAudioSpectrum
-
-Temporal derivatives of a feature matrix (`Delta`).
-"""
-abstract type AbstractDelta <: AbstractAudioSpectrum end
+abstract type AbstractCepstrum{T<:AbstractFloat} <: AbstractAudioSpectrum{T} end
+abstract type AbstractSpectral{T<:AbstractFloat} <: AbstractAudioSpectrum{T} end
+abstract type AbstractDelta{T<:AbstractFloat} <: AbstractAudioSpectrum{T} end
 
 abstract type AbstractPitchAlgo end
 abstract type AbstractPitch{T<:AbstractFloat} end
@@ -159,6 +109,9 @@ include("stft/fbank.jl")
 
 export MelSpec, BarkSpec, ErbSpec
 include("stft/mel_spec.jl")
+
+export NoEnergy, Replace, Append, prepend!
+include("stft/energy.jl")
 
 export Mfcc, Gtcc
 export mlog, nlog, cubic_root, db

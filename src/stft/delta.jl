@@ -11,14 +11,14 @@ end
 #                                 delta struct                                 #
 # ---------------------------------------------------------------------------- #
 """
-    Delta{F,T} <: AbstractDelta
+    Delta{F,T} <: AbstractDelta{T}
 
 Temporal derivative of a feature matrix (MATLAB's `audioDelta`, `mfccDelta`),
 stored as `coeffs × frames`. Apply it twice for delta-delta.
 
 See [`Delta(x; delta_length)`](@ref Delta(::AbstractAudioSpectrum)).
 """
-struct Delta{F,T<:AbstractFloat} <: AbstractDelta
+struct Delta{F,T<:AbstractFloat} <: AbstractDelta{T}
     spec   :: Matrix{T}
     parent :: F
     info   :: DeltaSetup
