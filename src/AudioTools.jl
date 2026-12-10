@@ -139,12 +139,12 @@ include("audio/mpg123.jl")
 include("audio/audiofile.jl")
 
 export Frames, povey, make_window
-export get_size, get_step, get_overlap
+export get_size, get_step
 include("windows.jl")
 include("frames.jl")
 
 export Stft, power, magnitude, winpower, winmagnitude
-export get_spec, get_freq, get_setup, get_sr, get_nfft
+export get_spec, get_freq, get_setup
 include("stft/stft.jl")
 
 export LinSpec
@@ -199,34 +199,17 @@ include("features/rhythm.jl")
 #                                 features extraction                                      #
 # ---------------------------------------------------------------------------------------- #
 export FeatureSetup
-export get_filterbank,
-get_cepstrum,
-spectral_name,
-
-get_sr,
-get_winsize,
-get_step,
-get_winstep,
-get_overlap,
-get_preemph,
-get_nfft,
-get_nbands,
-get_freqrange,
-get_ncoeffs,
-get_energy,
-get_deltas,
-get_delta_length,
-get_ncontrast,
-get_spectrals,
-get_spectral_names,
-get_nformants,
-get_formant_names
+export get_filterbank, get_cepstrum, spectral_name, get_winsize, get_winstep, get_preemph
+export get_nbands, get_freqrange, get_ncoeffs, get_energy_mode, get_deltas
+export get_delta_length, get_ncontrast, get_spectrals, get_nformants, get_vad, get_vad_db
+export get_min_frames, get_max_length, get_pitch_algo, get_pitchrange, get_pitch_kwargs
+export get_voice_quality
 include("feature_setup.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #
 # ---------------------------------------------------------------------------------------- #
 # general
-export get_data, get_setup
+export get_data, get_setup, get_sr, get_overlap, get_nfft
 
 end
