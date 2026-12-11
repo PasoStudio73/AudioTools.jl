@@ -1,6 +1,27 @@
 # ---------------------------------------------------------------------------------------- #
 #                           audio features setup configuration                             #
 # ---------------------------------------------------------------------------------------- #
+"""
+# Mfcc
+- `ncoeffs::Int=20`: number of DCT coefficients kept
+- `rect=Mlog`: rectification:
+  `Mlog` (log10), `Nlog` (ln), `CubicRoot` or `Db` (10 log10)
+- `dither::Real=0`: only picks the default `floor`: `floatmin(T)` when
+  `dither == 0`, `1e-8` otherwise (MATLAB's `dither`)
+- `dct=Ortho`: DCT matrix, `Ortho`, `Htk` or `Plain`
+- `lifter::Int=0`: cepstral lifter length `lift`; coefficient `i` is scaled by
+  `1 + lift/2 sin(π i / lift)` (22 in HTK and Kaldi), `0` disables it
+- `lifter_offset::Int=0`: added to `i` before liftering (`1` reproduces librosa)
+- `first::Int=0`: index of the first coefficient kept (`1` drops C0, HTK default)
+- `energy_source=RawEnergy`: source of the energy term, `RawEnergy` (frame energy of
+  the raw signal) or `SpecEnergy` (sum of the front-end spectrum bins)
+- `energy_mode=Append`: how the log energy is combined with the coefficients:
+  `NoEnergy` adds nothing, `Replace` overwrites the first coefficient (Kaldi,
+  `python_speech_features`), `Append` adds it as a last row (HTK `_E`) and
+  `Prepend` as a first row (audioFlux `CepstralEnergyType.APPEND`)
+- `top_db::Real=-Inf`: clip the rectified bands to `maximum - top_db` (librosa's
+  `power_to_db(top_db=80)`), meant for `rect=Db`; `-Inf` disables it
+"""
 struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
     sr::Int
     winsize::Int
@@ -10,7 +31,15 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
     nbands::Int
     freqrange::FreqRange
     ncoeffs::Int
+    rect::Type{<:AbstractRectifier}
+    dither::T
+    dct::Type{<:AbstractDct}
+    lifter::Int
+    lifter_offset::Int
+    first::Int
+    energy_source::Type{<:AbstractEnergySource}
     energy_mode::Type{<:AbstractEnergyMethod}
+    top_db::T
     deltas::Int
     delta_length::Int
     ncontrast::Int
@@ -34,9 +63,19 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
         nbands::Int=26,
         filterbank::Type{S}=MelSpec,
         freqrange::FreqRange=(20, sr ÷ 2),
+        # mfcc
+        cepstrum::Type{<:AbstractCepstrum}=Mfcc,
         ncoeffs::Int=20,
-        cepstrum::Type{C}=Mfcc,
+        rect::Type{<:AbstractRectifier}=Mlog,
+        dither::Real=0.0,
+        dct::Type{<:AbstractDct}=Ortho,
+        lifter::Int=0,
+        lifter_offset::Int=0,
+        first::Int=0,
+        energy_source::Type{<:AbstractEnergySource}=RawEnergy,
         energy_mode::Type{<:AbstractEnergyMethod}=Append,
+        top_db::Real=(-Inf),
+        # deltas
         deltas::Int=0,
         delta_length::Int=5,
         ncontrast::Int=6,
@@ -51,11 +90,11 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
         pitch_kwargs::NamedTuple=(;),
         voice_quality::Bool=false,
         resolution::Type{T}=Float32
-    ) where {T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
+    ) where {T<:AbstractFloat,S<:AbstractSpectrogram}
 
         check_args(;
             sr, winsize, winstep, nfft, preemph, nbands, freqrange, ncoeffs,
-            deltas, delta_length, ncontrast, spectrals, nformants, vad_db, min_frames,
+            first, lifter, dither, deltas, delta_length, ncontrast, spectrals, nformants, vad_db, min_frames,
             max_length, pitchrange
         )
 
@@ -68,7 +107,15 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
             nbands,
             freqrange,
             ncoeffs,
+            rect,
+            dither,
+            dct,
+            lifter,
+            lifter_offset,
+            first,
+            energy_source,
             energy_mode,
+            top_db,
             deltas,
             delta_length,
             ncontrast,
@@ -102,7 +149,15 @@ Base.eltype(::FeatureSetup{T}) where {T} = T
 @inline get_nbands(f::FeatureSetup) = f.nbands
 @inline get_freqrange(f::FeatureSetup) = f.freqrange
 @inline get_ncoeffs(f::FeatureSetup) = f.ncoeffs
+@inline get_rect(f::FeatureSetup) = f.rect
+@inline get_dither(f::FeatureSetup) = f.dither
+@inline get_dct(f::FeatureSetup) = f.dct
+@inline get_lifter(f::FeatureSetup) = f.lifter
+@inline get_lifter_offset(f::FeatureSetup) = f.lifter_offset
+@inline get_first(f::FeatureSetup) = f.first
+@inline get_energy_source(f::FeatureSetup) = f.energy_source
 @inline get_energy_mode(f::FeatureSetup) = f.energy_mode
+@inline get_top_db(f::FeatureSetup) = f.top_db
 @inline get_deltas(f::FeatureSetup) = f.deltas
 @inline get_delta_length(f::FeatureSetup) = f.delta_length
 @inline get_ncontrast(f::FeatureSetup) = f.ncontrast
@@ -134,8 +189,16 @@ function Base.show(io::IO, ::MIME"text/plain", f::FeatureSetup{T}) where T
     println(io, "  FFT length:      $(f.nfft)")
     println(io, "  Filterbank:      $(nameof(get_filterbank(f))), $(f.nbands) bands")
     println(io, "  Frequency range: $(f.freqrange[1]) - $(f.freqrange[2]) Hz")
-    println(io, "  Cepstrum:        $(nameof(get_cepstrum(f))), $(f.ncoeffs) coefficients")
-    println(io, "  Energy:          $(f.energy_mode)")
+    println(io, "  Cepstrum:        $(nameof(get_cepstrum(f))), $(f.ncoeffs) coefficients" *
+        " (from index $(f.first))")
+    println(io, "  Rectification:   $(nameof(f.rect))" *
+        (isfinite(f.top_db) ? ", top_db $(f.top_db)" : ""))
+    println(io, "  Dither:          $(f.dither)")
+    println(io, "  DCT:             $(nameof(f.dct))")
+    println(io, "  Lifter:          $(f.lifter == 0 ? "none" :
+        "$(f.lifter) (offset $(f.lifter_offset))")")
+    println(io, "  Energy:          $(f.energy_mode == NoEnergy ? "none" :
+        "$(nameof(f.energy_source)) ($(nameof(f.energy_mode)))")")
     println(io, "  Deltas:          $(f.deltas == 0 ? "none" :
         "order $(f.deltas), length $(f.delta_length)")")
     println(io, "  Contrast bands:  $(f.ncontrast)")
@@ -168,6 +231,9 @@ function check_args(;
     nbands::Int,
     freqrange::FreqRange,
     ncoeffs::Int,
+    first::Int,
+    lifter::Int,
+    dither::Real,
     deltas::Int,
     delta_length::Int,
     ncontrast::Int,
@@ -199,8 +265,12 @@ function check_args(;
         "freqrange must satisfy 0 ≤ low < high ≤ sr÷2 = $nyquist, got $freqrange"))
 
     # cepstrum
-    1 ≤ ncoeffs ≤ nbands || throw(ArgumentError(
-        "ncoeffs must be in [1, nbands = $nbands], got $ncoeffs"))
+    ncoeffs ≥ 1 || throw(ArgumentError("ncoeffs must be ≥ 1, got $ncoeffs"))
+    first ≥ 0 || throw(ArgumentError("first must be ≥ 0, got $first"))
+    first + ncoeffs ≤ nbands || throw(ArgumentError(
+        "first + ncoeffs = $(first + ncoeffs) exceeds nbands ($nbands)"))
+    lifter ≥ 0 || throw(ArgumentError("lifter must be ≥ 0, got $lifter"))
+    dither ≥ 0 || throw(ArgumentError("dither must be ≥ 0, got $dither"))
     deltas ≥ 0 || throw(ArgumentError("deltas must be ≥ 0, got $deltas"))
     if deltas > 0
         delta_length > 2 || throw(ArgumentError(

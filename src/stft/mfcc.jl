@@ -180,8 +180,7 @@ index `first`, liftered and combined with a natural-log energy term.
   `NoEnergy` adds nothing, `Replace` overwrites the first coefficient (Kaldi,
   `python_speech_features`), `Append` adds it as a last row (HTK `_E`) and
   `Prepend` as a first row (audioFlux `CepstralEnergyType.APPEND`)
-- `energy_floor::Real=eps(T)`: floor for the energy before its log. Stored in
-  the setup, but the energy is currently always floored at `eps(T)`
+- `energy_floor::Real=eps(T)`: floor for the energy before its log
 - `top_db::Real=-Inf`: clip the rectified bands to `maximum - top_db` (librosa's
   `power_to_db(top_db=80)`), meant for `rect=Db`; `-Inf` disables it
 
@@ -346,7 +345,13 @@ function cepstrum(
 
     # 5. combine with the natural-log energy term, dispatched on the energy mode
     # (see `place_energy` in energy.jl); Append/Prepend add one row
-    coeffs = place_energy(get_energy_mode(setup), get_energy_source(setup), bands, coeffs)
+    coeffs = place_energy(
+        get_energy_mode(setup),
+        get_energy_source(setup),
+        get_energy_floor(setup),
+        bands,
+        coeffs
+    )
 
     return coeffs, setup
 end

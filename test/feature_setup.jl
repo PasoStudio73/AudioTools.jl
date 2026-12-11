@@ -7,7 +7,21 @@ sr = 16000
 base_dir = joinpath(@__DIR__, "test_files")
 file = "spectral_test.wav"
 
-fs = FeatureSetup(sr)
+audio_setup = FeatureSetup(
+    sr;
+    # mfcc
+    cepstrum=Mfcc,
+    ncoeffs=20,
+    rect=Mlog, # Mlog, Nlog, CubicRoot, Db
+    dither=0.0,
+    dct=Ortho, # Ortho, Htk, Plain
+    lifter=0,
+    lifter_offset=0,
+    first=0,
+    energy_source=RawEnergy, # RawEnergy, SpecEnergy
+    energy_mode=Append, # NoEnergy, Replace, Append, Prepend
+    top_db=-Inf,
+)
 
 audio = AudioTools.AudioFile(
     joinpath(base_dir, file);
@@ -16,9 +30,24 @@ audio = AudioTools.AudioFile(
     norm=true
 )
 
-spectral_features(audio, fs)
+spectral_features(audio, audio_setup)
 
-# @btime spectral_features(audio, fs);
+# @btime spectral_features(audio, audio_setup);
 # 3.263 ms (941 allocations: 3.56 MiB)
 # 3.265 ms (941 allocations: 3.56 MiB)
 # 3.197 ms (941 allocations: 3.56 MiB)
+
+# stft = Stft(
+#     audio;
+#     winsize=get_winsize(audio_setup),
+#     winstep=get_winstep(audio_setup),
+#     nfft=get_nfft(audio_setup)
+# )
+
+# bands = get_filterbank(audio_setup)(
+#     stft;
+#     nbands=get_nbands(audio_setup),
+#     freqrange=get_freqrange(audio_setup)
+# )
+
+# @btime AudioTools.cepstrum(bands; ncoeffs=20);

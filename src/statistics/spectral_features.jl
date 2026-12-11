@@ -30,7 +30,15 @@ function spectral_features(
     cepstrum = get_cepstrum(audio_setup)(
         bands;
         ncoeffs=get_ncoeffs(audio_setup),
-        energy_mode=get_energy_mode(audio_setup)
+        rect=get_rect(audio_setup),
+        dither=get_dither(audio_setup),
+        dct=get_dct(audio_setup),
+        lifter=get_lifter(audio_setup),
+        lifter_offset=get_lifter_offset(audio_setup),
+        first=get_first(audio_setup),
+        energy_source=get_energy_source(audio_setup),
+        energy_mode=get_energy_mode(audio_setup),
+        top_db=get_top_db(audio_setup)
     )
     # coeffs = AudioTools.get_data(cepstrum)
 
