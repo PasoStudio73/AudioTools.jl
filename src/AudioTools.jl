@@ -34,6 +34,7 @@ abstract type AbstractFBank end
 abstract type AbstractEnergySource end
 abstract type AbstractEnergyMethod end
 abstract type AbstractRectifier end
+abstract type AbstractDct end
 
 abstract type AbstractCepstrum{T<:AbstractFloat} <: AbstractAudioSpectrum{T} end
 abstract type AbstractSpectral{T<:AbstractFloat} <: AbstractAudioSpectrum{T} end
@@ -118,9 +119,10 @@ include("stft/utils/energy.jl")
 export Mlog, Nlog, CubicRoot, Db
 include("stft/utils/rectifier.jl")
 
+export Ortho, Htk, Plain
+include("stft/utils/dct.jl")
+
 export Mfcc, Gtcc
-export mlog, nlog, cubic_root, db
-export dct_ortho, dct_htk, dct_plain
 include("stft/mfcc.jl")
 
 export Delta
