@@ -13,7 +13,7 @@ struct Mlog <: AbstractRectifier end
 """
     Nlog <: AbstractRectifier
 
-Natural logarithm rectification `log(x)` (HTK, Kaldi, ETSI, python_speech_features).
+Natural logarithm rectification `log(x)` (HTK, Kaldi, ETSI, `python_speech_features`).
 
 See also [`Mlog`](@ref), [`CubicRoot`](@ref), [`Db`](@ref).
 """

@@ -6,7 +6,7 @@
 
 Orthonormal DCT-II, `D[k, n] = s_k cos(π k (n + 0.5) / nbands)` with
 `s_0 = sqrt(1/nbands)` and `s_k = sqrt(2/nbands)` for `k ≥ 1` (0-based indices).
-Used by MATLAB, Kaldi, librosa (`norm="ortho"`) and python_speech_features.
+Used by MATLAB, Kaldi, librosa (`norm="ortho"`) and `python_speech_features`.
 
 See also [`Htk`](@ref), [`Plain`](@ref).
 """
