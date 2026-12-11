@@ -110,7 +110,8 @@ include("stft/fbank.jl")
 export MelSpec, BarkSpec, ErbSpec
 include("stft/mel_spec.jl")
 
-export NoEnergy, Replace, Append, prepend!
+export RawEnergy, SpecEnergy
+export NoEnergy, Replace, Append, Prepend
 include("stft/energy.jl")
 
 export Mfcc, Gtcc

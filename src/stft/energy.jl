@@ -25,10 +25,12 @@ function energy_vec(
     ::Type{SpecEnergy},
     s::AbstractAudioSpectrum{T}
 ) where {T<:AbstractFloat}
-    parent = get_parent(s)
-    frontend = parent isa AbstractFrame ? s : get_frontend(parent)
-    vec(sum(get_spec(frontend), dims=1))
+    vec(sum(get_spec(get_frontend(s)), dims=2)) # Stft is frames × bins
 end
+
+# walk the parent chain down to the spectrum was computed from
+@inline get_frontend(s::Stft) = s
+@inline get_frontend(s::AbstractAudioSpectrum) = get_frontend(get_parent(s))
 
 # ---------------------------------------------------------------------------------------- #
 #                                         energy                                           #
@@ -53,7 +55,8 @@ function place_energy(
 ) where {T<:AbstractFloat}
     e = energy_vec(energy_source, s)
     log_e = [log(max(v, eps(T))) for v in e]
-    return c[1, :] .= log_e
+    c[1, :] .= log_e
+    return c
 end
 
 function place_energy(

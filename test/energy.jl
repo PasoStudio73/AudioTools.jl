@@ -1,6 +1,5 @@
 using Test
 using AudioTools
-using AudioTools: RawEnergy, SpecEnergy, NoEnergy, Replace, Append, Prepend, get_energy
 
 sr = 16000
 base_dir = joinpath(@__DIR__, "test_files")
@@ -32,8 +31,8 @@ logfloor(e) = T[log(max(v, eps(T))) for v in e]
 base = get_spec(Mfcc(mel; ncoeffs, energy_mode=NoEnergy))
 nframes = size(base, 2)
 
-raw_log_e  = logfloor(get_energy(stft))
-spec_le = logfloor(vec(sum(get_spec(stft), dims=1)))
+raw_log_e  = logfloor(AudioTools.get_energy(stft))
+spec_le = logfloor(vec(sum(get_spec(stft), dims=2)))
 
 @testset "energy" begin
     @testset "NoEnergy" begin
@@ -42,9 +41,9 @@ spec_le = logfloor(vec(sum(get_spec(stft), dims=1)))
     end
 
     @testset "energy_vec" begin
-        @test AudioTools.energy_vec(RawEnergy, mel) ≈ get_energy(stft)
+        @test AudioTools.energy_vec(RawEnergy, mel) ≈ AudioTools.get_energy(stft)
         @test length(AudioTools.energy_vec(RawEnergy, mel)) == nframes
-        @test AudioTools.energy_vec(SpecEnergy, mel) ≈ vec(sum(get_spec(stft), dims=1))
+        @test AudioTools.energy_vec(SpecEnergy, mel) ≈ vec(sum(get_spec(stft), dims=2))
     end
 
     for (src, log_e) in ((RawEnergy, raw_log_e), (SpecEnergy, spec_le))
