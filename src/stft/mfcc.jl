@@ -37,10 +37,9 @@ Keyword constructor; the keywords and their defaults are those of
 [`Mfcc`](@ref Mfcc(::AbstractSpectrogram)), except that `ncoeffs` is required
 (its default depends on the number of bands, which the setup does not know).
 """
-struct MfccSetup{T<:AbstractFloat} <: AbstractSetup
+struct MfccSetup{T<:AbstractFloat,R<:AbstractRectifier} <: AbstractSetup
     sr::Int
     ncoeffs::Int
-    rect::Base.Callable
     dither::T
     floor::T
     dct::Base.Callable
@@ -57,7 +56,7 @@ struct MfccSetup{T<:AbstractFloat} <: AbstractSetup
     function MfccSetup{T}(
         sr::Int;
         ncoeffs::Int,
-        rect::Base.Callable=mlog,
+        rect::Type{<:AbstractRectifier}=Mlog,
         dither::Real=zero(T),
         floor::Real=iszero(dither) ? floatmin(T) : T(1e-8),
         dct::Base.Callable=dct_ortho,
@@ -69,10 +68,9 @@ struct MfccSetup{T<:AbstractFloat} <: AbstractSetup
         energy_floor::Real=eps(T),
         top_db::Real=(-Inf),
     ) where {T<:AbstractFloat}
-    new{T}(
+    new{T,rect}(
         sr,
         ncoeffs,
-        rect,
         dither,
         floor,
         dct,
@@ -93,19 +91,19 @@ end
 # One getter per field of `MfccSetup`; `cepstrum` reads its parameters through these.
 # `get_ncoeffs(::MfccSetup)` is the number of DCT coefficients, energy row excluded,
 # unlike `get_ncoeffs(::AbstractCepstrum)`, which counts the rows actually stored.
-@inline get_sr(s::MfccSetup)            = s.sr
-@inline get_ncoeffs(s::MfccSetup)       = s.ncoeffs
-@inline get_rect(s::MfccSetup)          = s.rect
-@inline get_dither(s::MfccSetup)        = s.dither
-@inline get_floor(s::MfccSetup)         = s.floor
-@inline get_dct(s::MfccSetup)           = s.dct
-@inline get_lifter(s::MfccSetup)        = s.lifter
+@inline get_sr(s::MfccSetup) = s.sr
+@inline get_ncoeffs(s::MfccSetup) = s.ncoeffs
+@inline get_rect(s::MfccSetup{T,R}) where {T,R} = R
+@inline get_dither(s::MfccSetup) = s.dither
+@inline get_floor(s::MfccSetup) = s.floor
+@inline get_dct(s::MfccSetup) = s.dct
+@inline get_lifter(s::MfccSetup) = s.lifter
 @inline get_lifter_offset(s::MfccSetup) = s.lifter_offset
-@inline get_first(s::MfccSetup)         = s.first
+@inline get_first(s::MfccSetup) = s.first
 @inline get_energy_source(s::MfccSetup) = s.energy_source
-@inline get_energy_mode(s::MfccSetup)   = s.energy_mode
-@inline get_energy_floor(s::MfccSetup)  = s.energy_floor
-@inline get_top_db(s::MfccSetup)        = s.top_db
+@inline get_energy_mode(s::MfccSetup) = s.energy_mode
+@inline get_energy_floor(s::MfccSetup) = s.energy_floor
+@inline get_top_db(s::MfccSetup) = s.top_db
 
 # ---------------------------------------------------------------------------------------- #
 #                                      mfcc structs                                        #
@@ -213,53 +211,6 @@ Base.show(io::IO, ::MIME"text/plain", m::Gtcc{F,T}) where {F,T} =
     _show_cepstrum(io, "Gtcc{$(nameof(F)),$T}", m)
 
 # ---------------------------------------------------------------------------------------- #
-#                                      rectifications                                      #
-# ---------------------------------------------------------------------------------------- #
-# Each rectification has two methods:
-#   rect(x)    scalar form, applied element-wise to the bands by `cepstrum`
-#   rect(x, y) scaled, broadcast form `x .* rect.(y)` for an array `y`
-"""
-    mlog(x)
-    mlog(x, y)
-
-Base-10 logarithm rectification, MATLAB's `Rectification="log"`.
-The two-argument form returns `x * log10.(y)`.
-"""
-mlog(x) = log10(x)
-mlog(x, y) = x * log10.(y)
-
-"""
-    nlog(x)
-    nlog(x, y)
-
-Natural logarithm rectification (HTK, Kaldi, ETSI, python_speech_features).
-The two-argument form returns `x * log.(y)`.
-"""
-nlog(x) = log(x)
-nlog(x, y) = x * log.(y)
-
-"""
-    cubic_root(x)
-    cubic_root(x, y)
-
-Cubic-root rectification, MATLAB's `Rectification="cubic-root"`.
-The two-argument form returns `x * cbrt.(y)`.
-"""
-cubic_root(x) = cbrt(x)
-cubic_root(x, y) = x * cbrt.(y)
-
-"""
-    db(x)
-    db(x, y)
-
-Decibel rectification `10 log10(x)` (librosa's `power_to_db`). Combine with
-the `top_db` keyword of [`Mfcc`](@ref) to clip the dynamic range like librosa.
-The two-argument form returns `x * 10 log10.(y)`.
-"""
-db(x) = 10 * log10(x)
-db(x, y) = x * (10 .* log10.(y))
-
-# ---------------------------------------------------------------------------------------- #
 #                                       DCT matrices                                       #
 # ---------------------------------------------------------------------------------------- #
 # Every builder returns an `N × N` DCT-II matrix `D` (row `k+1` = coefficient `k`,
@@ -338,7 +289,7 @@ function cepstrum(
     rect, floor = get_rect(setup), get_floor(setup)
     rectified = Matrix{T}(undef, nbands, nfeats)
     @inbounds for i in eachindex(spec)
-        rectified[i] = rect(max(spec[i], floor))
+        rectified[i] = rectifier(rect, max(spec[i], floor))
     end
 
     # 2. optional dynamic-range clip: nothing below (global max - top_db) survives

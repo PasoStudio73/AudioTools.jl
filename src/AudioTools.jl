@@ -33,6 +33,7 @@ abstract type AbstractFBank end
 
 abstract type AbstractEnergySource end
 abstract type AbstractEnergyMethod end
+abstract type AbstractRectifier end
 
 abstract type AbstractCepstrum{T<:AbstractFloat} <: AbstractAudioSpectrum{T} end
 abstract type AbstractSpectral{T<:AbstractFloat} <: AbstractAudioSpectrum{T} end
@@ -112,7 +113,10 @@ include("stft/mel_spec.jl")
 
 export RawEnergy, SpecEnergy
 export NoEnergy, Replace, Append, Prepend
-include("stft/energy.jl")
+include("stft/utils/energy.jl")
+
+export Mlog, Nlog, CubicRoot, Db
+include("stft/utils/rectifier.jl")
 
 export Mfcc, Gtcc
 export mlog, nlog, cubic_root, db

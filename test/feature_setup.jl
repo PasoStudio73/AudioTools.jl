@@ -1,6 +1,8 @@
 using Test
 using AudioTools
 
+using BenchmarkTools
+
 sr = 16000
 base_dir = joinpath(@__DIR__, "test_files")
 file = "spectral_test.wav"
@@ -15,3 +17,7 @@ audio = AudioTools.AudioFile(
 )
 
 spectral_features(audio, fs)
+
+# @btime spectral_features(audio, fs);
+# 3.263 ms (941 allocations: 3.56 MiB)
+# 3.265 ms (941 allocations: 3.56 MiB)
