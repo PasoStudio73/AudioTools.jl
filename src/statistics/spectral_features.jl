@@ -20,13 +20,14 @@ function spectral_features(
         winstep=get_winstep(audio_setup),
         nfft=get_nfft(audio_setup)
     )
-    # band spectrogram (MelSpec, BarkSpec or ErbSpec) and its cepstrum (Mfcc or Gtcc)
+    # band spectrogram (MelSpec, BarkSpec or ErbSpec)
     bands = get_filterbank(audio_setup)(
         stft;
         nbands=get_nbands(audio_setup),
         freqrange=get_freqrange(audio_setup)
     )
 
+    # cepstrum (Mfcc or Gtcc)
     cepstrum = get_cepstrum(audio_setup)(
         bands;
         ncoeffs=get_ncoeffs(audio_setup),

@@ -30,7 +30,7 @@ ncoeffs = 13
 
 # reference pipeline, written out by hand: floor → log10 → orthonormal DCT-II → keep rows
 rectified = log10.(max.(get_spec(mel), floatmin(T)))
-ortho = AudioTools.dct(Ortho, T, nbands)
+ortho = AudioTools.dct(OrthoDct, T, nbands)
 ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
 
 @testset "mfcc" begin
@@ -43,7 +43,7 @@ ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
         @test get_data(m) == permutedims(get_spec(m))        # frames x ncoeffs (MATLAB)
         @test get_sr(m) == sr
         @test AudioTools.get_parent(m) === mel
-        @test get_setup(m) isa AudioTools.MfccSetup{T,Mlog,Ortho}
+        @test get_setup(m) isa AudioTools.MfccSetup{T,Mlog,OrthoDct}
         @test get_ncoeffs(m) == ncoeffs
     end
 
@@ -54,7 +54,7 @@ ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
         @test get_ncoeffs(s) == nbands ÷ 2
         @test get_ncoeffs(m) == nbands ÷ 2 + 1
         @test AudioTools.get_rect(s) === Mlog
-        @test AudioTools.get_dct(s) === Ortho
+        @test AudioTools.get_dct(s) === OrthoDct
         @test AudioTools.get_energy_source(s) === RawEnergy
         @test get_energy_mode(s) === Append
         @test AudioTools.get_lifter(s) == 0
@@ -139,7 +139,7 @@ ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
         @test g isa Gtcc{typeof(erb),T}
         @test AudioTools.get_parent(g) === erb
         nb_erb = size(get_spec(erb), 1)
-        @test get_spec(g) ≈ AudioTools.dct(Ortho, T, nb_erb)[1:ncoeffs, :] *
+        @test get_spec(g) ≈ AudioTools.dct(OrthoDct, T, nb_erb)[1:ncoeffs, :] *
                             log10.(max.(get_spec(erb), floatmin(T)))
         # Gtcc only takes an ErbSpec, Mfcc takes any band spectrogram
         @test_throws ArgumentError Gtcc(mel)
@@ -166,17 +166,18 @@ ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
             @test occursin("rect=Mlog", s)
             t = sprint(show, MIME("text/plain"), m)
             @test occursin("Rectification: Mlog", t)
-            @test occursin("DCT:           Ortho", t)
+            @test occursin("DCT:           OrthoDct", t)
             @test occursin("Lifter", t) == (AudioTools.get_lifter(get_setup(m)) > 0)
             @test occursin("Energy", t) == (get_energy_mode(get_setup(m)) !== NoEnergy)
         end
     end
 
     @testset "spectral_features matches Mfcc" begin
-        setup = FeatureSetup(sr; ncoeffs, rect=Nlog, dct=Htk, lifter=22, first=1,
+        setup = FeatureSetup(sr; ncoeffs, rect=Nlog, dct=HtkDct, lifter=22, first=1,
                              energy_mode=Replace)
         c = spectral_features(audio, setup)
-        m = Mfcc(mel; ncoeffs, rect=Nlog, dct=Htk, lifter=22, first=1, energy_mode=Replace)
+        m = Mfcc(
+            mel; ncoeffs, rect=Nlog, dct=HtkDct, lifter=22, first=1, energy_mode=Replace)
         @test get_spec(c) ≈ get_spec(m)
     end
 end

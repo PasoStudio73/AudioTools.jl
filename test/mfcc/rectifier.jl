@@ -56,7 +56,7 @@ const RECTIFIERS = (
     end
 
     @testset "Mfcc matches D * rect(bands)" begin
-        d = AudioTools.dct(Ortho, Float32, 26)[1:ncoeffs, :]
+        d = AudioTools.dct(OrthoDct, Float32, 26)[1:ncoeffs, :]
         bands = max.(get_spec(mel), floatmin(Float32))
         for (R, f) in RECTIFIERS
             @test mfcc(; rect=R) ≈ d * f.(bands)
@@ -82,7 +82,7 @@ const RECTIFIERS = (
     end
 
     @testset "top_db" begin
-        d = AudioTools.dct(Ortho, Float32, 26)[1:ncoeffs, :]
+        d = AudioTools.dct(OrthoDct, Float32, 26)[1:ncoeffs, :]
         r = 10 .* log10.(max.(get_spec(mel), floatmin(Float32)))
         clipped = max.(r, maximum(r) - 80)
         @test mfcc(; rect=Db, top_db=80) ≈ d * clipped

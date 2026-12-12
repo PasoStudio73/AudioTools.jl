@@ -2,41 +2,41 @@
 #                                      dct methods                                         #
 # ---------------------------------------------------------------------------------------- #
 """
-    Ortho <: AbstractDct
+    OrthoDct <: AbstractDct
 
 Orthonormal DCT-II, `D[k, n] = s_k cos(π k (n + 0.5) / nbands)` with
 `s_0 = sqrt(1/nbands)` and `s_k = sqrt(2/nbands)` for `k ≥ 1` (0-based indices).
 Used by MATLAB, Kaldi, librosa (`norm="ortho"`) and `python_speech_features`.
 
-See also [`Htk`](@ref), [`Plain`](@ref).
+See also [`HtkDct`](@ref), [`PlainDct`](@ref).
 """
-struct Ortho <: AbstractDct end
+struct OrthoDct <: AbstractDct end
 
 """
-    Htk <: AbstractDct
+    HtkDct <: AbstractDct
 
-HTK's DCT-II: like [`Ortho`](@ref), but every row, including row 0, is scaled by
+HTK's DCT-II: like [`OrthoDct`](@ref), but every row, including row 0, is scaled by
 `sqrt(2/nbands)`.
 
-See also [`Ortho`](@ref), [`Plain`](@ref).
+See also [`OrthoDct`](@ref), [`PlainDct`](@ref).
 """
-struct Htk <: AbstractDct end
+struct HtkDct <: AbstractDct end
 
 """
-    Plain <: AbstractDct
+    PlainDct <: AbstractDct
 
 Unscaled DCT-II, `D[k, n] = cos(π k (n + 0.5) / nbands)` (0-based indices), as in
 ETSI ES 201 108.
 
-See also [`Ortho`](@ref), [`Htk`](@ref).
+See also [`OrthoDct`](@ref), [`HtkDct`](@ref).
 """
-struct Plain <: AbstractDct end
+struct PlainDct <: AbstractDct end
 
-@inline dct(::Type{Ortho}, type::Type{T}, nbands::Int) where {T<:AbstractFloat} =
+@inline dct(::Type{OrthoDct}, type::Type{T}, nbands::Int) where {T<:AbstractFloat} =
     dct_ortho(type, nbands)
-@inline dct(::Type{Htk}, type::Type{T}, nbands::Int) where {T<:AbstractFloat} =
+@inline dct(::Type{HtkDct}, type::Type{T}, nbands::Int) where {T<:AbstractFloat} =
     dct_htk(type, nbands)
-@inline dct(::Type{Plain}, type::Type{T}, nbands::Int) where {T<:AbstractFloat} =
+@inline dct(::Type{PlainDct}, type::Type{T}, nbands::Int) where {T<:AbstractFloat} =
     dct_plain(type, nbands)
 
 # ---------------------------------------------------------------------------------------- #

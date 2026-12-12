@@ -67,55 +67,12 @@ and N is the number of frequency points of a one-sided spectrum.
 """
 @inline get_data(f::FBank) = f.fbank
 Base.eltype(::FBank{T}) where T = T
-
-"""
-    get_freq(f::FBank) -> AbstractVector
-
-Get the center frequencies of bandpass filters in Hz.
-```
-"""
 @inline get_freq(f::FBank) = f.freq
-
-"""
-    get_bandwidth(f::FBank) -> AbstractVector
-
-Get the bandwidth of bandpass filters in Hz.
-"""
 @inline get_bandwidth(f::FBank) = f.bw
-
-"""
-    get_sr(f::FBank) -> Int
-
-Get the sampling rate used to design the filterbank.
-"""
 @inline get_sr(f::FBank) = f.setup.sr
-
-"""
-    get_nbands(f::FBank) -> Int
-
-Get the number of filter bands in the filterbank.
-"""
 @inline get_nbands(f::FBank) = f.setup.nbands
-
-"""
-    get_scale(f::FBank) -> Symbol
-
-Get the frequency scale used in the filterbank design.
-"""
 @inline get_scale(f::FBank) = f.setup.scale
-
-"""
-    get_norm(f::FBank) -> Base.Callable
-
-Get the normalization function used in the filterbank.
-"""
 @inline get_norm(f::FBank) = f.setup.norm
-
-"""
-    get_freqrange(f::FBank) -> FreqRange
-
-Get the frequency range covered by the filterbank.
-"""
 @inline get_freqrange(f::FBank) = f.setup.freqrange
 
 # ---------------------------------------------------------------------------- #
@@ -599,6 +556,17 @@ function auditory_fbank(
     bins_per_octave::Int=12,
     T::Type=Float64
 )::FBank
+    scale === bark && throw(ArgumentError(
+        "MelSpec does not take the bark scale; use BarkSpec."))
+    scale in AVAIL_SCALES || throw(ArgumentError(
+        "scale must be one of $(AVAIL_SCALES), got `$(nameof(scale))`."))
+    style in AVAIL_STYLES || throw(ArgumentError(
+        "style must be one of $(AVAIL_STYLES), got $style"))
+    domain in (:linear, :warped) || throw(ArgumentError(
+        "domain must be :linear or :warped, got $domain"))
+    0 ≤ get_low(freqrange) < get_hi(freqrange) ≤ sr ÷ 2 || throw(ArgumentError(
+        "freqrange must satisfy 0 ≤ low < high ≤ sr/2, got $freqrange with sr = $sr"))
+
     if isnothing(sfreq)
         sfreq = (0:_onesided_length(nfft) - 1) .* (T(sr) / T(nfft))
     end
@@ -606,14 +574,7 @@ function auditory_fbank(
     # the grid may be integer (Stft keeps an integer Hz range): design in `T`
     T <: AbstractFloat || throw(ArgumentError("T must be an AbstractFloat type, got $T"))
     sfreq = T.(sfreq)
-    scale in AVAIL_SCALES || throw(ArgumentError(
-        "scale must be one of $(AVAIL_SCALES), got $scale"))
-    style in AVAIL_STYLES || throw(ArgumentError(
-        "style must be one of $(AVAIL_STYLES), got $style"))
-    domain in (:linear, :warped) || throw(ArgumentError(
-        "domain must be :linear or :warped, got $domain"))
-    0 ≤ get_low(freqrange) < get_hi(freqrange) ≤ sr ÷ 2 || throw(ArgumentError(
-        "freqrange must satisfy 0 ≤ low < high ≤ sr/2, got $freqrange with sr = $sr"))
+
     band_edges = _band_edges(T, scale, freqrange, nbands, bins_per_octave)
     # only the outermost edge may lie beyond the grid (a band centre or an
     # inner edge outside it would give empty bands)

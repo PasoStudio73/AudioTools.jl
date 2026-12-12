@@ -8,7 +8,7 @@
   `Mlog` (log10), `Nlog` (ln), `CubicRoot` or `Db` (10 log10)
 - `dither::Real=0`: only picks the default `floor`: `floatmin(T)` when
   `dither == 0`, `1e-8` otherwise (MATLAB's `dither`)
-- `dct=Ortho`: DCT matrix, `Ortho`, `Htk` or `Plain`
+- `dct=OrthoDct`: DCT matrix, `OrthoDct`, `HtkDct` or `PlainDct`
 - `lifter::Int=0`: cepstral lifter length `lift`; coefficient `i` is scaled by
   `1 + lift/2 sin(π i / lift)` (22 in HTK and Kaldi), `0` disables it
 - `lifter_offset::Int=0`: added to `i` before liftering (`1` reproduces librosa)
@@ -68,7 +68,7 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
         ncoeffs::Int=20,
         rect::Type{<:AbstractRectifier}=Mlog,
         dither::Real=0.0,
-        dct::Type{<:AbstractDct}=Ortho,
+        dct::Type{<:AbstractDct}=OrthoDct,
         lifter::Int=0,
         lifter_offset::Int=0,
         first::Int=0,
@@ -94,8 +94,8 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
 
         check_args(;
             sr, winsize, winstep, nfft, preemph, nbands, freqrange, ncoeffs,
-            first, lifter, dither, deltas, delta_length, ncontrast, spectrals, nformants, vad_db, min_frames,
-            max_length, pitchrange
+            first, lifter, dither, deltas, delta_length, ncontrast, spectrals,
+            nformants, vad_db, min_frames, max_length, pitchrange
         )
 
         new{resolution,filterbank,cepstrum}(

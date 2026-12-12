@@ -1,9 +1,9 @@
 # ---------------------------------------------------------------------------- #
-#                                    info                                      #
+#                                    setup                                     #
 # ---------------------------------------------------------------------------- #
 struct MelSpecSetup <: AbstractSetup
-    sr       :: Int64
-    win_norm :: Bool
+    sr::Int
+    win_norm::Bool
 end
 
 # the filterbank must have one column per frequency bin of the front end
@@ -45,7 +45,7 @@ struct MelSpec{F,B,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     fbank  :: B
     parent :: F
-    info   :: MelSpecSetup
+    setup   :: MelSpecSetup
 end
 
 # ---------------------------------------------------------------------------- #
@@ -69,8 +69,8 @@ Centre frequency of every band in Hz.
 @inline get_freq(m::MelSpec) = get_freq(m.fbank)
 @inline get_energy(m::MelSpec) = get_energy(m.parent)
 @inline get_freqrange(m::MelSpec) = get_freqrange(m.fbank)
-@inline get_setup(m::MelSpec) = m.info
-@inline get_sr(m::MelSpec) = m.info.sr
+@inline get_setup(m::MelSpec) = m.setup
+@inline get_sr(m::MelSpec) = m.setup.sr
 @inline get_nbands(m::MelSpec) = get_nbands(m.fbank)
 @inline get_parent(m::MelSpec) = m.parent
 
@@ -86,7 +86,7 @@ The filterbank a filterbank spectrogram was built with.
 # ---------------------------------------------------------------------------- #
 function Base.show(io::IO, m::MelSpec{F,B,T}) where {F,B,T}
     nbands, nframes = size(m.spec)
-    print(io, "MelSpec{$(nameof(F)),$T}($nframes frames × $nbands bands, sr=$(m.info.sr) Hz, win_norm=$(m.info.win_norm))")
+    print(io, "MelSpec{$(nameof(F)),$T}($nframes frames × $nbands bands, sr=$(m.setup.sr) Hz, win_norm=$(m.setup.win_norm))")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", m::MelSpec{F,B,T}) where {F,B,T}
@@ -95,36 +95,16 @@ function Base.show(io::IO, ::MIME"text/plain", m::MelSpec{F,B,T}) where {F,B,T}
     println(io, "MelSpec{$(nameof(F)),$T}")
     println(io, "  Frames:      $nframes")
     println(io, "  Mel bands:   $nbands")
-    println(io, "  Sample rate: $(m.info.sr) Hz")
+    println(io, "  Sample rate: $(m.setup.sr) Hz")
     println(io, "  Scale:       $(get_scale(m.fbank))")
     println(io, "  Freq range:  $(round(freq_range[1], digits=1)) - " *
         "$(round(freq_range[2], digits=1)) Hz")
-    print(io,   "  Window norm: $(m.info.win_norm)")
+    print(io,   "  Window norm: $(m.setup.win_norm)")
 end
 
 # ---------------------------------------------------------------------------- #
 #                                 get mel spec                                 #
 # ---------------------------------------------------------------------------- #
-"""
-    MelSpec(spec::AbstractSpectrogram, fbank::AbstractFBank; win_norm=false) -> MelSpec
-
-Apply a pre-designed filterbank to a front end. The filterbank must have been
-designed on the frequency grid of `spec` (`auditory_fbank(spec; ...)`).
-
-- `win_norm::Bool=false`: multiply the filterbank by the window normalisation
-  of the front end (`1/sum(w)^2` for a power spectrum, `1/sum(w)` for a
-  magnitude spectrum; MATLAB `WindowNormalization`)
-"""
-function MelSpec(
-    s        :: AbstractSpectrogram,
-    fbank    :: AbstractFBank;
-    win_norm :: Bool=false
-)
-    spec = _apply_fbank(s, fbank, win_norm)
-    info = MelSpecSetup(get_sr(s), win_norm)
-    return MelSpec{typeof(s),typeof(fbank),eltype(s)}(spec, fbank, s, info)
-end
-
 """
     MelSpec(spec::AbstractSpectrogram; win_norm=true, kwargs...) -> MelSpec
 
@@ -154,17 +134,14 @@ mel  = MelSpec(cwt; nbands=32)          # same call on a wavelet front end
 ```
 """
 function MelSpec(
-    s        :: AbstractSpectrogram;
-    win_norm :: Bool=true,
+    s::AbstractSpectrogram{T};
+    win_norm::Bool=true,
     kwargs...
-)
-    scale = get(kwargs, :scale, htk)
-    scale === bark && throw(ArgumentError(
-        "MelSpec does not take the bark scale; use BarkSpec."))
-    scale in AVAIL_SCALES || throw(ArgumentError(
-        "scale must be one of $(AVAIL_SCALES), got `$(nameof(scale))`."))
+) where {T<:AbstractFloat}
     fbank = auditory_fbank(get_sr(s); sfreq=get_freq(s), T=eltype(s), kwargs...)
-    MelSpec(s, fbank; win_norm)
+    spec = _apply_fbank(s, fbank, win_norm)
+    setup = MelSpecSetup(get_sr(s), win_norm)
+    return MelSpec{typeof(s),typeof(fbank),eltype(s)}(spec, fbank, s, setup)
 end
 
 # ---------------------------------------------------------------------------- #
@@ -232,7 +209,7 @@ end
 #                                   erb spec                                   #
 # ---------------------------------------------------------------------------- #
 struct ErbSpecSetup <: AbstractSetup
-    sr       :: Int64
+    sr       :: Int
     win_norm :: Bool
 end
 
@@ -246,7 +223,7 @@ struct ErbSpec{F,B,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     fbank  :: B
     parent :: F
-    info   :: ErbSpecSetup
+    setup   :: ErbSpecSetup
 end
 
 """
@@ -268,8 +245,8 @@ function ErbSpec(
     win_norm :: Bool=false
 ) where T
     spec = _apply_fbank(s, fbank, win_norm)
-    info = ErbSpecSetup(get_sr(s), win_norm)
-    return ErbSpec{typeof(s),typeof(fbank),eltype(s)}(spec, fbank, s, info)
+    setup = ErbSpecSetup(get_sr(s), win_norm)
+    return ErbSpec{typeof(s),typeof(fbank),eltype(s)}(spec, fbank, s, setup)
 end
 
 function ErbSpec(s::AbstractSpectrogram{T}; win_norm::Bool=true, kwargs...) where T
@@ -283,8 +260,8 @@ Base.eltype(::ErbSpec{F,B,T}) where {F,B,T} = T
 @inline get_freq(e::ErbSpec) = get_freq(e.fbank)
 @inline get_energy(e::ErbSpec) = get_energy(e.parent)
 @inline get_freqrange(e::ErbSpec) = get_freqrange(e.fbank)
-@inline get_setup(e::ErbSpec) = e.info
-@inline get_sr(e::ErbSpec) = e.info.sr
+@inline get_setup(e::ErbSpec) = e.setup
+@inline get_sr(e::ErbSpec) = e.setup.sr
 @inline get_nbands(e::ErbSpec) = get_nbands(e.fbank)
 @inline get_fbank(e::ErbSpec) = e.fbank
 @inline get_parent(e::ErbSpec) = e.parent
@@ -303,5 +280,5 @@ function Base.show(io::IO, ::MIME"text/plain", e::ErbSpec{F,B,T}) where {F,B,T}
     println(io, "  Sample rate: $(get_sr(e)) Hz")
     println(io, "  Freq range:  $(round(freq_range[1], digits=1)) - " *
         "$(round(freq_range[2], digits=1)) Hz")
-    print(io,   "  Window norm: $(e.info.win_norm)")
+    print(io,   "  Window norm: $(e.setup.win_norm)")
 end

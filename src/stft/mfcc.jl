@@ -12,7 +12,7 @@ keyword of the same name in [`Mfcc`](@ref Mfcc(::AbstractSpectrogram)).
 - `T<:AbstractFloat`: element type of the coefficients
 - `R<:AbstractRectifier`: rectification applied to the bands
   ([`Mlog`](@ref), [`Nlog`](@ref), [`CubicRoot`](@ref) or [`Db`](@ref))
-- `D<:AbstractDct`: DCT matrix ([`Ortho`](@ref), [`Htk`](@ref) or [`Plain`](@ref))
+- `D<:AbstractDct`: DCT matrix ([`OrthoDct`](@ref), [`HtkDct`](@ref) or [`PlainDct`](@ref))
 
 # Fields
 - `sr::Int`: sample rate of the source audio, in Hz
@@ -62,7 +62,7 @@ struct MfccSetup{T<:AbstractFloat,R<:AbstractRectifier,D<:AbstractDct} <: Abstra
         rect::Type{<:AbstractRectifier}=Mlog,
         dither::Real=zero(T),
         floor::Real=iszero(dither) ? floatmin(T) : T(1e-8),
-        dct::Type{<:AbstractDct}=Ortho,
+        dct::Type{<:AbstractDct}=OrthoDct,
         lifter::Int=0,
         lifter_offset::Int=0,
         first::Int=0,
@@ -169,7 +169,7 @@ index `first`, liftered and combined with a natural-log energy term.
 - `dither::Real=0`: only picks the default `floor`: `floatmin(T)` when
   `dither == 0`, `1e-8` otherwise (MATLAB's `dither`)
 - `floor::Real`: explicit band floor (overrides `dither`); Kaldi uses `eps(Float32)`
-- `dct=Ortho`: DCT matrix, [`Ortho`](@ref), [`Htk`](@ref) or [`Plain`](@ref)
+- `dct=OrthoDct`: DCT matrix, [`OrthoDct`](@ref), [`HtkDct`](@ref) or [`PlainDct`](@ref)
 - `lifter::Int=0`: cepstral lifter length `lift`; coefficient `i` is scaled by
   `1 + lift/2 sin(π i / lift)` (22 in HTK and Kaldi), `0` disables it
 - `lifter_offset::Int=0`: added to `i` before liftering (`1` reproduces librosa)
@@ -193,7 +193,7 @@ index `first`, liftered and combined with a natural-log energy term.
 mel  = MelSpec(stft; nbands=32)
 mfcc = Mfcc(mel; ncoeffs=13, rect=Mlog, energy_mode=NoEnergy)              # MATLAB
 mfcc = Mfcc(mel; ncoeffs=13, rect=Nlog, lifter=22, energy_mode=Replace)    # Kaldi-like
-mfcc = Mfcc(mel; ncoeffs=12, first=1, rect=Nlog, dct=Htk, lifter=22)       # HTK-like
+mfcc = Mfcc(mel; ncoeffs=12, first=1, rect=Nlog, dct=HtkDct, lifter=22)    # HTK-like
 ```
 """
 function Mfcc(bands::AbstractSpectrogram{T}; kwargs...) where {T<:AbstractFloat}

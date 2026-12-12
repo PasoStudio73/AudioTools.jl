@@ -103,10 +103,10 @@ export LinSpec
 include("stft/lin_spec.jl")
 
 export FBank
-export htk, slaney, bark, linspace, erb, octave, logspace
-export area, bandwidth, none_norm
-export triangular, etsi, point, bohman, kaiser, gauss
-export auditory_fbank, gammatone_fbank
+# export htk, slaney, bark, linspace, erb, octave, logspace
+# export area, bandwidth, none_norm
+# export triangular, etsi, point, bohman, kaiser, gauss
+# export auditory_fbank, gammatone_fbank
 include("stft/fbank.jl")
 
 export MelSpec, BarkSpec, ErbSpec
@@ -119,7 +119,7 @@ include("stft/utils/energy.jl")
 export Mlog, Nlog, CubicRoot, Db
 include("stft/utils/rectifier.jl")
 
-export Ortho, Htk, Plain
+export OrthoDct, HtkDct, PlainDct
 include("stft/utils/dct.jl")
 
 export Mfcc, Gtcc
