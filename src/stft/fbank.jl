@@ -4,10 +4,9 @@
 # The linspace, ERB, octave and log scales and the window filter styles are
 # ported from audioFlux's filterbank/ (MIT licence, Copyright (c) 2023
 # libAudioFlux).
-struct FBankSetup{T<:AbstractFloat,W<:AbstractWindow} <: AbstractSetup
+struct FBankSetup{T<:AbstractFloat,S<:AbstractScale,W<:AbstractWindow} <: AbstractSetup
     sr::Int
     nbands::Int
-    scale::Symbol # :htk, :slaney, :erb, :bark, :semitones
     norm::Base.Callable # bandwidth, area, none_norm
     domain::Symbol # :linear, :warped
     freqrange::FreqRange
@@ -16,25 +15,27 @@ struct FBankSetup{T<:AbstractFloat,W<:AbstractWindow} <: AbstractSetup
     function FBankSetup{T}(
         sr::Int;
         nbands::Int=26,
-        scale::Symbol=:htk,
+        scale::Type{<:AbstractScale}=Htk,
         norm::Function=bandwidth,
         domain::Symbol=:linear,
         freqrange::FreqRange=(0, sr÷2),
-        window::W=Bartlett,
+        window::Type{<:AbstractWindow}=Bartlett,
         bins_per_octave::Int=12,
-    ) where {T<:AbstractFloat,W<:AbstractWindow}
-    new{T,W}(
+    ) where {T<:AbstractFloat}
+    new{T,scale,window}(
         sr,
         nbands,
-        scale,
         norm,
         domain,
         freqrange,
-        window,
         bins_per_octave,
     )
     end
 end
+
+# ---------------------------------------------------------------------------------------- #
+#                                filterbank setup getters                                  #
+# ---------------------------------------------------------------------------------------- #
 
 # ---------------------------------------------------------------------------------------- #
 #                                filterbank data                               #
@@ -114,158 +115,12 @@ function Base.show(io::IO, ::MIME"text/plain", fb::FBank)
     show(io, fb)
 end
 
-# ---------------------------------------------------------------------------------------- #
-#                         scale convertions functions                          #
-# ---------------------------------------------------------------------------------------- #
-"""
-    htk
 
-Mel scale of HTK, `2595 log10(1 + f/700)` (MATLAB's `"oshaughnessy"`).
-Pass as `scale=htk` to [`auditory_fbank`](@ref) or [`MelSpec`](@ref).
-`htk(T, freqrange, nbands)` returns the `nbands + 2` band edges in Hz;
-`htk(hz)` maps frequencies to mel.
-"""
-const htk(::Type{T}, hz::FreqRange, nbands::Int) where {T<:AbstractFloat} = begin
-    melrange = @. 2595 * log10(1 + T.(hz) / 700)
-    melvec = LinRange(get_low(melrange), get_hi(melrange), nbands + 2)  
-    return @. 700 * (exp10(melvec / 2595) - 1)
-end
 
-"""
-    slaney
-
-Slaney's mel scale (linear below 1 kHz, logarithmic above; librosa's
-default, MATLAB's `"slaney"`). Pass as `scale=slaney`. Same call forms as
-[`htk`](@ref).
-"""
-const slaney(::Type{T}, hz::FreqRange, nbands::Int) where {T<:AbstractFloat} = begin
-    lin_step = T(200 / 3)
-    cp_mel = T(1000 / lin_step)
-    logstep = T(log(6.4) / 27)
-    hz_T = T.(hz)
-    melrange = @. ifelse(hz_T < 1000, hz_T / lin_step,
-        log(hz_T * T(0.001)) / logstep + cp_mel)
-    melvec = LinRange(get_low(melrange), get_hi(melrange), nbands + 2)
-    return @. ifelse(melvec < cp_mel, melvec * lin_step,
-        1000 * exp(logstep * (melvec - cp_mel)))
-end
-
-"""
-    bark
-
-Traunmüller's bark scale with the corrections below 2 and above 20.1 bark
-(MATLAB's `"bark"`). Used by [`BarkSpec`](@ref); same call forms as [`htk`](@ref).
-"""
-const bark(::Type{T}, hz::FreqRange, nbands::Int) where {T<:AbstractFloat} = begin
-    bark_val = @. 26.81 * hz / (1960 + hz) - 0.53
-    barkrange = map(x -> x < 2 ?
-        0.85 * x + 0.3 :
-        x > 20.1 ?
-            1.22 * x - 4.422 :
-            x, bark_val
-    )
-    barkvec = LinRange(get_low(barkrange), get_hi(barkrange), nbands + 2)
-    # inverse of the Traunmüller corrections: (x - 0.3)/0.85 below 2 bark,
-    # (x + 4.422)/1.22 above 20.1 bark
-    bark2 = map(x -> x < 2 ?
-        (x - 0.3) / 0.85 :
-        x > 20.1 ?
-            (x + 0.22 * 20.1) / 1.22 :
-            x, barkvec
-    )
-    return @. T(1960 * (bark2 + 0.53) / (26.28 - bark2))
-end
-
-# these functions are exclusively used in case of `domain = :warped`
-const htk(hz::AbstractVector{<:AbstractFloat}) =
-    @. 2595 * log10(1 + hz / 700)
-
-const slaney(hz::AbstractVector{<:AbstractFloat}) = begin
-    lin_step = 200 / 3
-    return @. ifelse(hz < 1000, hz / lin_step,
-        log(hz * 0.001) / (log(6.4) / 27) + (1000 / lin_step))  
-end
-
-const bark(hz::AbstractVector{<:AbstractFloat}) =
-    @. 26.81 * hz / (1960 + hz) - 0.53
-
-# ---------------------------------------------------------------------------------------- #
-#                         audioFlux frequency scales                           #
-# ---------------------------------------------------------------------------------------- #
-# The four scales below follow audioFlux (src/filterbank/auditory_filterBank.c).
-# For `linspace`, `octave` and `logspace` the frequency range gives the first
-# and last band *centre* (audioFlux's convention); the two outer edges are one
-# band step beyond. For `erb` the range gives the outer edges like `htk`.
-
-"""
-    linspace
-
-Linearly spaced band centres between the two ends of the frequency range
-(audioFlux `LINSPACE`). Pass as `scale=linspace` to [`auditory_fbank`](@ref)
-or [`MelSpec`](@ref). Same call forms as [`htk`](@ref).
-"""
-const linspace(::Type{T}, hz::FreqRange, nbands::Int) where {T<:AbstractFloat} = begin
-    lo, hi = T(get_low(hz)), T(get_hi(hz))
-    nbands ≥ 2 || throw(ArgumentError("linspace needs at least 2 bands"))
-    step = (hi - lo) / (nbands - 1)
-    return collect(LinRange(lo - step, hi + step, nbands + 2))
-end
-const linspace(hz::AbstractVector{<:AbstractFloat}) = hz
-
-"""
-    erb
-
-Glasberg–Moore ERB-rate scale `21.3654 log10(1 + 0.004368 f)` used to place
-triangular (or window-shaped) filters (audioFlux `ERB`). Pass as `scale=erb`.
-[`ErbSpec`](@ref) uses gammatone filters instead; this scale gives the
-triangular variant. Same call forms as [`htk`](@ref).
-"""
-const erb(::Type{T}, hz::FreqRange, nbands::Int) where {T<:AbstractFloat} = begin
-    a = T(21.3654)
-    erbrange = @. a * log10(1 + T(hz) * T(0.004368))
-    erbvec = LinRange(get_low(erbrange), get_hi(erbrange), nbands + 2)
-    return @. (exp10(erbvec / a) - 1) / T(0.004368)
-end
-const erb(hz::AbstractVector{<:AbstractFloat}) = @. 21.3654 * log10(1 + hz * 0.004368)
-
-"""
-    octave
-
-Musical scale with `bins_per_octave` bands per octave anchored on 440 Hz
-(audioFlux `OCTAVE`, the grid of a constant-Q transform): the low end of the
-frequency range is rounded to the nearest bin and `nbands` consecutive bins
-follow; the high end is ignored. Pass as `scale=octave` together with the
-`bins_per_octave` keyword of [`auditory_fbank`](@ref).
-"""
-const octave(::Type{T}, hz::FreqRange, nbands::Int; bins_per_octave::Int=12) where {T<:AbstractFloat} = begin
-    get_low(hz) > 0 || throw(ArgumentError("the octave scale needs a positive low frequency"))
-    4 ≤ bins_per_octave ≤ 48 || throw(ArgumentError("bins_per_octave must be in 4:48, got $bins_per_octave"))
-    b = bins_per_octave
-    low = round(b * log2(get_low(hz) / 440)) - 1
-    return T[440 * 2.0^((low + k) / b) for k in 0:nbands+1]
-end
-const octave(hz::AbstractVector{<:AbstractFloat}; bins_per_octave::Int=12) = @. bins_per_octave * log2(hz / 440)
-
-"""
-    logspace
-
-Geometrically spaced band centres between the two ends of the frequency
-range (audioFlux `LOG`). Pass as `scale=logspace`. Same call forms as
-[`htk`](@ref).
-"""
-const logspace(::Type{T}, hz::FreqRange, nbands::Int) where {T<:AbstractFloat} = begin
-    get_low(hz) > 0 || throw(ArgumentError("the logspace scale needs a positive low frequency"))
-    nbands ≥ 2 || throw(ArgumentError("logspace needs at least 2 bands"))
-    lo, hi = log2(get_low(hz) / 440), log2(get_hi(hz) / 440)
-    step = (hi - lo) / (nbands - 1)
-    return T[440 * 2.0^v for v in LinRange(lo - step, hi + step, nbands + 2)]
-end
-const logspace(hz::AbstractVector{<:AbstractFloat}) = @. log2(hz / 440)
-
-const AVAIL_SCALES = (htk, slaney, bark, linspace, erb, octave, logspace)
-_band_edges(::Type{T}, scale, hz::FreqRange, nbands::Int, bins_per_octave::Int) where T =
-    scale === octave ? octave(T, hz, nbands; bins_per_octave) : scale(T, hz, nbands)
-_warp(scale, hz, bins_per_octave) = scale === octave ? octave(hz; bins_per_octave) : scale(hz)
+# const AVAIL_SCALES = (htk, slaney, bark, linspace, erb, octave, logspace)
+# _band_edges(::Type{T}, scale, hz::FreqRange, nbands::Int, bins_per_octave::Int) where T =
+#     scale === octave ? octave(T, hz, nbands; bins_per_octave) : scale(T, hz, nbands)
+# _warp(scale, hz, bins_per_octave) = scale === octave ? octave(hz; bins_per_octave) : scale(hz)
 
 # ---------------------------------------------------------------------------------------- #
 #                               window-shaped bands (audioFlux)                            #
@@ -564,8 +419,7 @@ function auditory_fbank(
 ) where {W<:AbstractWindow}
     # scale === bark && throw(ArgumentError(
     #     "MelSpec does not take the bark scale; use BarkSpec."))
-    scale in AVAIL_SCALES || throw(ArgumentError(
-        "scale must be one of $(AVAIL_SCALES), got `$(nameof(scale))`."))
+
     _is_style(window) || throw(ArgumentError(
         "window must be one of $(AVAIL_STYLES), got $window"))
     domain in (:linear, :warped) || throw(ArgumentError(

@@ -102,6 +102,9 @@ include("stft/stft.jl")
 export LinSpec
 include("stft/lin_spec.jl")
 
+export Htk, Slaney, Bark, Erb, LinSpace, LogSpace, Octave
+include("stft/utils/scale.jl")
+
 export FBank
 # export htk, slaney, bark, linspace, erb, octave, logspace
 # export area, bandwidth, none_norm
@@ -115,10 +118,8 @@ include("stft/mel_spec.jl")
 export RawEnergy, SpecEnergy
 export NoEnergy, Replace, Append, Prepend
 include("stft/utils/energy.jl")
-
 export Mlog, Nlog, CubicRoot, Db
 include("stft/utils/rectifier.jl")
-
 export OrthoDct, HtkDct, PlainDct
 include("stft/utils/dct.jl")
 
