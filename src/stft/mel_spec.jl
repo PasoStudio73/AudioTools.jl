@@ -114,20 +114,18 @@ and apply it. `spec` can be any front end (`Stft`, `Cwt`, ...).
 # Keyword Arguments
 - `win_norm::Bool=true`: window normalisation
 - `nbands::Int=26`: number of bands
-- `scale=htk`: `htk` or `slaney` mel scale (use [`BarkSpec`](@ref) for bark),
-  or one of audioFlux's `linspace`, `erb`, `octave`, `logspace` scales: the
-  stage is the generic triangular-filterbank spectrogram, its name is
-  historical
-- `norm=bandwidth`: `bandwidth`, `area` or `none_norm`
-- `domain=:linear`: `:linear` or `:warped` triangle design
-- `style=Triangular`: band shape, see [`auditory_fbank`](@ref)
-- `bins_per_octave=12`: for `scale=octave`
+- `scale=Htk`: `Htk` or `Slaney` mel scale (use [`BarkSpec`](@ref) for bark),
+  or one of `Erb`, `LinSpace`, `LogSpace`, `Octave`: the stage is the generic
+  triangular-filterbank spectrogram, its name is historical
+- `norm=Bandwidth`: `Bandwidth`, `Area` or `NoNorm`
+- `domain=Linear`: `Linear` or `Warped` triangles, or `Bins` for window-shaped bands
+- `window=Bartlett`: band shape, see [`auditory_fbank`](@ref)
 - `freqrange::FreqRange=(0, sr÷2)`
 
 # Examples
 ```julia
 stft = Stft(audio; winsize=512, winstep=256, type=Hamming)
-mel  = MelSpec(stft; nbands=32, scale=slaney, freqrange=(100, 8000))
+mel  = MelSpec(stft; nbands=32, scale=Slaney, freqrange=(100, 8000))
 
 cwt  = Cwt(audio; winsize=512, winstep=256)
 mel  = MelSpec(cwt; nbands=32)          # same call on a wavelet front end
@@ -139,6 +137,11 @@ function MelSpec(
     kwargs...
 ) where {T<:AbstractFloat}
     fbank = auditory_fbank(get_sr(s); sfreq=get_freq(s), T=eltype(s), kwargs...)
+    return MelSpec(s, fbank; win_norm)
+end
+
+# apply an existing filterbank, designed on the grid of `s`
+function MelSpec(s::AbstractSpectrogram, fbank::AbstractFBank; win_norm::Bool=false)
     spec = _apply_fbank(s, fbank, win_norm)
     setup = MelSpecSetup(get_sr(s), win_norm)
     return MelSpec{typeof(s),typeof(fbank),eltype(s)}(spec, fbank, s, setup)
@@ -162,7 +165,7 @@ end
     BarkSpec(spec::AbstractSpectrogram; win_norm=true, kwargs...) -> BarkSpec
 
 Bark-scale filterbank spectrogram. Keywords are those of [`MelSpec`](@ref)
-except `scale`, which is always `bark`.
+except `scale`, which is always [`Bark`](@ref).
 """
 BarkSpec(s::AbstractSpectrogram, fbank::AbstractFBank; win_norm::Bool=false) =
     BarkSpec(MelSpec(s, fbank; win_norm))
@@ -172,7 +175,7 @@ function BarkSpec(s::AbstractSpectrogram; win_norm::Bool=true, kwargs...)
         "BarkSpec does not accept a `scale` keyword; the Bark scale is always used. " *
         "Use MelSpec for htk/slaney scales."
     ))
-    fbank = auditory_fbank(get_sr(s); sfreq=get_freq(s), T=eltype(s), scale=bark, kwargs...)
+    fbank = auditory_fbank(get_sr(s); sfreq=get_freq(s), T=eltype(s), scale=Bark, kwargs...)
     BarkSpec(s, fbank; win_norm)
 end
 

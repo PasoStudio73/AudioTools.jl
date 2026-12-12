@@ -130,13 +130,13 @@ ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
     @testset "other filterbanks" begin
         bark = BarkSpec(stft; nbands, freqrange=get_freqrange(fs))
         mb = Mfcc(bark; ncoeffs, energy_mode=NoEnergy)
-        @test mb isa Mfcc{typeof(bark),T}
+        @test mb isa Mfcc{T,typeof(bark)}
         @test size(get_spec(mb)) == (ncoeffs, nframes)
         @test all(isfinite, get_spec(mb))
 
         erb = ErbSpec(stft)
         g = Gtcc(erb; ncoeffs, energy_mode=NoEnergy)
-        @test g isa Gtcc{typeof(erb),T}
+        @test g isa Gtcc{T,typeof(erb)}
         @test AudioTools.get_parent(g) === erb
         nb_erb = size(get_spec(erb), 1)
         @test get_spec(g) ≈ AudioTools.dct(OrthoDct, T, nb_erb)[1:ncoeffs, :] *

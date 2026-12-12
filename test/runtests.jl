@@ -8,6 +8,7 @@ test_suites = [
     ("Windows", "windows.jl"),
     ("Scales", "utils/scale.jl"),
     ("Normalization", "utils/norm.jl"),
+    ("Domain", "utils/domain.jl"),
     ("Frames", "frames.jl"),
     ("STFT", "stft.jl"),
     ("FilterBanks", ["utils/scale.jl", "fbank.jl",]),

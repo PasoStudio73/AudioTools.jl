@@ -27,6 +27,7 @@ abstract type AbstractSpectrogram{T<:AbstractFloat} <: AbstractAudioSpectrum{T} 
 
 abstract type AbstractScale end
 abstract type AbstractNormalization end
+abstract type AbstractDomain end
 
 abstract type AbstractFBank end
 
@@ -107,6 +108,8 @@ export Htk, Slaney, Bark, Erb, LinSpace, LogSpace, Octave
 include("stft/utils/scale.jl")
 export Bandwidth, Area, NoNorm
 include("stft/utils/norm.jl")
+export Linear, Warped, Bins
+include("stft/utils/domain.jl")
 
 export FBank
 # export htk, slaney, bark, linspace, erb, octave, logspace

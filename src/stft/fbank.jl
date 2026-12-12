@@ -8,20 +8,18 @@ struct FBankSetup{T<:AbstractFloat,S<:AbstractScale} <: AbstractSetup
     sr::Int
     nbands::Int
     norm::Type{<:AbstractNormalization}
-    domain::Symbol # :linear, :warped
+    domain::Type{<:AbstractDomain}
     window::Type{<:AbstractWindow}
     freqrange::FreqRange
-    bins_per_octave::Int
 
     function FBankSetup{T}(
         sr::Int;
         nbands::Int=26,
         scale::Type{<:AbstractScale}=Htk,
         norm::Type{<:AbstractNormalization}=Bandwidth,
-        domain::Symbol=:linear,
+        domain::Type{<:AbstractDomain}=Linear,
         window::Type{<:AbstractWindow}=Bartlett,
         freqrange::FreqRange=(0, sr÷2),
-        bins_per_octave::Int=12,
     ) where {T<:AbstractFloat}
     new{T,scale}(
         sr,
@@ -30,7 +28,6 @@ struct FBankSetup{T<:AbstractFloat,S<:AbstractScale} <: AbstractSetup
         domain,
         window,
         freqrange,
-        bins_per_octave,
     )
     end
 end
@@ -38,6 +35,7 @@ end
 # ---------------------------------------------------------------------------------------- #
 #                                filterbank setup getters                                  #
 # ---------------------------------------------------------------------------------------- #
+@inline get_scale(::FBankSetup{T,S}) where {T,S} = S
 
 # ---------------------------------------------------------------------------------------- #
 #                                filterbank data                               #
@@ -95,7 +93,9 @@ Base.eltype(::FBank{T}) where T = T
 @inline get_bandwidth(f::FBank) = f.bw
 @inline get_sr(f::FBank) = f.setup.sr
 @inline get_nbands(f::FBank) = f.setup.nbands
-@inline get_scale(f::FBank) = f.setup.scale
+@inline get_scale(f::FBank) = get_scale(f.setup)
+@inline get_domain(f::FBank) = f.setup.domain
+@inline get_window(f::FBank) = f.setup.window
 @inline get_norm(f::FBank) = f.setup.norm
 @inline get_freqrange(f::FBank) = f.setup.freqrange
 
@@ -118,11 +118,6 @@ function Base.show(io::IO, ::MIME"text/plain", fb::FBank)
 end
 
 
-
-# const AVAIL_SCALES = (htk, slaney, bark, linspace, erb, octave, logspace)
-# _band_edges(::Type{T}, scale, hz::FreqRange, nbands::Int, bins_per_octave::Int) where T =
-#     scale === octave ? octave(T, hz, nbands; bins_per_octave) : scale(T, hz, nbands)
-# _warp(scale, hz, bins_per_octave) = scale === octave ? octave(hz; bins_per_octave) : scale(hz)
 
 # ---------------------------------------------------------------------------------------- #
 #                               window-shaped bands (audioFlux)                            #
@@ -148,41 +143,6 @@ end
 
 # first m+1 samples of a symmetric window of length 2m+1: from the edge up to the centre
 _rise(::Type{T}, window, m::Int) where T = make_window(T, window, 2m + 1, false)[1:m+1]
-
-# ---------------------------------------------------------------------------------------- #
-#                                 normalization                                #
-# ---------------------------------------------------------------------------------------- #
-"""
-    area
-
-Filterbank normalisation dividing every filter by its area (sum of its
-weights); MATLAB `"area"`. Pass as `norm=area`.
-"""
-const area = (filterbank, bw) -> sum(filterbank, dims=2)
-
-"""
-    bandwidth
-
-Filterbank normalisation dividing every filter by half its bandwidth
-(MATLAB `"bandwidth"`, librosa's Slaney normalisation). Pass as `norm=bandwidth`.
-"""
-const bandwidth = (filterbank, bw) -> bw / 2
-
-"""
-    none_norm
-
-No filterbank normalisation (MATLAB `"none"`). Pass as `norm=none_norm`.
-"""
-const none_norm = (filterbank, bw) -> 1
-
-function normalize!(
-    filterbank::AbstractMatrix{T},
-    norm_func::Function,
-    bw::AbstractVector{T}
-) where {T<:AbstractFloat}
-    weight_per_band = norm_func(filterbank, bw)
-    @. filterbank /= (weight_per_band + (weight_per_band == 0))
-end
 
 # ---------------------------------------------------------------------------------------- #
 #                           gammatone coefficients                             #
@@ -239,171 +199,137 @@ end
 #                           design filterbank matrix                           #
 # ---------------------------------------------------------------------------------------- #
 
+# ---------------------------------------------------------------------------------------- #
+#                                      band design                                         #
+# ---------------------------------------------------------------------------------------- #
+# Both return the `nbands x length(grid)` filterbank for the `nbands + 2` band `edges`
+# (Hz), evaluated on the ascending frequency `grid` (Hz).
+
+# Triangular bands on the exact edge frequencies (MATLAB designAuditoryFilterBank,
+# librosa): band k rises from edges[k] to 1 at edges[k+1] and falls to edges[k+2],
+# linearly on the axis of the domain D (Hz for Linear, scale units for Warped).
+function _triangles(
+    D::Type{<:AbstractDomain},
+    S::Type{<:AbstractScale},
+    edges::AbstractVector{T},
+    grid::AbstractVector{T}
+) where {T<:AbstractFloat}
+    nbands, nbins = length(edges) - 2, length(grid)
+    # p[k]: first grid bin above edge k. `warp` is increasing, so the bins are the same
+    # on every axis: find them in Hz. An inner edge at the top of the grid (a last band
+    # centred on sr/2, as LinSpace and LogSpace give for freqrange = (.., sr÷2)) has
+    # none: its rise then runs to the last bin.
+    p = [searchsortedlast(grid, e) + 1 for e in edges]
+    p[end] = min(p[end], nbins)
+
+    e = design_axis(D, S, edges)
+    x = design_axis(D, S, grid)
+    filterbank = zeros(T, nbands, nbins)
+    @inbounds for k in 1:nbands
+        for j in p[k]:p[k+1]-1      # rising side
+            filterbank[k, j] = (x[j] - e[k]) / (e[k+1] - e[k])
+        end
+        for j in p[k+1]:p[k+2]-1    # falling side
+            filterbank[k, j] = (e[k+2] - x[j]) / (e[k+2] - e[k+1])
+        end
+    end
+    return filterbank
+end
+
+# Window-shaped bands on the grid bins nearest to the edges (audioFlux styles).
+function _window_bands(
+    window::Type{<:AbstractWindow},
+    edges::AbstractVector{T},
+    grid::AbstractVector{T}
+) where {T<:AbstractFloat}
+    bins = _nearest_bins(grid, edges)
+    filterbank = zeros(T, length(edges) - 2, length(grid))
+    for k in axes(filterbank, 1)
+        _window_band!(filterbank, k, window, bins[k], bins[k+1], bins[k+2])
+    end
+    return filterbank
+end
+
+# design_bands(D, S, window, edges, grid): the filterbank of domain D
+# Linear and Warped draw triangles only; Bins takes any window
+function design_bands(
+    D::Type{<:Union{Linear,Warped}},
+    S::Type{<:AbstractScale},
+    window::Type{<:AbstractWindow},
+    edges::AbstractVector{T},
+    grid::AbstractVector{T}
+) where {T<:AbstractFloat}
+    window === Bartlett || throw(ArgumentError(
+        "the $(nameof(D)) domain designs triangular bands (window=Bartlett), got $window; " *
+        "use domain=Bins for other window shapes"))
+    return _triangles(D, S, edges, grid)
+end
+
+design_bands(
+    ::Type{Bins},
+    ::Type{<:AbstractScale},
+    window::Type{<:AbstractWindow},
+    edges::AbstractVector{T},
+    grid::AbstractVector{T}
+) where {T<:AbstractFloat} = _window_bands(window, edges, grid)
+
+# ---------------------------------------------------------------------------------------- #
+#                                     auditory fbank                                       #
+# ---------------------------------------------------------------------------------------- #
 """
     auditory_fbank(sr::Int; kwargs...) -> FBank
 
-Design an auditory-inspired filterbank with triangular filters.
-
-Creates a bank of triangular bandpass filters distributed according to
-perceptual frequency scales (mel, bark). Filters can be designed in linear
-or warped frequency domains for different spectral analysis applications.
-
-# Arguments
-- `sr::Int`: Sampling rate in Hz (required)
+Design an auditory filterbank: `nbands` bands placed on a perceptual frequency scale
+(mel, bark, ERB, ...), evaluated on a frequency grid, MATLAB's
+`designAuditoryFilterBank`.
 
 # Keyword Arguments
-- `sfreq::Union{AbstractVector{<:Real},Nothing}`: frequency grid (Hz)
-  the filterbank is evaluated on. Any ascending grid works (an FFT grid, the
-  geometric grid of a scalogram, ...), integer or float; it is converted to
-  `T`. If `nothing`, the one-sided FFT grid of `nfft` is
-  used. default = `nothing`
-- `nfft::Int`: FFT length used to build the grid when `sfreq` is not given.
-  Setting tips:
-  default = `512`: good for sample rates around 16000 Hz,
-  for sample rates around 4000 - 8000 Hz, would be better to set it at 256,
-  while for sample rates around 44100 - 48000 Hz, set it at 1024,
-  at 88200 and 96000 Hz, set it at 2048.
-- `nbands::Int=26`: Number of filter bands. Common values:
-  - 26: Standard for mel-frequency cepstral coefficients (MFCCs)
-  - 40: Higher resolution for speech/audio analysis
-  - 64-128: Very detailed spectral representation
-  Setting tip:
-  Depending on uses cases, if you are look for a feature that is very close to a
-  specific frequnecy, then it would be good to go with a detailed
-  representation.
-  But if you are looking for a feature that is spanning around an interval of
-  frequencies, then my adivice is to start with 26 bands, and then move around
-  to match the best frequency center that isolate the feature you are
-  looking for.
-- `scale::Function`: Frequency scale function. Available options:
-  - `htk`: HTK-window mel scale (default) - standard in speech recognition
-  - `slaney`: Slaney-window mel scale - better low-frequency resolution
-  - `bark`: Bark scale - based on critical bands of hearing
-  - `linspace`, `erb`, `octave`, `logspace`: audioFlux's linear, ERB-rate,
-    musical (`bins_per_octave` bins per octave) and geometric scales; for
-    `linspace`, `octave` and `logspace` the `freqrange` bounds are the first
-    and last band *centre*
-- `window=Triangular`: shape of every band. [`Triangular`](@ref) is the
-  Slaney/MATLAB triangle; [`Etsi`](@ref) (bin-based triangle), `Point`, `Rect`,
-  `Hanning`, `Hamming`, `Blackman`, `Bohman`, `Kaiser` (or `Kaiser{β}`) and
-  `Gauss` (or `Gauss{α}`) are audioFlux's styles, windows evaluated on the grid
-  bins nearest to the band edges (linear domain only)
-- `bins_per_octave::Int=12`: bands per octave of the `octave` scale
-- `norm::Function`: Normalization method:
-  - `bandwidth`: normalize by half the filter bandwidth
-  (energy preservation, default)
-  - `area`: normalize by filter area (sum normalization)
-  - `none_norm`: no normalization (raw triangular filters)
-- `domain::Symbol`: Filter design domain:
-  - `:linear`: Triangular filters with fixed edges in Hz (default)
-  - `:warped`: Triangular filters uniformly spaced in perceptual scale
-- `freqrange::FreqRange`: Frequency range as tuple `(min_freq, max_freq)` in Hz.
-  Filters cover only this range.
-  Default is full range (0, sr÷2), but keep in mind that you should play with
-  frequency ranges to isolate the feature you are looking for and remove
-  unwanted noise: buzz and static noise in the low end,
-  crackle and hiss in the high end.
+- `sfreq=nothing`: ascending frequency grid (Hz) the filterbank is evaluated on: an
+  FFT grid, the geometric grid of a scalogram, ...; integer or float, converted to
+  `T`. With `nothing`, the one-sided FFT grid of `nfft` is used.
+- `nfft::Int=512`: FFT length of the grid when `sfreq` is not given. 512 suits sample
+  rates around 16 kHz; use 256 around 4–8 kHz, 1024 at 44.1–48 kHz and 2048 at
+  88.2–96 kHz.
+- `nbands::Int=26`: number of bands. 26 is the MFCC standard, 40 gives more
+  resolution for speech, 64–128 a detailed spectral representation. To isolate a
+  feature close to a specific frequency use more bands; for a feature spread over
+  an interval, start from 26 and adjust until the centres isolate it.
+- `scale=Htk`: frequency scale, [`Htk`](@ref) or [`Slaney`](@ref) mel,
+  [`Bark`](@ref), [`Erb`](@ref), or audioFlux's [`LinSpace`](@ref),
+  [`LogSpace`](@ref) and [`Octave`](@ref) (`Octave{B}`: `B` bands per octave). For
+  `LinSpace`, `LogSpace` and `Octave` the `freqrange` bounds are band *centres*;
+  see each scale.
+- `norm=Bandwidth`: band normalization, [`Bandwidth`](@ref), [`Area`](@ref) or
+  [`NoNorm`](@ref).
+- `domain=Linear`: how the bands are drawn. [`Linear`](@ref) and [`Warped`](@ref)
+  draw triangles on the exact edge frequencies, straight in Hz or in scale units;
+  [`Bins`](@ref) draws `window` on the grid bins nearest to the edges (audioFlux).
+- `window=Bartlett`: band shape. `Linear` and `Warped` take `Bartlett` only (the
+  triangle); `Bins` takes any window: `Bartlett` (audioFlux `ETSI`),
+  [`Hanning`](@ref), [`Hamming`](@ref), [`Blackman`](@ref), [`Bohman`](@ref),
+  [`Kaiser`](@ref), [`Gauss`](@ref), [`Rect`](@ref), [`Point`](@ref), ...
+- `freqrange::FreqRange=(0, sr÷2)`: frequency range in Hz. Narrow it to isolate the
+  feature you are looking for: buzz and static noise sit in the low end, crackle and
+  hiss in the high end.
+- `T::Type{<:AbstractFloat}=Float64`: element type of the filterbank.
 
-The returned object contains:
-- Filter matrix
-- Center frequencies of each band
-- Bandwidth of each band
-- Configuration metadata
-
-# Frequency Scales
-
-## HTK Mel Scale
-Standard mel scale widely used in speech recognition:
-
-Properties:
-- Logarithmic mapping above ~1000 Hz
-- Linear below ~1000 Hz
-- Standard in Hidden Markov Model Toolkit (HTK)
-
-## Slaney Mel Scale
-Modified mel scale with piecewise linear/logarithmic mapping:
-
-Properties:
-- Better resolution at low frequencies
-
-## Bark Scale
-Based on critical bands of human hearing,
-with piecewise corrections for extreme values.
-
-# Design Domains
-
-## Linear Domain (`:linear`)
-Triangular filters with edges at specific frequencies:
-- Simple, efficient implementation
-- Filters have varying bandwidths in perceptual scale
-- Standard for most applications
-
-## Warped Domain (`:warped`)
-Triangular filters with uniform spacing in perceptual scale:
-- All filters have equal bandwidth in mel/bark domain
-- Better models perceptual uniformity
-
-# Normalization Methods
-
-## Bandwidth Normalization
-Normalizes each filter by half its bandwidth:
-- Preserves energy across frequency
-- Standard in speech processing
-- Recommended for most applications
-
-## Area Normalization
-Normalizes each filter so sum of coefficients equals 1:
-- Unit response to flat spectrum
-- Useful for magnitude spectra
-
-## No Normalization
-Raw triangular filters without scaling:
-- Preserves original filter shapes
-- Useful for custom post-processing
+# Throws
+`ArgumentError` if `freqrange` is not `0 ≤ low < high ≤ sr/2`, if the grid does not
+reach the last band centre, or for a window other than `Bartlett` in the `Linear`
+or `Warped` domain; see the scales for their own limits.
 
 # Examples
-
-## Basic Usage - Speech Processing
 ```julia
-# Standard 26-band mel filterbank for MFCC extraction
-fb = auditory_fbank(16000; nfft=512, nbands=26, scale=htk)
+fb = auditory_fbank(16000; nbands=26)                                   # HTK mel, MFCC
+fb = auditory_fbank(44100; nfft=2048, nbands=64, scale=Slaney, freqrange=(20, 20000))
+fb = auditory_fbank(16000; nbands=24, scale=Bark, norm=Area)
+fb = auditory_fbank(16000; nbands=40, domain=Warped)                    # straight in mel
+fb = auditory_fbank(16000; nbands=40, domain=Bins, window=Hanning)      # audioFlux style
+fb = auditory_fbank(16000; nbands=40, domain=Bins)                      # audioFlux ETSI
 
-# Get filterbank properties
-filters = get_data(fb)      # 26×257 matrix
-freqs = get_freq(fb)        # Center frequencies
-bw = get_bandwidth(fb)      # Bandwidths
-```
-
-## High-Resolution Audio Analysis
-```julia
-# 64-band Slaney mel filterbank for music
-fb = auditory_fbank(44100; 
-    nfft=2048, 
-    nbands=64, 
-    scale=slaney, 
-    freqrange=(20, 20000)
-)
-```
-
-## Bark Scale for Psychoacoustic Analysis
-```julia
-# 24-band bark filterbank
-fb = auditory_fbank(16000; 
-    nfft=512, 
-    nbands=24, 
-    scale=bark,
-    norm=area
-)
-```
-
-## Warped Domain Design
-```julia
-# Uniform perceptual spacing
-fb = auditory_fbank(16000; 
-    nbands=40, 
-    scale=htk, 
-    domain=:warped
-)
+get_data(fb)        # nbands x nbins matrix
+get_freq(fb)        # band centres, Hz
+get_bandwidth(fb)   # distance between the outer edges of every band, Hz
 ```
 """
 function auditory_fbank(
@@ -411,87 +337,36 @@ function auditory_fbank(
     sfreq::Union{AbstractVector{<:Real},Nothing}=nothing,
     nfft::Int=512,
     nbands::Int=26,
-    scale::Function=htk, # htk, slaney, bark, linspace, erb, octave, logspace
-    norm::Function=bandwidth, # area, bandwidth, or none_norm
-    domain::Symbol=:linear, # :linear, :warped
+    scale::Type{<:AbstractScale}=Htk,
+    norm::Type{<:AbstractNormalization}=Bandwidth,
+    domain::Type{<:AbstractDomain}=Linear,
+    window::Type{<:AbstractWindow}=Bartlett,
     freqrange::FreqRange=(0, sr÷2),
-    window::W=Triangular, # Triangular, Etsi, Point, Rect, Hanning, Hamming, Blackman, Bohman, Kaiser, Gauss
-    bins_per_octave::Int=12,
-    T::Type=Float64
-) where {W<:AbstractWindow}
-    # scale === bark && throw(ArgumentError(
-    #     "MelSpec does not take the bark scale; use BarkSpec."))
-
-    _is_style(window) || throw(ArgumentError(
-        "window must be one of $(AVAIL_STYLES), got $window"))
-    domain in (:linear, :warped) || throw(ArgumentError(
-        "domain must be :linear or :warped, got $domain"))
+    T::Type{<:AbstractFloat}=Float64
+)
     0 ≤ get_low(freqrange) < get_hi(freqrange) ≤ sr ÷ 2 || throw(ArgumentError(
         "freqrange must satisfy 0 ≤ low < high ≤ sr/2, got $freqrange with sr = $sr"))
 
-    if isnothing(sfreq)
-        sfreq = (0:_onesided_length(nfft) - 1) .* (T(sr) / T(nfft))
-    end
-
     # the grid may be integer (Stft keeps an integer Hz range): design in `T`
-    T <: AbstractFloat || throw(ArgumentError("T must be an AbstractFloat type, got $T"))
-    sfreq = T.(sfreq)
+    grid = isnothing(sfreq) ?
+        collect((0:_onesided_length(nfft)-1) .* (T(sr) / T(nfft))) :
+        Vector{T}(sfreq)
 
-    band_edges = _band_edges(T, scale, freqrange, nbands, bins_per_octave)
+    edges = band_edges(scale, T, freqrange, nbands)
     # only the outermost edge may lie beyond the grid (a band centre or an
     # inner edge outside it would give empty bands)
-    band_edges[end - 1] ≤ sfreq[end] * (1 + 4 * eps(T)) || throw(ArgumentError(
-        "the frequency grid (up to $(round(sfreq[end], digits=1)) Hz) does not reach the last band centre " *
-        "($(round(band_edges[end - 1], digits=1)) Hz); check freqrange"))
+    edges[end-1] ≤ grid[end] * (1 + 4eps(T)) || throw(ArgumentError(
+        "the frequency grid (up to $(round(grid[end], digits=1)) Hz) does not reach the last band centre " *
+        "($(round(edges[end-1], digits=1)) Hz); check freqrange"))
 
-    filtfreq = collect(band_edges[2:(end - 1)])
-    nbands = length(filtfreq)
+    filtfreq = edges[2:end-1]
+    bw = edges[3:end] .- edges[1:end-2]
 
-    # bandwidth
-    bw = @views band_edges[3:end] .- band_edges[1:(end - 2)]
+    filterbank = design_bands(domain, scale, window, edges, grid)
+    normalize!(norm, filterbank, bw)
 
-    if window !== Triangular
-        # window-shaped bands on the nearest grid bins (audioFlux styles)
-        domain == :linear || throw(ArgumentError("window styles are designed in the linear domain only"))
-        bins = _nearest_bins(sfreq, band_edges)
-        filterbank = zeros(T, nbands, length(sfreq))
-        for k in 1:nbands
-            _window_band!(filterbank, k, window, bins[k], bins[k + 1], bins[k + 2])
-        end
-        norm === none_norm || normalize!(filterbank, norm, Vector{T}(bw))
-        return FBank(filterbank, filtfreq, Vector{T}(bw), sr, nbands, nameof(scale), norm, freqrange, sfreq)
-    end
-
-    # p[k]: first grid bin above edge k. An inner edge at the top of the grid
-    # (a last band centred on sr/2, as linspace and logspace give for
-    # freqrange = (.., sr÷2)) has none: its rise then runs to the last bin.
-    p = [something(findfirst(sfreq .> edge), length(sfreq) + 1) for edge in band_edges]
-    p[end] = min(p[end], length(sfreq))
-
-    # create triangular filters for each band
-    filterbank = zeros(T, nbands, length(sfreq))
-
-    grid = collect(sfreq)
-    # apply warping transformation if domain is warped
-    domain == :warped && (band_edges = _warp(scale, band_edges, bins_per_octave); sfreq = _warp(scale, sfreq, bins_per_octave))
-
-    for k in 1:nbands
-        # rising side of triangle
-        rise_range = p[k]:(p[k + 1] - 1)
-        @views @. filterbank[k, rise_range] =
-            (sfreq[rise_range] - band_edges[k]) /
-            (band_edges[k + 1] - band_edges[k])
-        # falling side of triangle
-        fall_range = p[k + 1]:(p[k + 2] - 1)
-        @views @. filterbank[k, fall_range] =
-            (band_edges[k + 2] - sfreq[fall_range]) /
-            (band_edges[k + 2] - band_edges[k + 1])
-    end
-
-    # normalization
-    norm === none_norm || normalize!(filterbank, norm, bw)
-
-    FBank(filterbank, filtfreq, bw, sr, nbands, nameof(scale), norm, freqrange, grid)
+    return FBank(filterbank, filtfreq, bw, sr, grid;
+        nbands=length(filtfreq), scale, norm, domain, window, freqrange)
 end
 
 """
@@ -509,12 +384,8 @@ between the filterbank and the spectrum.
 # Keyword Arguments
 Same as [`auditory_fbank(sr::Int; kwargs...)`](@ref), except `sfreq` is
 the frequency grid of the spectrogram (`get_freq(s)`), so the filterbank
-matches any front end (`Stft`, `Cwt`, ...). Available keywords:
-- `nbands::Int`: Number of filter bands
-- `scale::Function`: Frequency scale (`htk`, `slaney`, `bark`)
-- `norm::Function`: Normalization (`bandwidth`, `area`, `none_norm`)
-- `domain::Symbol`: Design domain (`:linear` or `:warped`)
-- `freqrange::FreqRange`: Frequency range tuple
+matches any front end (`Stft`, `Cwt`, ...) and `T` is its element type:
+`nbands`, `scale`, `norm`, `domain`, `window` and `freqrange`.
 
 # Examples
 ```julia
@@ -534,8 +405,8 @@ stft = Stft(frames; spectrum=power)
 fbank = auditory_fbank(
     stft;
     nbands=26,
-    norm=bandwidth,
-    domain=:linear,
+    norm=Bandwidth,
+    domain=Linear,
     freqrange=(100,1000)
 )
 fb, f, bw = get_data(fbank), get_freq(fbank), get_bandwidth(fbank)
@@ -580,11 +451,8 @@ compared to triangular mel/bark filters.
   frequencies, then my adivice is to start with 26 bands, and then move around
   to match the best frequency center that isolate the feature you are
   looking for.
-- `norm::Function`: Normalization method:
-  - `bandwidth`: normalize by half the filter bandwidth
-  (energy preservation, default)
-  - `area`: normalize by filter area (sum normalization)
-  - `none_norm`: no normalization (raw triangular filters)
+- `norm=Bandwidth`: band normalization, [`Bandwidth`](@ref), [`Area`](@ref) or
+  [`NoNorm`](@ref)
 - `freqrange::FreqRange`: Frequency range as tuple `(min_freq, max_freq)` in Hz.
   Filters cover only this range.
   Default is full range (0, sr÷2), but keep in mind that you should play with
@@ -626,16 +494,15 @@ function gammatone_fbank(
     sfreq::Union{AbstractVector{<:Real},Nothing}=nothing,
     nfft::Int=512,
     nbands::Int=26,
-    norm::Function=bandwidth, # area, bandwidth, or none_norm
-    freqrange::FreqRange=(0, round(Int, sr / 2)),
-    T::Type=Float64
+    norm::Type{<:AbstractNormalization}=Bandwidth,
+    freqrange::FreqRange=(0, sr÷2),
+    T::Type{<:AbstractFloat}=Float64
 )
     if isnothing(sfreq)
         sfreq = (0:_onesided_length(nfft) - 1) .* (T(sr) / T(nfft))
     end
     # the grid may be integer (Stft keeps an integer Hz range): design in `T`
-    T <: AbstractFloat || throw(ArgumentError("T must be an AbstractFloat type, got $T"))
-    sfreq = T.(sfreq)
+    sfreq = Vector{T}(sfreq)
     0 ≤ get_low(freqrange) < get_hi(freqrange) ≤ sr ÷ 2 || throw(ArgumentError(
         "freqrange must satisfy 0 ≤ low < high ≤ sr/2, got $freqrange with sr = $sr"))
 
@@ -665,7 +532,7 @@ function gammatone_fbank(
     bw = T(1.019 * 24.7) .* T.(0.00437 .* cf .+ 1)
 
     # one-sided spectrum: double every bin strictly between DC and Nyquist.
-    # this happens before the normalisation so that `area` sums the response
+    # this happens before the normalisation so that `Area` sums the response
     # over the full two-sided grid, as MATLAB does.
     nyq = T(sr) / 2
     tol = 8 * eps(T) * nyq
@@ -674,9 +541,10 @@ function gammatone_fbank(
         (f > tol && f < nyq - tol) && (filterbank[:, k] .*= 2)
     end
 
-    norm === none_norm || normalize!(filterbank, norm, bw)
+    normalize!(norm, filterbank, bw)
 
-    FBank(filterbank, filtfreq, bw, sr, nbands, :erb, norm, freqrange, sfreq)
+    # gammatone responses, not windows: `window` keeps the setup default
+    FBank(filterbank, filtfreq, bw, sr, sfreq; nbands, scale=Erb, norm, freqrange)
 end
 
 """
@@ -695,7 +563,7 @@ and the spectrum.
 Same as [`gammatone_fbank(sr::Int; kwargs...)`](@ref), except `sfreq` is
 the frequency grid of the spectrogram (`get_freq(s)`):
 - `nbands::Int`: Number of ERB-spaced filter bands
-- `norm::Function`: Normalization method
+- `norm`: band normalization
 - `freqrange::FreqRange`: Frequency range tuple
 
 # Examples
@@ -714,7 +582,7 @@ frames = Frames(
     periodic=true
 )
 stft = Stft(frames; spectrum=power)
-fbank = gammatone_fbank(stft; nbands=26, norm=bandwidth, freqrange=(100,1000))
+fbank = gammatone_fbank(stft; nbands=26, norm=Bandwidth, freqrange=(100,1000))
 fb, f, bw = get_data(fbank), get_freq(fbank), get_bandwidth(fbank)
 ```
 Also
