@@ -136,7 +136,7 @@ function MelSpec(
     win_norm::Bool=true,
     kwargs...
 ) where {T<:AbstractFloat}
-    fbank = auditory_fbank(get_sr(s); sfreq=get_freq(s), T=eltype(s), kwargs...)
+    fbank = AuditoryFilterBank(s; kwargs...)
     return MelSpec(s, fbank; win_norm)
 end
 
@@ -175,7 +175,7 @@ function BarkSpec(s::AbstractSpectrogram; win_norm::Bool=true, kwargs...)
         "BarkSpec does not accept a `scale` keyword; the Bark scale is always used. " *
         "Use MelSpec for htk/slaney scales."
     ))
-    fbank = auditory_fbank(get_sr(s); sfreq=get_freq(s), T=eltype(s), scale=Bark, kwargs...)
+    fbank = AuditoryFilterBank(s; scale=Bark, kwargs...)
     BarkSpec(s, fbank; win_norm)
 end
 
@@ -253,7 +253,7 @@ function ErbSpec(
 end
 
 function ErbSpec(s::AbstractSpectrogram{T}; win_norm::Bool=true, kwargs...) where T
-    fbank = gammatone_fbank(get_sr(s); sfreq=get_freq(s), T=eltype(s), kwargs...)
+    fbank = GammatoneFilterBank(s; kwargs...)
     ErbSpec(s, fbank; win_norm)
 end
 

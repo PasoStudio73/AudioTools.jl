@@ -111,11 +111,7 @@ include("stft/utils/norm.jl")
 export Linear, Warped, Bins
 include("stft/utils/domain.jl")
 
-export FBank
-# export htk, slaney, bark, linspace, erb, octave, logspace
-# export area, bandwidth, none_norm
-# export Triangular, Etsi
-# export auditory_fbank, gammatone_fbank
+export AuditoryFilterBank, GammatoneFilterBank
 include("stft/fbank.jl")
 
 export MelSpec, BarkSpec, ErbSpec

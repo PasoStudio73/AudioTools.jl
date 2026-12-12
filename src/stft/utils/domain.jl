@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------------------- #
-#                                  filterbank design domain                                #
+#                                 filterbank design domain                                 #
 # ---------------------------------------------------------------------------------------- #
 # Domain types are singletons passed as a type (`Warped`, not `Warped()`), like the
 # window, scale and normalization types. The domain chooses how the bands are drawn
@@ -55,3 +55,78 @@ struct Bins <: AbstractDomain end
     S::Type{<:AbstractScale},
     f::AbstractVector{T}
 ) where {T<:AbstractFloat} = warp.(S, f)
+
+# ---------------------------------------------------------------------------------------- #
+#                                      band design                                         #
+# ---------------------------------------------------------------------------------------- #
+# Both return the `nbands x length(grid)` filterbank for the `nbands + 2` band `edges`
+# (Hz), evaluated on the ascending frequency `grid` (Hz).
+
+# Triangular bands on the exact edge frequencies (MATLAB designAuditoryFilterBank,
+# librosa): band k rises from edges[k] to 1 at edges[k+1] and falls to edges[k+2],
+# linearly on the axis of the domain D (Hz for Linear, scale units for Warped).
+function _triangles(
+    D::Type{<:AbstractDomain},
+    S::Type{<:AbstractScale},
+    edges::AbstractVector{T},
+    grid::AbstractVector{T}
+) where {T<:AbstractFloat}
+    nbands, nbins = length(edges) - 2, length(grid)
+    # p[k]: first grid bin above edge k. `warp` is increasing, so the bins are the same
+    # on every axis: find them in Hz. An inner edge at the top of the grid (a last band
+    # centred on sr/2, as LinSpace and LogSpace give for freqrange = (.., sr÷2)) has
+    # none: its rise then runs to the last bin.
+    p = [searchsortedlast(grid, e) + 1 for e in edges]
+    p[end] = min(p[end], nbins)
+
+    e = design_axis(D, S, edges)
+    x = design_axis(D, S, grid)
+    filterbank = zeros(T, nbands, nbins)
+    @inbounds for k in 1:nbands
+        for j in p[k]:p[k+1]-1      # rising side
+            filterbank[k, j] = (x[j] - e[k]) / (e[k+1] - e[k])
+        end
+        for j in p[k+1]:p[k+2]-1    # falling side
+            filterbank[k, j] = (e[k+2] - x[j]) / (e[k+2] - e[k+1])
+        end
+    end
+    return filterbank
+end
+
+# Window-shaped bands on the grid bins nearest to the edges (audioFlux styles).
+function _window_bands(
+    window::Type{<:AbstractWindow},
+    edges::AbstractVector{T},
+    grid::AbstractVector{T}
+) where {T<:AbstractFloat}
+    bins = _nearest_bins(grid, edges)
+    filterbank = zeros(T, length(edges) - 2, length(grid))
+    for k in axes(filterbank, 1)
+        _window_band!(filterbank, k, window, bins[k], bins[k+1], bins[k+2])
+    end
+    return filterbank
+end
+
+# design_bands(D, S, window, edges, grid): the filterbank of domain D
+# Linear and Warped draw triangles only; Bins takes any window
+function design_bands(
+    D::Type{<:Union{Linear,Warped}},
+    S::Type{<:AbstractScale},
+    window::Type{<:AbstractWindow},
+    edges::AbstractVector{T},
+    grid::AbstractVector{T}
+) where {T<:AbstractFloat}
+    window === Bartlett || throw(ArgumentError(
+        "the $(nameof(D)) domain designs triangular bands (window=Bartlett), " *
+        "got $window; use domain=Bins for other window shapes"))
+    return _triangles(D, S, edges, grid)
+end
+
+design_bands(
+    ::Type{Bins},
+    ::Type{<:AbstractScale},
+    window::Type{<:AbstractWindow},
+    edges::AbstractVector{T},
+    grid::AbstractVector{T}
+) where {T<:AbstractFloat} = _window_bands(window, edges, grid)
+

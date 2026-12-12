@@ -52,7 +52,12 @@ stft = Stft(
 
 # @btime AudioTools.cepstrum(bands; ncoeffs=20);
 
-AudioTools.auditory_fbank(stft)
+AuditoryFilterBank(stft; scale=Htk)
+
+# @btime AudioTools.auditory_fbank(stft);
+
 # 20.219 μs (791 allocations: 83.89 KiB)
 # 20.647 μs (792 allocations: 83.91 KiB)
 # 20.976 μs (792 allocations: 83.91 KiB)
+# 6.626 μs (55 allocations: 57.19 KiB)
+# 5.477 μs (39 allocations: 30.26 KiB)
