@@ -2,6 +2,22 @@
 #                           audio features setup configuration                             #
 # ---------------------------------------------------------------------------------------- #
 """
+# Filterbank
+- `nbands::Int=26`: number of bands
+- `spectrogram=MelSpec`: band spectrogram, `MelSpec` or `BarkSpec` (both on an
+  auditory filterbank) or `ErbSpec` (on a gammatone filterbank)
+- `scale=Htk`: frequency scale (`MelSpec` only): `Htk`, `Slaney`, `Bark`, `Erb`,
+  `LinSpace`, `LogSpace` or `Octave`
+- `norm=Bandwidth`: band normalization, `Bandwidth`, `Area` or `NoNorm`
+- `domain=Linear`: how the bands are drawn (`MelSpec` and `BarkSpec`): `Linear`,
+  `Warped` or `Bins`
+- `window=Bartlett`: band shape (`MelSpec` and `BarkSpec`); `Linear` and `Warped`
+  take `Bartlett` only, `Bins` takes any window
+- `freqrange::FreqRange=(20, sr÷2)`: frequency range in Hz
+
+A setting the chosen spectrogram does not use (`scale` with `BarkSpec`, or `scale`,
+`domain` and `window` with `ErbSpec`) must keep its default.
+
 # Mfcc
 - `ncoeffs::Int=20`: number of DCT coefficients kept
 - `rect=Mlog`: rectification:
@@ -29,6 +45,10 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
     nfft::Int
     preemph::T
     nbands::Int
+    scale::Type{<:AbstractScale}
+    norm::Type{<:AbstractNormalization}
+    domain::Type{<:AbstractDomain}
+    window::Type{<:AbstractWindow}
     freqrange::FreqRange
     ncoeffs::Int
     rect::Type{<:AbstractRectifier}
@@ -60,9 +80,14 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
         winstep::Int=256,
         nfft::Int=nextpow(2, winsize),
         preemph::Float64=0.97,
+        spectrogram::Type{S}=MelSpec,
+        # filterbank
         nbands::Int=26,
-        filterbank::Type{S}=MelSpec,
-        freqrange::FreqRange=(20, sr ÷ 2),
+        scale::Type{<:AbstractScale}=Htk,
+        norm::Type{<:AbstractNormalization}=Bandwidth,
+        domain::Type{<:AbstractDomain}=Linear,
+        window::Type{<:AbstractWindow}=Bartlett,
+        freqrange::FreqRange=(0, sr ÷ 2),
         # mfcc
         cepstrum::Type{<:AbstractCepstrum}=Mfcc,
         ncoeffs::Int=20,
@@ -93,18 +118,23 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
     ) where {T<:AbstractFloat,S<:AbstractSpectrogram}
 
         check_args(;
-            sr, winsize, winstep, nfft, preemph, nbands, freqrange, ncoeffs,
+            sr, winsize, winstep, nfft, preemph, nbands, spectrogram, scale, domain,
+            window, freqrange, ncoeffs,
             first, lifter, dither, deltas, delta_length, ncontrast, spectrals,
             nformants, vad_db, min_frames, max_length, pitchrange
         )
 
-        new{resolution,filterbank,cepstrum}(
+        new{resolution,spectrogram,cepstrum}(
             sr,
             winsize,
             winstep,
             nfft,
             preemph,
             nbands,
+            scale,
+            norm,
+            domain,
+            window,
             freqrange,
             ncoeffs,
             rect,
@@ -137,7 +167,7 @@ end
 #                                         methods                                          #
 # ---------------------------------------------------------------------------------------- #
 Base.eltype(::FeatureSetup{T}) where {T} = T
-@inline get_filterbank(::FeatureSetup{T,S}) where {T,S} = S
+@inline get_spectrogram(::FeatureSetup{T,S}) where {T,S} = S
 @inline get_cepstrum(::FeatureSetup{T,S,C}) where {T,S,C} = C
 
 @inline get_sr(f::FeatureSetup) = f.sr
@@ -147,7 +177,21 @@ Base.eltype(::FeatureSetup{T}) where {T} = T
 @inline get_overlap(f::FeatureSetup) = f.winsize - f.winstep
 @inline get_preemph(f::FeatureSetup) = f.preemph
 @inline get_nbands(f::FeatureSetup) = f.nbands
+@inline get_scale(f::FeatureSetup) = f.scale
+@inline get_norm(f::FeatureSetup) = f.norm
+@inline get_domain(f::FeatureSetup) = f.domain
+@inline get_window(f::FeatureSetup) = f.window
 @inline get_freqrange(f::FeatureSetup) = f.freqrange
+
+# filterbank keywords for the band spectrogram of the setup: each one gets only the
+# settings it accepts (BarkSpec fixes the scale, ErbSpec draws gammatone responses)
+fbank_kwargs(f::FeatureSetup) = fbank_kwargs(get_spectrogram(f), f)
+fbank_kwargs(::Type{MelSpec}, f::FeatureSetup) = (; nbands=f.nbands, scale=f.scale,
+    norm=f.norm, domain=f.domain, window=f.window, freqrange=f.freqrange)
+fbank_kwargs(::Type{BarkSpec}, f::FeatureSetup) = (; nbands=f.nbands,
+    norm=f.norm, domain=f.domain, window=f.window, freqrange=f.freqrange)
+fbank_kwargs(::Type{ErbSpec}, f::FeatureSetup) = (; nbands=f.nbands,
+    norm=f.norm, freqrange=f.freqrange)
 @inline get_ncoeffs(f::FeatureSetup) = f.ncoeffs
 @inline get_rect(f::FeatureSetup) = f.rect
 @inline get_dither(f::FeatureSetup) = f.dither
@@ -187,7 +231,10 @@ function Base.show(io::IO, ::MIME"text/plain", f::FeatureSetup{T}) where T
         "(overlap $(get_overlap(f)))")
     println(io, "  Pre-emphasis:    $(f.preemph)")
     println(io, "  FFT length:      $(f.nfft)")
-    println(io, "  Filterbank:      $(nameof(get_filterbank(f))), $(f.nbands) bands")
+    println(io, "  Filterbank:      $(nameof(get_spectrogram(f))), $(f.nbands) bands")
+    println(io, "  Band design:     " * join(
+        ["$(nameof(getfield(f, k)))" for k in keys(fbank_kwargs(f))
+            if k in (:scale, :norm, :domain, :window)], ", "))
     println(io, "  Frequency range: $(f.freqrange[1]) - $(f.freqrange[2]) Hz")
     println(io, "  Cepstrum:        $(nameof(get_cepstrum(f))), $(f.ncoeffs) coefficients" *
         " (from index $(f.first))")
@@ -229,6 +276,10 @@ function check_args(;
     preemph::Real,
     nfft::Int,
     nbands::Int,
+    spectrogram::Type{<:AbstractSpectrogram},
+    scale::Type{<:AbstractScale},
+    domain::Type{<:AbstractDomain},
+    window::Type{<:AbstractWindow},
     freqrange::FreqRange,
     ncoeffs::Int,
     first::Int,
@@ -260,6 +311,19 @@ function check_args(;
 
     # filterbank
     nbands ≥ 1 || throw(ArgumentError("nbands must be ≥ 1, got $nbands"))
+    spectrogram in (MelSpec, BarkSpec, ErbSpec) || throw(ArgumentError(
+        "spectrogram must be MelSpec, BarkSpec or ErbSpec, got $spectrogram"))
+    spectrogram === MelSpec || scale === Htk || throw(ArgumentError(
+        "scale applies to MelSpec only; $spectrogram fixes its own scale, got scale=$scale"))
+    if spectrogram === ErbSpec
+        domain === Linear && window === Bartlett || throw(ArgumentError(
+            "domain and window do not apply to ErbSpec (gammatone responses), " *
+            "got domain=$domain, window=$window"))
+    else
+        domain === Bins || window === Bartlett || throw(ArgumentError(
+            "the $domain domain draws triangular bands (window=Bartlett), " *
+            "got window=$window; use domain=Bins for other window shapes"))
+    end
     lo, hi = freqrange
     0 ≤ lo < hi ≤ nyquist || throw(ArgumentError(
         "freqrange must satisfy 0 ≤ low < high ≤ sr÷2 = $nyquist, got $freqrange"))

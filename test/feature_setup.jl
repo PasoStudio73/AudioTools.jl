@@ -9,6 +9,14 @@ file = "spectral_test.wav"
 
 audio_setup = FeatureSetup(
     sr;
+    spectrogram=MelSpec,
+    # filterbank
+    nbands=26,
+    scale=Htk,
+    norm=Bandwidth,
+    domain=Linear,
+    window=Bartlett,
+    freqrange=(0, sr ÷ 2),
     # mfcc
     cepstrum=Mfcc,
     ncoeffs=20,
@@ -44,7 +52,7 @@ stft = Stft(
     nfft=get_nfft(audio_setup)
 )
 
-# bands = get_filterbank(audio_setup)(
+# bands = get_spectrogram(audio_setup)(
 #     stft;
 #     nbands=get_nbands(audio_setup),
 #     freqrange=get_freqrange(audio_setup)

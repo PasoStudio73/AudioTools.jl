@@ -162,7 +162,7 @@ include("features/rhythm.jl")
 #                                 features extraction                                      #
 # ---------------------------------------------------------------------------------------- #
 export FeatureSetup
-export get_filterbank, get_cepstrum, spectral_name, get_winsize, get_winstep, get_preemph
+export get_spectrogram, get_cepstrum, spectral_name, get_winsize, get_winstep, get_preemph
 export get_nbands, get_freqrange, get_ncoeffs, get_energy_mode, get_deltas
 export get_delta_length, get_ncontrast, get_spectrals, get_nformants, get_vad, get_vad_db
 export get_min_frames, get_max_length, get_pitch_algo, get_pitchrange, get_pitch_kwargs
