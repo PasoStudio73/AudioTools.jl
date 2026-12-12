@@ -72,7 +72,7 @@ FFT plan plus those per-thread buffers.
 
 # Examples
 ```julia
-frames = Frames(audio; winsize=512, winstep=256, type=hamming)
+frames = Frames(audio; winsize=512, winstep=256, type=Hamming)
 stft   = Stft(frames)                       # nframes × 257 power spectrogram
 stft   = Stft(frames; nfft=1024)            # nframes × 513, finer frequency grid
 stft   = Stft(frames; spectrum=magnitude)
@@ -138,7 +138,7 @@ Framing keywords go to [`Frames`](@ref), with the same defaults: `type`,
 to [`Stft(::Frames)`](@ref).
 
 ```julia
-stft = Stft(audio; winsize=1024, winstep=512, type=hamming, nfft=2048, spectrum=magnitude)
+stft = Stft(audio; winsize=1024, winstep=512, type=Hamming, nfft=2048, spectrum=magnitude)
 ```
 """
 function Stft(data::Vector{T}, sr::Int; kwargs...) where {T<:AbstractFloat}

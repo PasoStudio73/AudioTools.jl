@@ -26,7 +26,7 @@ end
 #                                      constructors                                        #
 # ---------------------------------------------------------------------------------------- #
 @testset "constructors" begin
-    frames = Frames(audiofile; winsize=512, winstep=256, type=hamming)
+    frames = Frames(audiofile; winsize=512, winstep=256, type=Hamming)
 
     @test Stft(frames) isa Stft{Float32}
     @test Stft(audiofile) isa Stft{Float32}
@@ -34,7 +34,7 @@ end
     @test Stft(Float64.(x32), sr) isa Stft{Float64}
 
     # every framing keyword is accepted by the vector / audio wrappers
-    @test_nowarn Stft(audiofile; winsize=1024, winstep=512, type=povey, norm=true,
+    @test_nowarn Stft(audiofile; winsize=1024, winstep=512, type=Povey, norm=true,
         periodic=false, center=true, pad_mode=:reflect, pad_end=true, preemph=0.97,
         dc_removal=true, nfft=2048, spectrum=AT.magnitude)
 end
@@ -53,7 +53,7 @@ end
 
 @testset "matches reference rfft" begin
     for (winsize, winstep, type) in (
-        (256, 128, hanning), (512, 256, hamming), (400, 160, povey)
+        (256, 128, Hanning), (512, 256, Hamming), (400, 160, Povey)
     )
         frames = Frames(audiofile; winsize, winstep, type)
         for nfft in (winsize, 2 * nextpow(2, winsize))
@@ -83,7 +83,7 @@ end
 #                                    keyword forwarding                                    #
 # ---------------------------------------------------------------------------------------- #
 @testset "keyword forwarding" begin
-    fkw = (winsize=1024, winstep=256, type=hamming, center=true, preemph=0.97)
+    fkw = (winsize=1024, winstep=256, type=Hamming, center=true, preemph=0.97)
     skw = (nfft=2048, spectrum=AT.magnitude)
 
     s_wrap   = Stft(x32, sr; fkw..., skw...)
@@ -98,9 +98,9 @@ end
     @test AT.get_winsize(Stft(Float32.(rand(32000)), 16000)) == 512
 
     # the splitter
-    nt = (winsize=512, nfft=1024, type=hanning, spectrum=AT.power)
+    nt = (winsize=512, nfft=1024, type=Hanning, spectrum=AT.power)
     fr, st = @inferred AT._split_kwargs(AT.FRAMES_KWARGS, nt)
-    @test fr == (winsize=512, type=hanning)
+    @test fr == (winsize=512, type=Hanning)
     @test st == (nfft=1024, spectrum=AT.power)
     @test @inferred(AT._split_kwargs(AT.FRAMES_KWARGS, NamedTuple())) ==
         (NamedTuple(), NamedTuple())
@@ -123,7 +123,7 @@ end
 #                                        accessors                                         #
 # ---------------------------------------------------------------------------------------- #
 @testset "accessors" begin
-    frames = Frames(audiofile; winsize=512, winstep=128, type=hamming)
+    frames = Frames(audiofile; winsize=512, winstep=128, type=Hamming)
     s = Stft(frames; nfft=1024, spectrum=AT.magnitude)
 
     @test AT.get_sr(s) == sr
@@ -184,7 +184,7 @@ end
 # ---------------------------------------------------------------------------------------- #
 section(s) = printstyled("\n########## ", s, " ##########\n"; color=:cyan, bold=true)
 
-frames = Frames(audiofile; winsize=512, winstep=256, type=hamming)
+frames = Frames(audiofile; winsize=512, winstep=256, type=Hamming)
 stft = Stft(frames)
 spec = Matrix{Float32}(undef, length(frames), 257)
 z = rand(Complex{Float32})
@@ -205,7 +205,7 @@ section("Stft constructors")
 @code_warntype Stft(frames)
 @code_warntype Stft(frames; nfft=1024, spectrum=AT.magnitude)
 @code_warntype Stft(x32, sr)
-@code_warntype Stft(x32, sr; winsize=1024, winstep=512, type=povey, periodic=false,
+@code_warntype Stft(x32, sr; winsize=1024, winstep=512, type=Povey, periodic=false,
     center=true, preemph=0.97, nfft=2048)
 @code_warntype Stft(audiofile)
 

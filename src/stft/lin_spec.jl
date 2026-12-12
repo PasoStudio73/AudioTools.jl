@@ -60,7 +60,7 @@ The output is a new `frames × bins` matrix; the front end is not modified.
 
 # Examples
 ```julia
-stft    = Stft(audio; winsize=512, winstep=256, type=hamming)
+stft    = Stft(audio; winsize=512, winstep=256, type=Hamming)
 linspec = LinSpec(stft; freqrange=(100, 8000), win_norm=true)
 get_spec(linspec)   # frames × bins
 get_freq(linspec)   # bin frequencies in Hz

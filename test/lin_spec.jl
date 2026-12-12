@@ -39,7 +39,7 @@ mat = MAT.matread(matfile)
 mat_lin_spec = mat["features"]
 
 stft = Stft(
-    audiofile; winsize=512, winstep=256, type=hamming, periodic=true, spectrum=power)
+    audiofile; winsize=512, winstep=256, type=Hamming, periodic=true, spectrum=power)
 lin_spec = LinSpec(stft; freqrange=(100,1000), win_norm=true)
 
 @test isapprox(get_spec(lin_spec), mat_lin_spec)
@@ -62,7 +62,7 @@ mat = MAT.matread(matfile)
 mat_lin_spec = mat["features"]
 
 stft = Stft(
-    audiofile; winsize=256, winstep=128, type=bartlett, periodic=false, spectrum=magnitude)
+    audiofile; winsize=256, winstep=128, type=Bartlett, periodic=false, spectrum=magnitude)
 lin_spec = LinSpec(stft; freqrange=(200,800), win_norm=false)
 
 @test isapprox(get_spec(lin_spec), mat_lin_spec)
@@ -85,7 +85,7 @@ mat = MAT.matread(matfile)
 mat_lin_spec = mat["features"]
 
 stft = Stft(
-    audiofile; winsize=417, winstep=417-111, type=hanning, periodic=false, spectrum=power)
+    audiofile; winsize=417, winstep=417-111, type=Hanning, periodic=false, spectrum=power)
 lin_spec = LinSpec(stft; freqrange=(97,1243), win_norm=false)
 
 @test isapprox(get_spec(lin_spec), mat_lin_spec)

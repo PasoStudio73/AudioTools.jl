@@ -12,7 +12,7 @@ struct SpecPeakSetup{T<:AbstractFloat} <: AbstractSetup
     pitchrange::Tuple{Int,Int}
     winstep::Int
     winsize::Int
-    wintype::Base.Callable
+    wintype::Type{<:AbstractWindow}
     peak_db::T
     tolerance::T
     voicing_thresh::T
@@ -22,7 +22,7 @@ struct SpecPeakSetup{T<:AbstractFloat} <: AbstractSetup
         pitchrange::Tuple{Int,Int},
         winstep::Int,
         winsize::Int,
-        wintype::Base.Callable,
+        wintype::Type{<:AbstractWindow},
         peak_db::Real,
         tolerance::Real,
         voicing_thresh::Real
@@ -167,7 +167,7 @@ winning candidate (in `[0, 1]`); frames below
 * `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
 * `winsize`: frame length in samples (64 ms, at least two periods of `pitchrange[1]`);
   the FFT size is the next power of two.
-* `wintype = hamming`: analysis window function.
+* `wintype = Hamming`: analysis window type, see [`make_window`](@ref).
 * `peak_db = 20`: peaks more than this many dB below the strongest are ignored.
 * `tolerance = 0.03`: relative distance of a peak from a harmonic for it to count.
 * `voicing_thresh = 0.6`: minimum voicing strength of a voiced frame.
@@ -179,7 +179,7 @@ function _calc_pitch(
     pitchrange::Tuple{Int,Int}=(50, 400),
     winstep::Int=round(Int, 0.01 * sr),
     winsize::Int=_default_window(sr, pitchrange[1]),
-    wintype::Base.Callable=hamming,
+    wintype::Type{<:AbstractWindow}=Hamming,
     peak_db::Real=20,
     tolerance::Real=0.03,
     voicing_thresh::Real=0.6

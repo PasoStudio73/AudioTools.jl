@@ -16,9 +16,9 @@ audiofile = AT.AudioFile(wav_file; sr=8000, norm=false)
 #                                        frames                                            #
 # ---------------------------------------------------------------------------------------- #
 @test_nowarn Frames(audiofile)
-@test_nowarn Frames(audiofile; winsize=256, winstep=128, type=hamming, periodic=true)
+@test_nowarn Frames(audiofile; winsize=256, winstep=128, type=Hamming, periodic=true)
 
-frames_data = Frames(audiofile; winsize=256, winstep=128, type=hamming)
+frames_data = Frames(audiofile; winsize=256, winstep=128, type=Hamming)
 @test length(frames_data) == 132
 
 audiofile = AudioFile(wav_file; sr=6000)
@@ -54,14 +54,13 @@ section(s) = println("\n", "="^90, "\n  ", s, "\n", "="^90)
 
 # frames.jl
 section("frames.jl — windows")
-@code_warntype AT.povey(256)
-@code_warntype AT.bohman(256)
-@code_warntype AT.kaiser(256; β=5)
-@code_warntype AT.gauss(256; α=2.5)
-@code_warntype AT.point(256)
-@code_warntype AT.triangular(256)
-@code_warntype AT.etsi(256)
-@code_warntype AT.make_window(Float32, hanning, 256, true)
+@code_warntype AT.make_window(Float32, Povey, 256, false)
+@code_warntype AT.make_window(Float32, Bohman, 256, false)
+@code_warntype AT.make_window(Float32, Kaiser, 256, false)
+@code_warntype AT.make_window(Float32, Gauss{2.5}, 256, false)
+@code_warntype AT.make_window(Float32, Point, 256, false)
+@code_warntype AT.make_window(Float32, AT.Etsi, 256, false)
+@code_warntype AT.make_window(Float32, Hanning, 256, true)
 
 section("frames.jl — pre-emphasis / padding")
 @code_warntype AT.preemphasis(v32; coef=0.97)
@@ -72,7 +71,7 @@ section("frames.jl — pre-emphasis / padding")
 section("frames.jl — Frames")
 frames = Frames(v32, 8000)
 @code_warntype Frames(v32, 8000; center=true)
-@code_warntype Frames(v32, 8000; winsize=400, winstep=160, type=povey,
+@code_warntype Frames(v32, 8000; winsize=400, winstep=160, type=Povey,
     periodic=false, preemph=0.97, dc_removal=true, center=true)
 @code_warntype Frames(af)
 @code_warntype AT.get_size(frames)
@@ -94,7 +93,7 @@ section("@inferred summary")
     @test @inferred(AT.preemphasis(v32)) isa Vector{Float32}
     @test @inferred(AT.deemphasis(v32)) isa Vector{Float32}
     @test @inferred(AT._pad_center(v32, 128, :constant)) isa Vector{Float32}
-    @test @inferred(AT.make_window(Float32, hanning, 256, true)) isa Vector{Float32}
+    @test @inferred(AT.make_window(Float32, Hanning, 256, true)) isa Vector{Float32}
     @test @inferred(AT.get_data(frames)) isa Matrix{Float32}
     @test @inferred(AT.get_energy(frames)) isa Vector{Float32}
     @test @inferred(AT.frame!(buf, frames, 1)) isa AbstractVector{Float32}

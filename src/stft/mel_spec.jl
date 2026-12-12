@@ -120,13 +120,13 @@ and apply it. `spec` can be any front end (`Stft`, `Cwt`, ...).
   historical
 - `norm=bandwidth`: `bandwidth`, `area` or `none_norm`
 - `domain=:linear`: `:linear` or `:warped` triangle design
-- `style=triangular`: band shape, see [`auditory_fbank`](@ref)
+- `style=Triangular`: band shape, see [`auditory_fbank`](@ref)
 - `bins_per_octave=12`: for `scale=octave`
 - `freqrange::FreqRange=(0, sr÷2)`
 
 # Examples
 ```julia
-stft = Stft(audio; winsize=512, winstep=256, type=hamming)
+stft = Stft(audio; winsize=512, winstep=256, type=Hamming)
 mel  = MelSpec(stft; nbands=32, scale=slaney, freqrange=(100, 8000))
 
 cwt  = Cwt(audio; winsize=512, winstep=256)

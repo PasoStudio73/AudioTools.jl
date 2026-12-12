@@ -3,7 +3,7 @@
 # ---------------------------------------------------------------------------------------- #
 struct FramesSetup{T<:AbstractFloat} <: AbstractSetup
     sr::Int
-    type::Base.Callable
+    type::Type{<:AbstractWindow}
     winsize::Int
     winstep::Int
     norm::Bool
@@ -46,9 +46,9 @@ Multi-channel audio is averaged to mono when it is loaded ([`load`](@ref)).
 # Keyword Arguments
 - `winsize::Int`: frame length in samples (default 256 for `sr ≤ 8000`, else 512)
 - `winstep::Int`: hop in samples (default `winsize ÷ 2`)
-- `type::Base.Callable=hanning`: window function, one of `rect`, `hanning`,
-  `hamming`, `cosine`, `lanczos`, `triang`, `bartlett`, `bartlett_hann`,
-  `blackman`, `povey`
+- `type=Hanning`: window type, one of `Rect`, `Hanning`, `Hamming`, `Cosine`,
+  `Lanczos`, `Triang`, `Bartlett`, `BartlettHann`, `Blackman`, `Povey`, `Point`,
+  `Bohman`, `Kaiser`, `Gauss` (see [`make_window`](@ref))
 - `periodic::Bool=true`: periodic (DFT-even) window, MATLAB's `"periodic"`;
   `false` gives the symmetric window
 - `center::Bool=false`: pad the signal by `winsize ÷ 2` on both sides so that
@@ -69,20 +69,20 @@ segment shorter than `winsize` is dropped (MATLAB behaviour) unless
 # Examples
 ```julia
 audio  = load("speech.wav"; sr=16000)
-frames = Frames(audio; winsize=512, winstep=256, type=hamming, periodic=true)
+frames = Frames(audio; winsize=512, winstep=256, type=Hamming, periodic=true)
 length(frames)        # number of frames
 get_data(frames)      # 512 × nframes matrix
 get_window(frames)    # the Hamming window as a Vector{Float32}
 
 # Kaldi-style framing
-frames = Frames(audio; winsize=400, winstep=160, type=povey, periodic=false,
+frames = Frames(audio; winsize=400, winstep=160, type=Povey, periodic=false,
                 preemph=0.97, dc_removal=true)
 ```
 """
 function Frames(
     data::Vector{T},
     sr::Int;
-    type::Base.Callable=hanning,
+    type::Type{<:AbstractWindow}=Hanning,
     winsize::Int=sr ≤ 8000 ? 256 : 512,
     winstep::Int=winsize ÷ 2,
     norm::Bool=false,

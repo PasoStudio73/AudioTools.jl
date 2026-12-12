@@ -1,18 +1,18 @@
 # ---------------------------------------------------------------------------------------- #
 #                                      energy source                                       #
 # ---------------------------------------------------------------------------------------- #
-# Energy sources are singleton types passed as `energy=` to `Mfcc` / `Gtcc`; they select
-# the `energy_vec` method that produces one energy value per frame.
+# Energy sources are singleton types passed as `energy_source=` to `Mfcc` / `Gtcc`;
+# they select the `energy_vec` method that produces one energy value per frame.
 """
     RawEnergy <: AbstractEnergySource
 
 Energy source that uses the energy of the raw signal, `sum(x.^2)` per frame,
 computed after DC removal and before pre-emphasis and windowing
-(HTK `RAWENERGY=T`, Kaldi `raw_energy=true`). Default `energy` of
+(HTK `RAWENERGY=T`, Kaldi `raw_energy=true`). Default `energy_source` of
 [`Mfcc`](@ref Mfcc(::AbstractSpectrogram)).
 
 ```julia
-mfcc = Mfcc(mel; energy=RawEnergy, energy_mode=Append)
+mfcc = Mfcc(mel; energy_source=RawEnergy, energy_mode=Append)
 ```
 """
 struct RawEnergy <: AbstractEnergySource end
@@ -25,7 +25,7 @@ Energy source that sums the bins of the front-end spectrum (the
 (python_speech_features `appendEnergy`).
 
 ```julia
-mfcc = Mfcc(mel; energy=SpecEnergy, energy_mode=Replace)
+mfcc = Mfcc(mel; energy_source=SpecEnergy, energy_mode=Replace)
 ```
 """
 struct SpecEnergy <: AbstractEnergySource end

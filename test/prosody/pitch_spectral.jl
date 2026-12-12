@@ -45,9 +45,9 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
             @test p64 isa PitchTrack{Float64}
         end
         inner = inner_frames(length(h32), 512, 1024)
-        p = PitchTrack(h32, sr, Hps; harmonics=3, wintype=hanning, winsize=1024, winstep=512)
+        p = PitchTrack(h32, sr, Hps; harmonics=3, wintype=Hanning, winsize=1024, winstep=512)
         @test all(isapprox.(p.f0[inner], 220; atol=2))
-        @test p.info.harmonics == 3 && p.info.wintype === hanning
+        @test p.info.harmonics == 3 && p.info.wintype === Hanning
         # PEF with custom filter parameters on a pure tone (estimator only)
         p = PitchTrack(x32, sr, Pef; alpha=5, beta=0.6, gamma=1.6, winsize=1024,
             winstep=512, voicing_thresh=0)
@@ -107,7 +107,7 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
             @test_throws ArgumentError PitchTrack(x, sr, A; pitchrange=(50, sr ÷ 2))
             @test_throws ArgumentError PitchTrack(x, sr, A; winstep=0)
             @test_throws ArgumentError PitchTrack(x, sr, A; voicing_thresh=1.5)
-            @test_throws ArgumentError PitchTrack(x, sr, A; wintype=sin)
+            @test_throws TypeError PitchTrack(x, sr, A; wintype=sin)
         end
         @test_throws ArgumentError PitchTrack(x, sr, Hps; harmonics=0)
         @test_throws ArgumentError PitchTrack(x, sr, Lhs; harmonics=0)
@@ -147,7 +147,7 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
             @test (@inferred AT._calc_pitch(A, x, sr; pitchrange=(60, 300))) isa
                 PitchTrack{eltype(x)}
         end
-        @test (@inferred AT._calc_pitch(Hps, x32, sr; harmonics=3, wintype=hanning)) isa
+        @test (@inferred AT._calc_pitch(Hps, x32, sr; harmonics=3, wintype=Hanning)) isa
             PitchTrack{Float32}
     end
 end

@@ -33,7 +33,7 @@ keyword of the same name in [`Mfcc`](@ref Mfcc(::AbstractSpectrogram)).
 Read the parameters with the getters [`get_sr`](@ref), [`get_ncoeffs`](@ref),
 `get_rect`, `get_dither`, `get_floor`, `get_dct`, `get_lifter`,
 `get_lifter_offset`, `get_first`, `get_energy_source`,
-[`get_energy_mode`](@ref), `get_energy_floor` and `get_top_db`.
+`get_energy_mode`, `get_energy_floor` and `get_top_db`.
 
     MfccSetup{T}(sr; ncoeffs, kwargs...)
 
@@ -114,40 +114,52 @@ end
 #                                      mfcc structs                                        #
 # ---------------------------------------------------------------------------------------- #
 """
-    Mfcc{F,T} <: AbstractCepstrum{T}
+    Mfcc{T,S} <: AbstractCepstrum{T}
 
-Mel-frequency cepstral coefficients (MATLAB's `mfcc` / `cepstralCoefficients`).
-`F` is the type of the band spectrogram they were computed from, usually a
-[`MelSpec`](@ref) or [`BarkSpec`](@ref).
+Mel-frequency cepstral coefficients (MATLAB's `mfcc` / `cepstralCoefficients`),
+the cepstrum of a band spectrogram. Build one with
+[`Mfcc(bands; kwargs...)`](@ref Mfcc(::AbstractSpectrogram)).
+
+# Type parameters
+- `T<:AbstractFloat`: element type of the coefficients
+- `S<:AbstractSpectrogram`: type of the band spectrogram the coefficients were
+  computed from, usually a [`MelSpec`](@ref) or [`BarkSpec`](@ref)
 
 # Fields
 - `bands::Matrix{T}`: the coefficients, stored as `ncoeffs x frames`; with an
-  energy mode of `Append` or `Prepend` there is one extra row
-- `parent::F`: the band spectrogram they were computed from
+  energy mode of [`Append`](@ref) or [`Prepend`](@ref) there is one extra row
+  (last or first, respectively) holding the log energy
+- `parent::S`: the band spectrogram they were computed from
 - `setup::MfccSetup`: the parameters used, see [`MfccSetup`](@ref)
 
-Use [`get_data`](@ref) for the `frames x ncoeffs` (MATLAB) orientation and
-[`get_spec`](@ref) for the stored one. Build one with
-[`Mfcc(bands; kwargs...)`](@ref Mfcc(::AbstractSpectrogram)).
+# Accessors
+- [`get_data`](@ref): coefficients as `frames x ncoeffs` (MATLAB orientation),
+  a lazy transpose
+- [`get_spec`](@ref): the stored `ncoeffs x frames` matrix
+- [`get_ncoeffs`](@ref): rows per frame, energy row included
+- [`get_setup`](@ref), [`get_sr`](@ref), `get_parent`: parameters, sample rate
+  and source spectrogram
+
+See also [`Gtcc`](@ref), the same cepstrum computed from an [`ErbSpec`](@ref).
 """
-struct Mfcc{F,T<:AbstractFloat} <: AbstractCepstrum{T}
+struct Mfcc{T<:AbstractFloat, S<:AbstractSpectrogram} <: AbstractCepstrum{T}
     bands::Matrix{T}
-    parent::F
-    setup::MfccSetup
+    parent::S
+    setup::MfccSetup{T}
 end
 
 """
-    Gtcc{F,T} <: AbstractCepstrum{T}
+    Gtcc{T,S} <: AbstractCepstrum{T}
 
 Gammatone cepstral coefficients (MATLAB's `gtcc`), the cepstrum of an
 [`ErbSpec`](@ref). Same layout and fields as [`Mfcc`](@ref): `bands` is
 `ncoeffs x frames`, `parent` is the `ErbSpec` and `setup` an
 [`MfccSetup`](@ref). Build one with [`Gtcc(erb; kwargs...)`](@ref Gtcc(::ErbSpec)).
 """
-struct Gtcc{F,T<:AbstractFloat} <: AbstractCepstrum{T}
+struct Gtcc{T<:AbstractFloat, S<:AbstractSpectrogram} <: AbstractCepstrum{T}
     bands::Matrix{T}
-    parent::F
-    setup::MfccSetup
+    parent::S
+    setup::MfccSetup{T}
 end
 
 """
@@ -160,7 +172,8 @@ which the published MFCC variants differ is a keyword, see the
 
 The bands are floored, rectified, optionally clipped to a dynamic range,
 transformed with a DCT matrix, cut to `ncoeffs` coefficients starting at
-index `first`, liftered and combined with a natural-log energy term.
+index `first`, liftered and, unless `energy_mode=NoEnergy`, combined with
+a natural-log energy term.
 
 # Keyword Arguments
 - `ncoeffs::Int=nbands ÷ 2`: number of DCT coefficients kept
@@ -191,14 +204,14 @@ index `first`, liftered and combined with a natural-log energy term.
 # Examples
 ```julia
 mel  = MelSpec(stft; nbands=32)
-mfcc = Mfcc(mel; ncoeffs=13, rect=Mlog, energy_mode=NoEnergy)              # MATLAB
+mfcc = Mfcc(mel; ncoeffs=13, rect=Mlog, energy_mode=NoEnergy)              # MATLAB, LogEnergy="Ignore"
 mfcc = Mfcc(mel; ncoeffs=13, rect=Nlog, lifter=22, energy_mode=Replace)    # Kaldi-like
 mfcc = Mfcc(mel; ncoeffs=12, first=1, rect=Nlog, dct=HtkDct, lifter=22)    # HTK-like
 ```
 """
 function Mfcc(bands::AbstractSpectrogram{T}; kwargs...) where {T<:AbstractFloat}
     coeffs, setup = cepstrum(bands; kwargs...)
-    Mfcc{typeof(bands),eltype(bands)}(coeffs, bands, setup)
+    Mfcc{T,typeof(bands)}(coeffs, bands, setup)
 end
 
 """
@@ -212,9 +225,9 @@ keywords.
 `ArgumentError` if the input is not an `ErbSpec`, or for the same invalid
 keywords as [`Mfcc`](@ref).
 """
-function Gtcc(erb::ErbSpec; kwargs...)
+function Gtcc(erb::ErbSpec{S,B,T}; kwargs...) where {S,B,T<:AbstractFloat}
     coeffs, setup = cepstrum(erb; kwargs...)
-    Gtcc{typeof(erb),eltype(erb)}(coeffs, erb, setup)
+    Gtcc{T,typeof(erb)}(coeffs, erb, setup)
 end
 
 # any other spectrogram: point the user to `Mfcc` instead of a MethodError
@@ -228,8 +241,8 @@ end
 # ---------------------------------------------------------------------------------------- #
 #                                          methods                                         #
 # ---------------------------------------------------------------------------------------- #
-Base.eltype(::Mfcc{F,T}) where {F,T} = T
-Base.eltype(::Gtcc{F,T}) where {F,T} = T
+Base.eltype(::Mfcc{T}) where T = T
+Base.eltype(::Gtcc{T}) where T = T
 
 """
     get_data(m::AbstractCepstrum) -> AbstractMatrix
@@ -240,9 +253,9 @@ transpose of the stored matrix, not a copy.
 @inline get_data(m::AbstractCepstrum)   = m.bands'
 
 # stored `ncoeffs x frames` matrix, parameters, sample rate and source spectrogram
-@inline get_spec(m::AbstractCepstrum)   = m.bands
-@inline get_setup(m::AbstractCepstrum)  = m.setup
-@inline get_sr(m::AbstractCepstrum)     = get_sr(m.setup)
+@inline get_spec(m::AbstractCepstrum) = m.bands
+@inline get_setup(m::AbstractCepstrum) = m.setup
+@inline get_sr(m::AbstractCepstrum) = get_sr(m.setup)
 @inline get_parent(m::AbstractCepstrum) = m.parent
 
 """
@@ -258,15 +271,13 @@ alone (`get_ncoeffs(get_setup(m))`).
 #                                         base show                                        #
 # ---------------------------------------------------------------------------------------- #
 # compact one-line form, used inside containers and by `print`
-function Base.show(io::IO, m::Mfcc{F,T}) where {F,T}
+function Base.show(io::IO, m::Mfcc{T,S}) where {T,S}
     nc, nfeats = size(m.bands)
-    print(io, "Mfcc{$(nameof(F)),$T}(
-        $nfeats frames x $nc coeffs, rect=$(get_rect(m.setup)))")
+    print(io, "Mfcc{$(nameof(S)),$T}($nfeats frames x $nc coeffs, rect=$(get_rect(m.setup)))")
 end
-function Base.show(io::IO, m::Gtcc{F,T}) where {F,T}
+function Base.show(io::IO, m::Gtcc{T,S}) where {T,S}
     nc, nfeats = size(m.bands)
-    print(io, "Gtcc{$(nameof(F)),$T}(
-        $nfeats frames x $nc coeffs, rect=$(get_rect(m.setup)))")
+    print(io, "Gtcc{$(nameof(S)),$T}($nfeats frames x $nc coeffs, rect=$(get_rect(m.setup)))")
 end
 
 # multi-line form shown at the REPL; lifter and energy lines appear only when in use
@@ -285,10 +296,10 @@ function show_cepstrum(io::IO, name::String, m::AbstractCepstrum)
         println(io, "  Energy:        $(get_energy_source(i)) ($(get_energy_mode(i)))")
     print(io,   "  Dither:        $(get_dither(i))")
 end
-Base.show(io::IO, ::MIME"text/plain", m::Mfcc{F,T}) where {F,T} =
-    show_cepstrum(io, "Mfcc{$(nameof(F)),$T}", m)
-Base.show(io::IO, ::MIME"text/plain", m::Gtcc{F,T}) where {F,T} =
-    show_cepstrum(io, "Gtcc{$(nameof(F)),$T}", m)
+Base.show(io::IO, ::MIME"text/plain", m::Mfcc{S,T}) where {S,T} =
+    show_cepstrum(io, "Mfcc{$(nameof(S)),$T}", m)
+Base.show(io::IO, ::MIME"text/plain", m::Gtcc{S,T}) where {S,T} =
+    show_cepstrum(io, "Gtcc{$(nameof(S)),$T}", m)
 
 # ---------------------------------------------------------------------------------------- #
 #                                         cepstrum                                         #

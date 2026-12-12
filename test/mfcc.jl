@@ -36,7 +36,7 @@ ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
 @testset "mfcc" begin
     @testset "struct and getters" begin
         m = Mfcc(mel; ncoeffs, energy_mode=NoEnergy)
-        @test m isa Mfcc{typeof(mel),T}
+        @test m isa Mfcc{T,typeof(mel)}
         @test m isa AudioTools.AbstractCepstrum{T}
         @test eltype(m) == T
         @test size(get_spec(m)) == (ncoeffs, nframes)

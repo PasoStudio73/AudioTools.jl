@@ -11,7 +11,7 @@ struct PefSetup{T<:AbstractFloat} <: AbstractSetup
     pitchrange::Tuple{Int,Int}
     winstep::Int
     winsize::Int
-    wintype::Base.Callable
+    wintype::Type{<:AbstractWindow}
     cutoff::T
     alpha::T
     beta::T
@@ -23,7 +23,7 @@ struct PefSetup{T<:AbstractFloat} <: AbstractSetup
         pitchrange::Tuple{Int,Int},
         winstep::Int,
         winsize::Int,
-        wintype::Base.Callable,
+        wintype::Type{<:AbstractWindow},
         cutoff::Real,
         alpha::Real,
         beta::Real,
@@ -180,7 +180,7 @@ Frame `k` is centred on sample `1 + (k - 1) * winstep`.
   `pitchrange[2] < sr / 2`).
 * `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
 * `winsize`: frame length `N` in samples (64 ms, at least two periods of `pitchrange[1]`).
-* `wintype = hamming`: analysis window function.
+* `wintype = Hamming`: analysis window type, see [`make_window`](@ref).
 * `cutoff = 4000`: upper frequency of the log grid in Hz (at least `pitchrange[2]`, at
   most `sr / 2 - 1`).
 * `alpha = 10`, `beta = 0.5`, `gamma = 1.8`: filter span, start and peak
@@ -194,7 +194,7 @@ function _calc_pitch(
     pitchrange::Tuple{Int,Int}=(50, 400),
     winstep::Int=round(Int, 0.01 * sr),
     winsize::Int=_default_window(sr, pitchrange[1]),
-    wintype::Base.Callable=hamming,
+    wintype::Type{<:AbstractWindow}=Hamming,
     cutoff::Real=4000,
     alpha::Real=10,
     beta::Real=0.5,

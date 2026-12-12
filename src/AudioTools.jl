@@ -3,8 +3,6 @@ module AudioTools
 # ---------------------------------------------------------------------------------------- #
 #                                 audio related packages                                   #
 # ---------------------------------------------------------------------------------------- #
-using Reexport
-
 using FFTW: plan_rfft, plan_brfft
 using DSP
 using LinearAlgebra: mul!, LAPACK
@@ -14,10 +12,6 @@ using Statistics: mean, std, median
 using libsndfile_jll: libsndfile
 using mpg123_jll: libmpg123
 
-# reexport DSP's window functions
-@reexport using DSP: rect, hanning, hamming, cosine, lanczos, triang
-@reexport using DSP: bartlett, bartlett_hann, blackman
-
 # ---------------------------------------------------------------------------------------- #
 #                                     abstract types                                       #
 # ---------------------------------------------------------------------------------------- #
@@ -26,8 +20,12 @@ abstract type AbstractSetup end
 abstract type AbstractAudioFile end
 abstract type AbstractFrame end
 
+abstract type AbstractWindow end
+
 abstract type AbstractAudioSpectrum{T<:AbstractFloat} end
 abstract type AbstractSpectrogram{T<:AbstractFloat} <: AbstractAudioSpectrum{T} end
+
+abstract type AbstractScale end
 
 abstract type AbstractFBank end
 
@@ -73,7 +71,7 @@ Lower and upper bound of a [`FreqRange`](@ref), or of any `(low, high)` real tup
 (e.g. a frequency range mapped to a perceptual scale).
 """
 get_low(fr::Tuple{T,T}) where {T<:Real} = fr[1]
-get_hi(fr::Tuple{T,T}) where {T<:Real}  = fr[2]
+get_hi(fr::Tuple{T,T}) where {T<:Real} = fr[2]
 
 export FreqRange, get_low, get_hi
 
@@ -90,7 +88,9 @@ include("audio/libsndfile.jl")
 include("audio/mpg123.jl")
 include("audio/audiofile.jl")
 
-export Frames, povey, make_window
+export Rect, Hanning, Hamming, Cosine, Lanczos, Triang, Bartlett, BartlettHann
+export Blackman, Povey, Point, Bohman, Kaiser, Gauss
+export Frames, make_window
 export get_size, get_step
 include("windows.jl")
 include("frames.jl")
@@ -105,7 +105,7 @@ include("stft/lin_spec.jl")
 export FBank
 # export htk, slaney, bark, linspace, erb, octave, logspace
 # export area, bandwidth, none_norm
-# export triangular, etsi, point, bohman, kaiser, gauss
+# export Triangular, Etsi
 # export auditory_fbank, gammatone_fbank
 include("stft/fbank.jl")
 

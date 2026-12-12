@@ -11,7 +11,7 @@ struct LhsSetup{T<:AbstractFloat} <: AbstractSetup
     pitchrange::Tuple{Int,Int}
     winstep::Int
     winsize::Int
-    wintype::Base.Callable
+    wintype::Type{<:AbstractWindow}
     harmonics::Int
     voicing_thresh::T
 
@@ -20,7 +20,7 @@ struct LhsSetup{T<:AbstractFloat} <: AbstractSetup
         pitchrange::Tuple{Int,Int},
         winstep::Int,
         winsize::Int,
-        wintype::Base.Callable,
+        wintype::Type{<:AbstractWindow},
         harmonics::Int,
         voicing_thresh::Real
     ) where {T<:AbstractFloat}
@@ -115,7 +115,7 @@ Frame `k` is centred on sample `1 + (k - 1) * winstep`.
 * `pitchrange = (50, 400)`: f0 search range in Hz (integers; `pitchrange[2] < sr / 2`).
 * `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
 * `winsize`: frame length in samples (64 ms, at least two periods of `pitchrange[1]`).
-* `wintype = hamming`: analysis window function.
+* `wintype = Hamming`: analysis window type, see [`make_window`](@ref).
 * `harmonics = 5`: number of harmonics in the sum (clamped so that every
   harmonic of `pitchrange[2]` stays below the Nyquist frequency).
 * `voicing_thresh = 0.5`: minimum voicing strength of a voiced frame.
@@ -127,7 +127,7 @@ function _calc_pitch(
     pitchrange::Tuple{Int,Int}=(50, 400),
     winstep::Int=round(Int, 0.01 * sr),
     winsize::Int=_default_window(sr, pitchrange[1]),
-    wintype::Base.Callable=hamming,
+    wintype::Type{<:AbstractWindow}=Hamming,
     harmonics::Int=5,
     voicing_thresh::Real=0.5
 ) where {T<:AbstractFloat}

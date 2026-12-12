@@ -37,12 +37,12 @@ spectral_features(audio, audio_setup)
 # 3.265 ms (941 allocations: 3.56 MiB)
 # 3.197 ms (941 allocations: 3.56 MiB)
 
-# stft = Stft(
-#     audio;
-#     winsize=get_winsize(audio_setup),
-#     winstep=get_winstep(audio_setup),
-#     nfft=get_nfft(audio_setup)
-# )
+stft = Stft(
+    audio;
+    winsize=get_winsize(audio_setup),
+    winstep=get_winstep(audio_setup),
+    nfft=get_nfft(audio_setup)
+)
 
 # bands = get_filterbank(audio_setup)(
 #     stft;
@@ -51,3 +51,8 @@ spectral_features(audio, audio_setup)
 # )
 
 # @btime AudioTools.cepstrum(bands; ncoeffs=20);
+
+AudioTools.auditory_fbank(stft)
+# 20.219 μs (791 allocations: 83.89 KiB)
+# 20.647 μs (792 allocations: 83.91 KiB)
+# 20.976 μs (792 allocations: 83.91 KiB)
