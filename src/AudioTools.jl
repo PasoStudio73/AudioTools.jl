@@ -26,6 +26,7 @@ abstract type AbstractAudioSpectrum{T<:AbstractFloat} end
 abstract type AbstractSpectrogram{T<:AbstractFloat} <: AbstractAudioSpectrum{T} end
 
 abstract type AbstractScale end
+abstract type AbstractNormalization end
 
 abstract type AbstractFBank end
 
@@ -104,6 +105,8 @@ include("stft/lin_spec.jl")
 
 export Htk, Slaney, Bark, Erb, LinSpace, LogSpace, Octave
 include("stft/utils/scale.jl")
+export Bandwidth, Area, NoNorm
+include("stft/utils/norm.jl")
 
 export FBank
 # export htk, slaney, bark, linspace, erb, octave, logspace
@@ -130,7 +133,7 @@ export Delta
 include("stft/delta.jl")
 
 export Centroid, Crest, Decrease, Entropy, Flatness, Flux
-export Kurtosis, Rolloff, Skewness, Slope, Spread, Bandwidth
+export Kurtosis, Rolloff, Skewness, Slope, Spread, BandwidthSpec
 include("stft/spectral.jl")
 
 export Chroma, ChromaFBank, chroma_fbank, hz_to_octs

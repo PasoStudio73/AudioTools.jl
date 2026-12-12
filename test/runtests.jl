@@ -6,9 +6,11 @@ println("Julia version: ", VERSION)
 test_suites = [
     ("Audio I/O", "audio.jl"),
     ("Windows", "windows.jl"),
+    ("Scales", "utils/scale.jl"),
+    ("Normalization", "utils/norm.jl"),
     ("Frames", "frames.jl"),
     ("STFT", "stft.jl"),
-    # ("FilterBanks", ["fbank.jl",]),
+    ("FilterBanks", ["utils/scale.jl", "fbank.jl",]),
     ("Lin Spec", "lin_spec.jl"),
     ("Pitch", ["prosody/pitch_timedomain.jl", "prosody/pitch_spectral.jl", 
         "prosody/rapt.jl", "prosody/voice.jl", "prosody/rhythm.jl"]),

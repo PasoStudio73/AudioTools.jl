@@ -4,11 +4,12 @@
 # The linspace, ERB, octave and log scales and the window filter styles are
 # ported from audioFlux's filterbank/ (MIT licence, Copyright (c) 2023
 # libAudioFlux).
-struct FBankSetup{T<:AbstractFloat,S<:AbstractScale,W<:AbstractWindow} <: AbstractSetup
+struct FBankSetup{T<:AbstractFloat,S<:AbstractScale} <: AbstractSetup
     sr::Int
     nbands::Int
-    norm::Base.Callable # bandwidth, area, none_norm
+    norm::Type{<:AbstractNormalization}
     domain::Symbol # :linear, :warped
+    window::Type{<:AbstractWindow}
     freqrange::FreqRange
     bins_per_octave::Int
 
@@ -16,17 +17,18 @@ struct FBankSetup{T<:AbstractFloat,S<:AbstractScale,W<:AbstractWindow} <: Abstra
         sr::Int;
         nbands::Int=26,
         scale::Type{<:AbstractScale}=Htk,
-        norm::Function=bandwidth,
+        norm::Type{<:AbstractNormalization}=Bandwidth,
         domain::Symbol=:linear,
-        freqrange::FreqRange=(0, sr÷2),
         window::Type{<:AbstractWindow}=Bartlett,
+        freqrange::FreqRange=(0, sr÷2),
         bins_per_octave::Int=12,
     ) where {T<:AbstractFloat}
-    new{T,scale,window}(
+    new{T,scale}(
         sr,
         nbands,
         norm,
         domain,
+        window,
         freqrange,
         bins_per_octave,
     )

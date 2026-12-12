@@ -1,210 +1,190 @@
 # ---------------------------------------------------------------------------------------- #
-#                         scale convertions                          #
+#                                    frequency scales                                      #
 # ---------------------------------------------------------------------------------------- #
+# Scale types are singletons passed as a type (`Htk`, not `Htk()`), like the window,
+# rectifier and DCT types. Every scale defines a pair of scalar maps:
+#   warp(S, f)   Hz → scale units
+#   unwarp(S, m) scale units → Hz, the inverse of `warp`
+# and `band_edges` places the bands from them: evenly spaced in scale units,
+# mapped back to Hz. Broadcast the maps over arrays: `warp.(Htk, freqs)`.
+#
+# The freqrange convention depends on the scale:
+#   Htk, Slaney, Bark, Erb   freqrange gives the two outer band edges
+#   LinSpace, LogSpace       freqrange gives the first and last band centre (audioFlux),
+#                            the outer edges are one band step beyond
+#   Octave                   only the low end is used (rounded to the nearest bin)
+#
+# LinSpace, LogSpace, Erb and Octave follow audioFlux's
+# src/filterbank/auditory_filterBank.c (MIT licence, Copyright (c) 2023 libAudioFlux).
+
+"""
+    Htk <: AbstractScale
+
+HTK mel scale, `m = 2595 log10(1 + f/700)` (MATLAB's `"oshaughnessy"`, librosa's
+`htk=True`). The frequency range gives the outer band edges.
+"""
 struct Htk <: AbstractScale end
+
+"""
+    Slaney <: AbstractScale
+
+Slaney's mel scale (Auditory Toolbox): linear below 1 kHz, `m = 3f/200`, and
+logarithmic above, `m = 15 + 27 ln(f/1000) / ln(6.4)`. librosa's default and
+MATLAB's `"slaney"`. The frequency range gives the outer band edges.
+"""
 struct Slaney <: AbstractScale end
+
+"""
+    Bark <: AbstractScale
+
+Traunmüller's bark scale, `z = 26.81f/(1960 + f) - 0.53`, with the corrections
+`z + 0.15(2 - z)` below 2 bark and `z + 0.22(z - 20.1)` above 20.1 bark
+(MATLAB's `hz2bark`). Used by [`BarkSpec`](@ref). The frequency range gives the
+outer band edges.
+"""
 struct Bark <: AbstractScale end
+
+"""
+    Erb <: AbstractScale
+
+Glasberg–Moore ERB-rate scale, `e = 21.3654 log10(1 + 0.004368f)` (audioFlux `ERB`).
+It places triangular or window-shaped bands; [`ErbSpec`](@ref) uses gammatone
+filters instead. The frequency range gives the outer band edges.
+"""
 struct Erb <: AbstractScale end
+
+"""
+    LinSpace <: AbstractScale
+
+Linearly spaced bands (audioFlux `LINSPACE`). The frequency range gives the first
+and last band *centre*; the outer edges are one band step beyond. Needs at least
+2 bands.
+"""
 struct LinSpace <: AbstractScale end
+
+"""
+    LogSpace <: AbstractScale
+
+Geometrically spaced bands, evenly spaced in `log2(f/440)` (audioFlux `LOG`). The
+frequency range gives the first and last band *centre*; the outer edges are one
+band step beyond. Needs a positive low frequency and at least 2 bands.
+"""
 struct LogSpace <: AbstractScale end
-struct Octave{b} <: AbstractScale end
+
+"""
+    Octave{B} <: AbstractScale
+
+Musical scale with `B` bands per octave anchored on 440 Hz, `m = B log2(f/440)`
+(audioFlux `OCTAVE`, the grid of a constant-Q transform; `Octave` alone: `B = 12`,
+semitones). The low end of the frequency range is rounded to the nearest bin and
+`nbands` consecutive bins follow; the high end is ignored. `B` must be an integer
+in `4:48`, and the low frequency positive.
+
+```julia
+fb = auditory_fbank(16000; scale=Octave, freqrange=(55, 8000), nbands=84)      # semitones
+fb = auditory_fbank(16000; scale=Octave{24}, freqrange=(55, 8000), nbands=96)  # quarter
+```
+"""
+struct Octave{B} <: AbstractScale end
 
 # ---------------------------------------------------------------------------------------- #
-#                         scale convertions functions                          #
+#                                   warp and unwarp                                        #
 # ---------------------------------------------------------------------------------------- #
-"""
-    htk
+# Scalar maps between Hz and scale units. They keep the float type of their argument
+# (constants are converted to it), so `warp.(Htk, x)` of a Vector{Float32} is a
+# Vector{Float32}. An integer argument is converted to Float64.
+warp(S::Type{<:AbstractScale}, f::Integer) = warp(S, float(f))
+unwarp(S::Type{<:AbstractScale}, m::Integer) = unwarp(S, float(m))
 
-Mel scale of HTK, `2595 log10(1 + f/700)` (MATLAB's `"oshaughnessy"`).
-Pass as `scale=htk` to [`auditory_fbank`](@ref) or [`MelSpec`](@ref).
-`htk(T, freqrange, nbands)` returns the `nbands + 2` band edges in Hz;
-`htk(hz)` maps frequencies to mel.
-"""
-function band_edges(
-    ::Type{Htk},
-    ::Type{T},
-    hz::FreqRange,
-    nbands::Int
-) where {T<:AbstractFloat}
-    melrange = @. 2595 * log10(1 + T.(hz) / 700)
-    melvec = LinRange(get_low(melrange), get_hi(melrange), nbands + 2)  
-    return @. 700 * (exp10(melvec / 2595) - 1)
+warp(::Type{Htk}, f::T) where {T<:AbstractFloat} = 2595 * log10(1 + f / 700)
+unwarp(::Type{Htk}, m::T) where {T<:AbstractFloat} = 700 * (exp10(m / 2595) - 1)
+
+# linear part 3f/200 below 1 kHz (= 15 mel), logarithmic with step ln(6.4)/27 above
+warp(::Type{Slaney}, f::T) where {T<:AbstractFloat} =
+    f < 1000 ? 3f / 200 : 15 + log(f / 1000) / T(log(6.4) / 27)
+unwarp(::Type{Slaney}, m::T) where {T<:AbstractFloat} =
+    m < 15 ? 200m / 3 : 1000 * exp(T(log(6.4) / 27) * (m - 15))
+
+function warp(::Type{Bark}, f::T) where {T<:AbstractFloat}
+    z = T(26.81) * f / (1960 + f) - T(0.53)
+    z < 2 && return z + T(0.15) * (2 - z)
+    z > T(20.1) && return z + T(0.22) * (z - T(20.1))
+    return z
+end
+function unwarp(::Type{Bark}, z::T) where {T<:AbstractFloat}
+    # undo the corrections: below 2 bark z = 0.85z₀ + 0.3, above 20.1 z = 1.22z₀ - 4.422
+    z = z < 2 ? (z - T(0.3)) / T(0.85) : z > T(20.1) ? (z + T(4.422)) / T(1.22) : z
+    return 1960 * (z + T(0.53)) / (T(26.28) - z)
 end
 
-"""
-    slaney
+warp(::Type{Erb}, f::T) where {T<:AbstractFloat} = T(21.3654) * log10(1 + T(0.004368) * f)
+unwarp(::Type{Erb}, e::T) where {T<:AbstractFloat} =
+    (exp10(e / T(21.3654)) - 1) / T(0.004368)
 
-Slaney's mel scale (linear below 1 kHz, logarithmic above; librosa's
-default, MATLAB's `"slaney"`). Pass as `scale=slaney`. Same call forms as
-[`htk`](@ref).
-"""
+warp(::Type{LinSpace}, f::T) where {T<:AbstractFloat} = f
+unwarp(::Type{LinSpace}, f::T) where {T<:AbstractFloat} = f
+
+warp(::Type{LogSpace}, f::T) where {T<:AbstractFloat} = log2(f / 440)
+unwarp(::Type{LogSpace}, m::T) where {T<:AbstractFloat} = 440 * exp2(m)
+
+# bare `Octave`: 12 bins per octave
+warp(::Type{Octave}, f::T) where {T<:AbstractFloat} = warp(Octave{12}, f)
+unwarp(::Type{Octave}, m::T) where {T<:AbstractFloat} = unwarp(Octave{12}, m)
+warp(::Type{Octave{B}}, f::T) where {B,T<:AbstractFloat} = B * log2(f / 440)
+unwarp(::Type{Octave{B}}, m::T) where {B,T<:AbstractFloat} = 440 * exp2(m / B)
+
+# ---------------------------------------------------------------------------------------- #
+#                                       band edges                                         #
+# ---------------------------------------------------------------------------------------- #
+# band_edges(S, T, freqrange, nbands) -> Vector{T}
+# The nbands + 2 band edges in Hz: edge k+1 is the centre of band k, edges k and k+2
+# its lower and upper limits. Computed in Float64, returned as T.
+
+# outer edges given (Htk, Slaney, Bark, Erb): nbands + 2 points evenly spaced in
+# scale units between the two ends of the range
 function band_edges(
-    ::Type{Slaney},
+    S::Type{<:AbstractScale},
     ::Type{T},
     hz::FreqRange,
     nbands::Int
 ) where {T<:AbstractFloat}
-    lin_step = T(200 / 3)
-    cp_mel = T(1000 / lin_step)
-    logstep = T(log(6.4) / 27)
-    hz_T = T.(hz)
-    melrange = @. ifelse(hz_T < 1000, hz_T / lin_step,
-        log(hz_T * T(0.001)) / logstep + cp_mel)
-    melvec = LinRange(get_low(melrange), get_hi(melrange), nbands + 2)
-    return @. ifelse(melvec < cp_mel, melvec * lin_step,
-        1000 * exp(logstep * (melvec - cp_mel)))
+    nbands ≥ 1 || throw(ArgumentError("nbands must be ≥ 1, got $nbands"))
+    lo, hi = warp(S, get_low(hz)), warp(S, get_hi(hz))
+    return T[unwarp(S, m) for m in range(lo, hi; length=nbands + 2)]
 end
 
-"""
-    bark
-
-Traunmüller's bark scale with the corrections below 2 and above 20.1 bark
-(MATLAB's `"bark"`). Used by [`BarkSpec`](@ref); same call forms as [`htk`](@ref).
-"""
+# first and last centre given (LinSpace, LogSpace): the range is extended by one
+# band step on each side
 function band_edges(
-    ::Type{Bark},
+    S::Type{<:Union{LinSpace,LogSpace}},
     ::Type{T},
     hz::FreqRange,
     nbands::Int
 ) where {T<:AbstractFloat}
-    bark_val = @. 26.81 * hz / (1960 + hz) - 0.53
-    barkrange = map(x -> x < 2 ?
-        0.85 * x + 0.3 :
-        x > 20.1 ?
-            1.22 * x - 4.422 :
-            x, bark_val
-    )
-    barkvec = LinRange(get_low(barkrange), get_hi(barkrange), nbands + 2)
-    # inverse of the Traunmüller corrections: (x - 0.3)/0.85 below 2 bark,
-    # (x + 4.422)/1.22 above 20.1 bark
-    bark2 = map(x -> x < 2 ?
-        (x - 0.3) / 0.85 :
-        x > 20.1 ?
-            (x + 0.22 * 20.1) / 1.22 :
-            x, barkvec
-    )
-    return @. T(1960 * (bark2 + 0.53) / (26.28 - bark2))
-end
-
-# The four scales below follow audioFlux (src/filterbank/auditory_filterBank.c).
-# For `linspace`, `octave` and `logspace` the frequency range gives the first
-# and last band *centre* (audioFlux's convention); the two outer edges are one
-# band step beyond. For `erb` the range gives the outer edges like `htk`.
-
-"""
-    erb
-
-Glasberg–Moore ERB-rate scale `21.3654 log10(1 + 0.004368 f)` used to place
-triangular (or window-shaped) filters (audioFlux `ERB`). Pass as `scale=erb`.
-[`ErbSpec`](@ref) uses gammatone filters instead; this scale gives the
-triangular variant. Same call forms as [`htk`](@ref).
-"""
-function band_edges(
-    ::Type{Erb},
-    ::Type{T},
-    hz::FreqRange,
-    nbands::Int
-) where {T<:AbstractFloat}
-    a = T(21.3654)
-    erbrange = @. a * log10(1 + T(hz) * T(0.004368))
-    erbvec = LinRange(get_low(erbrange), get_hi(erbrange), nbands + 2)
-    return @. (exp10(erbvec / a) - 1) / T(0.004368)
-end
-
-"""
-    linspace
-
-Linearly spaced band centres between the two ends of the frequency range
-(audioFlux `LINSPACE`). Pass as `scale=linspace` to [`auditory_fbank`](@ref)
-or [`MelSpec`](@ref). Same call forms as [`htk`](@ref).
-"""
-function band_edges(
-    ::Type{LinSpace},
-    ::Type{T},
-    hz::FreqRange,
-    nbands::Int
-) where {T<:AbstractFloat}
-    lo, hi = T(get_low(hz)), T(get_hi(hz))
-    nbands ≥ 2 || throw(ArgumentError("linspace needs at least 2 bands"))
+    nbands ≥ 2 || throw(ArgumentError("$(nameof(S)) needs at least 2 bands, got $nbands"))
+    S === LogSpace && get_low(hz) ≤ 0 && throw(ArgumentError(
+        "LogSpace needs a positive low frequency, got $(get_low(hz))"))
+    lo, hi = warp(S, get_low(hz)), warp(S, get_hi(hz))
     step = (hi - lo) / (nbands - 1)
-    return collect(LinRange(lo - step, hi + step, nbands + 2))
+    return T[unwarp(S, m) for m in range(lo - step, hi + step; length=nbands + 2)]
 end
 
-"""
-    logspace
+# Octave: consecutive bins from the one nearest to the low end, minus one for the
+# lower edge of the first band
+band_edges(::Type{Octave}, ::Type{T}, hz::FreqRange, nbands::Int) where {T<:AbstractFloat} =
+    band_edges(Octave{12}, T, hz, nbands)
 
-Geometrically spaced band centres between the two ends of the frequency
-range (audioFlux `LOG`). Pass as `scale=logspace`. Same call forms as
-[`htk`](@ref).
-"""
 function band_edges(
-    ::Type{LogSpace},
-    ::Type{T},
-    hz::FreqRange,
-    nbands::Int
-) where {T<:AbstractFloat}
-    get_low(hz) > 0 || throw(ArgumentError("the logspace scale needs a positive low frequency"))
-    nbands ≥ 2 || throw(ArgumentError("logspace needs at least 2 bands"))
-    lo, hi = log2(get_low(hz) / 440), log2(get_hi(hz) / 440)
-    step = (hi - lo) / (nbands - 1)
-    return T[440 * 2.0^v for v in LinRange(lo - step, hi + step, nbands + 2)]
-end
-
-"""
-    octave
-
-Musical scale with `bins_per_octave` bands per octave anchored on 440 Hz
-(audioFlux `OCTAVE`, the grid of a constant-Q transform): the low end of the
-frequency range is rounded to the nearest bin and `nbands` consecutive bins
-follow; the high end is ignored. Pass as `scale=octave` together with the
-`bins_per_octave` keyword of [`auditory_fbank`](@ref).
-"""
-function band_edges(
-    ::Type{Octave},
-    type::Type{T},
-    hz::FreqRange,
-    nbands::Int
-) where {T<:AbstractFloat}
-    band_edges(Octave{12}, type, hz, nbands)
-end
-function band_edges(
-    ::Type{Octave{B}},
+    S::Type{Octave{B}},
     ::Type{T},
     hz::FreqRange,
     nbands::Int
 ) where {B,T<:AbstractFloat}
-    get_low(hz) > 0 || throw(ArgumentError("the octave scale needs a positive low frequency"))
-    4 ≤ B ≤ 48 || throw(ArgumentError("B must be in 4:48, got $B"))
-    b = B
-    low = round(b * log2(get_low(hz) / 440)) - 1
-    return T[440 * 2.0^((low + k) / b) for k in 0:nbands+1]
+    B isa Integer && 4 ≤ B ≤ 48 || throw(ArgumentError(
+        "Octave{B} needs an integer B in 4:48, got $B"))
+    get_low(hz) > 0 || throw(ArgumentError(
+        "Octave needs a positive low frequency, got $(get_low(hz))"))
+    nbands ≥ 1 || throw(ArgumentError("nbands must be ≥ 1, got $nbands"))
+    first = round(warp(S, get_low(hz))) - 1
+    return T[unwarp(S, first + k) for k in 0:nbands+1]
 end
-
-
-
-
-
-# these functions are exclusively used in case of `domain = :warped`
-@inline warp(::Type{Htk}, hz::AbstractVector{T}) where {T<:AbstractFloat} =
-    @. 2595 * log10(1 + hz / 700)
-
-function warp(::Type{Slaney}, hz::AbstractVector{T}) where {T<:AbstractFloat}
-    lin_step = 200 / 3
-    return @. ifelse(hz < 1000, hz / lin_step,
-        log(hz * 0.001) / (log(6.4) / 27) + (1000 / lin_step))  
-end
-
-@inline warp(::Type{Bark}, hz::AbstractVector{T}) where {T<:AbstractFloat} =
-    @. 26.81 * hz / (1960 + hz) - 0.53
-
-
-@inline warp(::Type{LinSpace}, hz::AbstractVector{T}) where {T<:AbstractFloat} = hz
-
-
-@inline warp(::Type{Erb}, hz::AbstractVector{T}) where {T<:AbstractFloat} = @. 21.3654 * log10(1 + hz * 0.004368)
-
-@inline warp(::Type{Octave}, hz::AbstractVector{T}) where {T<:AbstractFloat} = warp{Octave{12}, hz}
-@inline warp(::Type{Octave{B}}, hz::AbstractVector{T}) where {B,T<:AbstractFloat} = @. B * log2(hz / 440)
-
-
-@inline warp(::Type{LogSpace}, hz::AbstractVector{T}) where {T<:AbstractFloat} = @. log2(hz / 440)

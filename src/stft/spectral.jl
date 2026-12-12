@@ -2,7 +2,7 @@
 #                                    setups                                    #
 # ---------------------------------------------------------------------------- #
 # The audioFlux keywords of Flux, Entropy and
-# Bandwidth follow its flux_spectral.c (MIT licence, Copyright (c)
+# BandwidthSpec follow its flux_spectral.c (MIT licence, Copyright (c)
 # 2023 libAudioFlux).
 struct SpectralSetup <: AbstractSetup
     sr::Int
@@ -344,15 +344,15 @@ function Spread(s::AbstractSpectrogram)
     Spread{typeof(s),eltype(s)}(_spread(S, f, _centroid(S, f)), s, SpectralSetup(get_sr(s)))
 end
 
-@descriptor Bandwidth SpectralBandwidthSetup """
-    Bandwidth(spec::AbstractSpectrogram; p=2, normalize=true) -> Bandwidth
+@descriptor BandwidthSpec SpectralBandwidthSetup """
+    BandwidthSpec(spec::AbstractSpectrogram; p=2, normalize=true) -> BandwidthSpec
 
 librosa's `spectral_bandwidth`: `(Σ p̃(k) |f(k) - centroid|^p)^(1/p)` with the
 spectrum normalised to unit sum. For `p=2` it equals [`Spread`](@ref).
 `normalize=false` weights by the spectrum itself (audioFlux `band_width`).
 """
-Bandwidth(s::AbstractSpectrogram; p::Real=2, normalize::Bool=true) =
-    Bandwidth{typeof(s),eltype(s)}(_bandwidth(_bins_frames(s), get_freq(s), p; normalize), s,
+BandwidthSpec(s::AbstractSpectrogram; p::Real=2, normalize::Bool=true) =
+    BandwidthSpec{typeof(s),eltype(s)}(_bandwidth(_bins_frames(s), get_freq(s), p; normalize), s,
                                            SpectralBandwidthSetup(get_sr(s), Float64(p), normalize))
 
 # ---------------------------------------------------------------------------- #
