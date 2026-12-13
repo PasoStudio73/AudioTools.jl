@@ -118,7 +118,6 @@ export MelSpec, BarkSpec, ErbSpec
 include("stft/mel_spec.jl")
 
 export RawEnergy, SpecEnergy
-export NoEnergy, Replace, Append, Prepend
 include("stft/utils/energy.jl")
 export Mlog, Nlog, CubicRoot, Db
 include("stft/utils/rectifier.jl")

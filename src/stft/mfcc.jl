@@ -17,8 +17,6 @@ the setup is compiled for the exact rectifier, DCT and energy handling.
 - `D<:AbstractDct`: DCT matrix ([`OrthoDct`](@ref), [`HtkDct`](@ref) or [`PlainDct`](@ref))
 - `E<:AbstractEnergySource`: where the energy term comes from
   (`RawEnergy` or `SpecEnergy`), keyword `energy_source`
-- `M<:AbstractEnergyMethod`: how the energy term is combined with the
-  coefficients (`NoEnergy`, `Replace`, `Append` or `Prepend`), keyword `energy_mode`
 
 # Fields
 - `sr::Int`: sample rate of the source audio, in Hz
@@ -42,8 +40,7 @@ struct MfccSetup{
     T<:AbstractFloat,
     R<:AbstractRectifier,
     D<:AbstractDct,
-    E<:AbstractEnergySource,
-    M<:AbstractEnergyMethod
+    E<:AbstractEnergySource
 } <: AbstractSetup
     sr::Int
     ncoeffs::Int
@@ -69,11 +66,10 @@ struct MfccSetup{
         lifter_offset::Int=0,
         first::Int=0,
         energy_source::Type{<:AbstractEnergySource}=RawEnergy,
-        energy_mode::Type{<:AbstractEnergyMethod}=Append,
         energy_floor::Real=eps(T),
         top_db::Real=(-Inf),
     ) where {T<:AbstractFloat}
-    new{T,rect,dct,energy_source,energy_mode}(
+    new{T,rect,dct,energy_source}(
         sr,
         ncoeffs,
         dither,
@@ -99,7 +95,6 @@ end
 @inline get_rect(::MfccSetup{T,R}) where {T,R} = R
 @inline get_dct(::MfccSetup{T,R,D}) where {T,R,D} = D
 @inline get_energy_source(::MfccSetup{T,R,D,E}) where {T,R,D,E} = E
-@inline get_energy_mode(::MfccSetup{T,R,D,E,M}) where {T,R,D,E,M} = M
 
 @inline get_sr(s::MfccSetup) = s.sr
 @inline get_ncoeffs(s::MfccSetup) = s.ncoeffs
@@ -182,10 +177,6 @@ a natural-log energy term.
 - `first::Int=0`: index of the first coefficient kept (`1` drops C0, HTK default)
 - `energy_source=RawEnergy`: source of the energy term, `RawEnergy` (frame energy of
   the raw signal) or `SpecEnergy` (sum of the front-end spectrum bins)
-- `energy_mode=Append`: how the log energy is combined with the coefficients:
-  `NoEnergy` adds nothing, `Replace` overwrites the first coefficient (Kaldi,
-  `python_speech_features`), `Append` adds it as a last row (HTK `_E`) and
-  `Prepend` as a first row (audioFlux `CepstralEnergyType.APPEND`)
 - `energy_floor::Real=eps(T)`: floor for the energy before its log
 - `top_db::Real=-Inf`: clip the rectified bands to `maximum - top_db` (librosa's
   `power_to_db(top_db=80)`), meant for `rect=Db`; `-Inf` disables it
@@ -277,7 +268,7 @@ function show_cepstrum(io::IO, name::String, m::AbstractCepstrum)
     iszero(get_lifter(i)) ||
         println(io, "  Lifter:        $(get_lifter(i)) (offset $(get_lifter_offset(i)))")
     get_energy_mode(i) == NoEnergy ||
-        println(io, "  Energy:        $(get_energy_source(i)) ($(get_energy_mode(i)))")
+        println(io, "  Energy:        $(get_energy_source(i))")
     print(io,   "  Dither:        $(get_dither(i))")
 end
 Base.show(io::IO, ::MIME"text/plain", m::Mfcc{S,T}) where {S,T} =
@@ -310,14 +301,8 @@ end
 
 function cepstrum(
     bands::AbstractSpectrogram{T},
-    setup::MfccSetup{T,R,D,E,M}
-) where {
-    T<:AbstractFloat,
-    R<:AbstractRectifier,
-    D<:AbstractDct,
-    E<:AbstractEnergySource,
-    M<:AbstractEnergyMethod
-}
+    setup::MfccSetup{T,R,D,E}
+) where {T<:AbstractFloat,R<:AbstractRectifier,D<:AbstractDct,E<:AbstractEnergySource}
     spec = get_spec(bands)
     nbands, nfeats = size(spec)
     check_args(nbands, setup)
@@ -358,7 +343,7 @@ function cepstrum(
 
     # 5. combine with the natural-log energy term, dispatched on the energy mode
     # (see `place_energy` in energy.jl); Append/Prepend add one row
-    coeffs = place_energy(M, E, get_energy_floor(setup), bands, coeffs)
+    coeffs = place_energy(E, get_energy_floor(setup), bands, coeffs)
 
     return coeffs, setup
 end

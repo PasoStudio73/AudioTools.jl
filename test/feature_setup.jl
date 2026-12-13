@@ -27,8 +27,15 @@ audio_setup = FeatureSetup(
     lifter_offset=0,
     first=0,
     energy_source=RawEnergy, # RawEnergy, SpecEnergy
-    energy_mode=Append, # NoEnergy, Replace, Append, Prepend
     top_db=-Inf,
+    # deltas
+    deltas=1,
+    # spectrals
+    spectrals=[
+        AudioTools.BandwidthSpec, AudioTools.Centroid, AudioTools.Crest, AudioTools.Decrease,
+        AudioTools.Entropy, AudioTools.Flatness, AudioTools.Flux, AudioTools.Kurtosis,
+        AudioTools.Rolloff, AudioTools.Skewness, AudioTools.Slope, AudioTools.Spread
+    ],
 )
 
 audio = AudioTools.AudioFile(

@@ -49,7 +49,6 @@ struct FeatureSetup{
     R<:AbstractRectifier,
     D<:AbstractDct,
     E<:AbstractEnergySource,
-    M<:AbstractEnergyMethod,
     Sp<:Tuple # spectral descriptor types, as Tuple{Centroid,Spread,...}
 }
     sr::Int
@@ -102,7 +101,6 @@ struct FeatureSetup{
         lifter_offset::Int=0,
         first::Int=0,
         energy_source::Type{<:AbstractEnergySource}=RawEnergy,
-        energy_mode::Type{<:AbstractEnergyMethod}=Append,
         top_db::Real=(-Inf),
         # deltas
         deltas::Int=0,
@@ -139,7 +137,6 @@ struct FeatureSetup{
             rect,
             dct,
             energy_source,
-            energy_mode,
             Tuple{spectrals...}
         }(
             sr,
@@ -190,13 +187,10 @@ end
 @inline get_energy_source(
     ::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E}
 ) where {T,S,Sc,N,Dm,W,C,R,D,E} = E
-@inline get_energy_mode(
-    ::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E,M}
-) where {T,S,Sc,N,Dm,W,C,R,D,E,M} = M
 # spectral descriptors are stored as Tuple{Centroid,Spread,...}: `fieldtypes` returns
 # them as a tuple of types, `()` when there are none
 @inline get_spectrals(
-    ::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E,M,Sp}
+    ::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E,Sp}
 ) where {T,S,Sc,N,Dm,W,C,R,D,E,M,Sp} = fieldtypes(Sp)
 
 @inline get_sr(f::FeatureSetup) = f.sr
@@ -227,7 +221,7 @@ fbank_kwargs(::Type{ErbSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
 
 # not used yet
 # @inline get_preemph(f::FeatureSetup) = f.preemph
-# @inline get_deltas(f::FeatureSetup) = f.deltas
+@inline get_deltas(f::FeatureSetup) = f.deltas
 # @inline get_delta_length(f::FeatureSetup) = f.delta_length
 # @inline get_ncontrast(f::FeatureSetup) = f.ncontrast
 # @inline get_nformants(f::FeatureSetup) = f.nformants
@@ -369,6 +363,11 @@ function check_args(;
 
     # other descriptors
     ncontrast ≥ 0 || throw(ArgumentError("ncontrast must be ≥ 0, got $ncontrast"))
+    for s in spectrals
+        s isa Type && s <: AbstractSpectral || throw(ArgumentError(
+            "spectrals must contain spectral descriptor types (Centroid, BandwidthSpec, " *
+            "...), got $s"))
+    end
     allunique(spectrals) || throw(ArgumentError(
         "spectrals contains duplicates: $spectrals"))
     nformants ≥ 0 || throw(ArgumentError("nformants must be ≥ 0, got $nformants"))

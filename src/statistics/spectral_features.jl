@@ -1,14 +1,9 @@
 # ---------------------------------------------------------------------------------------- #
 #                                audio features extraction                                 #
 # ---------------------------------------------------------------------------------------- #
-function check_args(audio::AudioFile, audio_setup::FeatureSetup)
-    get_sr(audio) === get_sr(audio_setup) || throw(
-        ArgumentError("audio and setup sr mismatch"))
-end
-
 function spectral_features(
     audio::AudioFile{T},
-    audio_setup::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E,M,Sp}
+    audio_setup::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E,Sp}
 ) where {
     T<:AbstractFloat,
     S<:AbstractSpectrogram,
@@ -20,7 +15,6 @@ function spectral_features(
     R<:AbstractRectifier,
     D<:AbstractDct,
     E<:AbstractEnergySource,
-    M<:AbstractEnergyMethod,
     Sp<:Tuple
 }
     check_args(audio, audio_setup)
@@ -45,31 +39,32 @@ function spectral_features(
         lifter_offset=get_lifter_offset(audio_setup),
         first=get_first(audio_setup),
         energy_source=get_energy_source(audio_setup),
-        energy_mode=get_energy_mode(audio_setup),
         top_db=get_top_db(audio_setup)
     )
-    log_energy, coeffs = split_energy(M, get_data(cepstrum))
+    log_energy, coeffs = split_energy(get_data(cepstrum))
 
-    # # deltas on the full frame sequence (before VAD), appended as extra columns
-    # get_deltas(audio_setup) > 0 && (coeffs = add_deltas(coeffs, audio_setup))
+    # deltas on the full frame sequence (before VAD), appended as extra columns
+    get_deltas(audio_setup) > 0 && (coeffs = add_deltas(coeffs, audio_setup))
 
-    # lin = AudioTools.LinSpec(
-    #     stft,
-    #     freqrange=get_freqrange(audio_setup)
-    # )
+    lin = AudioTools.LinSpec(
+        stft,
+        freqrange=get_freqrange(audio_setup)
+    )
 
-    # # frames × descriptors, one column per type in `get_spectrals(audio_setup)`
-    # spectrals = get_spectrals(audio_setup)
-    # descr = isempty(spectrals) ?
-    #     Matrix{T}(undef, size(coeffs, 1), 0) :
-    #     reduce(hcat, [AudioTools.get_data(s(lin)) for s in spectrals])
+    # frames × descriptors, one column per type in `get_spectrals(audio_setup)`
+    # `Sp` is the type Tuple{Centroid,...}: `fieldtypes` turns it into the tuple
+    # (Centroid, ...); `map` over a tuple is compiled per descriptor type
+    spectrals = fieldtypes(Sp)
+    spectral_feats = isempty(spectrals) ?
+        Matrix{T}(undef, size(coeffs, 1), 0) :
+        hcat(map(s -> AudioTools.get_data(s(lin)), spectrals)...)
 
     # keep = get_vad(audio_setup) ?
     #     vad_mask(log_energy, get_vad_db(audio_setup), get_min_frames(audio_setup)) :
     #     axes(coeffs, 1)
 
     # speech_coeffs = coeffs[keep, :]
-    # speech_descr = descr[keep, :]   # frames × descriptors, same frames as the mfcc
+    # speech_descr = spectral_feats[keep, :]   # frames × descriptors, same frames as the mfcc
 
     # ### pitch related ###
     # pitch = pitch_track(data, sr, audio_setup)
@@ -104,4 +99,24 @@ function spectral_features(
     #     T[]
 
     # return vcat(aggr_result, fmt, vq)
+end
+
+# ---------------------------------------------------------------------------------------- #
+#                                       check args                                         #
+# ---------------------------------------------------------------------------------------- #
+function check_args(audio::AudioFile, audio_setup::FeatureSetup)
+    get_sr(audio) === get_sr(audio_setup) || throw(
+        ArgumentError("audio and setup sr mismatch"))
+end
+
+# ---------------------------------------------------------------------------------------- #
+#                                audio features extraction                                 #
+# ---------------------------------------------------------------------------------------- #
+function add_deltas(coeffs::AbstractMatrix{T}, f::FeatureSetup) where {T<:AbstractFloat}
+    blocks = Matrix{T}[Matrix{T}(coeffs)]
+    for _ in 1:f.deltas
+        d = AudioTools.Delta(last(blocks); sr=f.sr, delta_length=f.delta_length)
+        push!(blocks, Matrix{T}(AudioTools.get_data(d)))
+    end
+    return reduce(hcat, blocks)
 end
