@@ -102,6 +102,7 @@ struct FeatureSetup{
         # deltas
         deltas::Int=0,
         delta_length::Int=9,
+        ## delta source TODO
         ncontrast::Int=6,
         spectrals::AbstractVector=Type{<:AbstractSpectral}[],
         nformants::Int=0,

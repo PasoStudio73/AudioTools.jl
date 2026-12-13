@@ -49,10 +49,7 @@ function spectral_features(
     # deltas on the full frame sequence (before VAD), appended as extra columns
     get_deltas(audio_setup) > 0 && (coeffs = add_deltas(coeffs, audio_setup))
 
-    lin = AudioTools.LinSpec(
-        stft,
-        freqrange=get_freqrange(audio_setup)
-    )
+    lin = AudioTools.LinSpec(stft, freqrange=get_freqrange(audio_setup))
 
     # frames × descriptors, one column per type in `get_spectrals(audio_setup)`
     # `Sp` is the type Tuple{Centroid,...}: `fieldtypes` turns it into the tuple
@@ -66,8 +63,8 @@ function spectral_features(
         vad_mask(log_energy, get_vad_db(audio_setup), get_min_frames(audio_setup)) :
         axes(coeffs, 1)
 
-    # speech_coeffs = coeffs[keep, :]
-    # speech_descr = spectral_feats[keep, :]   # frames × descriptors, same frames as the mfcc
+    speech_coeffs = coeffs[keep, :]
+    speech_descr = spectral_feats[keep, :]   # frames × descriptors, same frames as the mfcc
 
     # ### pitch related ###
     # pitch = pitch_track(data, sr, audio_setup)
