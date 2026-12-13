@@ -315,7 +315,15 @@ function cepstrum(
     kwargs...
 ) where {T<:AbstractFloat}
     setup = MfccSetup{T}(get_sr(bands); ncoeffs, kwargs...)
+    # function barrier: when the keywords are runtime values (e.g. read from another
+    # setup), `setup` is not inferred; dispatching here specializes the kernel on R and D
+    return cepstrum(bands, setup)
+end
 
+function cepstrum(
+    bands::AbstractSpectrogram{T},
+    setup::MfccSetup{T,R,D}
+) where {T<:AbstractFloat,R<:AbstractRectifier,D<:AbstractDct}
     spec = get_spec(bands)
     nbands, nfeats = size(spec)
     check_args(nbands, setup)
@@ -324,10 +332,10 @@ function cepstrum(
 
     # 1. floor the bands so the rectification never sees 0, then rectify
     # (`rectifier` dispatches on the rectifier type R, see rectifier.jl)
-    rect, floor = get_rect(setup), get_floor(setup)
+    floor = get_floor(setup)
     rectified = Matrix{T}(undef, nbands, nfeats)
     @inbounds for i in eachindex(spec)
-        rectified[i] = rectifier(rect, max(spec[i], floor))
+        rectified[i] = rectifier(R, max(spec[i], floor))
     end
 
     # 2. optional dynamic-range clip: nothing below (global max - top_db) survives
@@ -342,7 +350,7 @@ function cepstrum(
     # 3. DCT over the band axis (matrix built by `dct`, dispatched on the DCT type D,
     # see dct.jl), keeping only rows first+1 .. first+ncoeffs
     # (i.e. 0-based coefficients first .. first+ncoeffs-1)
-    dct_mat = dct(get_dct(setup), T, nbands)
+    dct_mat = dct(D, T, nbands)
     coeffs = (@view dct_mat[first+1:first+ncoeffs, :]) * rectified
 
     # 4. sinusoidal cepstral lifter: coefficient k is scaled by

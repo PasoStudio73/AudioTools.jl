@@ -12,8 +12,6 @@ function spectral_features(
 ) where {T<:AbstractFloat}
     check_args(audio, audio_setup)
 
-    energy_mode = get_energy_mode(audio_setup)
-
     stft = Stft(
         audio;
         winsize=get_winsize(audio_setup),
@@ -37,6 +35,7 @@ function spectral_features(
         energy_mode=get_energy_mode(audio_setup),
         top_db=get_top_db(audio_setup)
     )
+    # energy_mode = get_energy_mode(audio_setup)
     # coeffs = AudioTools.get_data(cepstrum)
 
     # if energy_mode == :append
