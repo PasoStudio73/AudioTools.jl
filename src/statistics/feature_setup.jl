@@ -38,32 +38,36 @@ A setting the chosen spectrogram does not use (`scale` with `BarkSpec`, or `scal
 - `top_db::Real=-Inf`: clip the rectified bands to `maximum - top_db` (librosa's
   `power_to_db(top_db=80)`), meant for `rect=Db`; `-Inf` disables it
 """
-struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
+struct FeatureSetup{
+    T<:AbstractFloat,
+    S<:AbstractSpectrogram,
+    Sc<:AbstractScale,
+    N<:AbstractNormalization,
+    Dm<:AbstractDomain,
+    W<:AbstractWindow,
+    C<:AbstractCepstrum,
+    R<:AbstractRectifier,
+    D<:AbstractDct,
+    E<:AbstractEnergySource,
+    M<:AbstractEnergyMethod,
+    Sp<:Tuple # spectral descriptor types, as Tuple{Centroid,Spread,...}
+}
     sr::Int
     winsize::Int
     winstep::Int
     nfft::Int
     preemph::T
     nbands::Int
-    scale::Type{<:AbstractScale}
-    norm::Type{<:AbstractNormalization}
-    domain::Type{<:AbstractDomain}
-    window::Type{<:AbstractWindow}
     freqrange::FreqRange
     ncoeffs::Int
-    rect::Type{<:AbstractRectifier}
     dither::T
-    dct::Type{<:AbstractDct}
     lifter::Int
     lifter_offset::Int
     first::Int
-    energy_source::Type{<:AbstractEnergySource}
-    energy_mode::Type{<:AbstractEnergyMethod}
     top_db::T
     deltas::Int
     delta_length::Int
     ncontrast::Int
-    spectrals::Vector{Type{<:AbstractSpectral}}
     nformants::Int
     vad::Bool
     vad_db::T
@@ -124,32 +128,36 @@ struct FeatureSetup{T<:AbstractFloat,S<:AbstractSpectrogram,C<:AbstractCepstrum}
             nformants, vad_db, min_frames, max_length, pitchrange
         )
 
-        new{resolution,spectrogram,cepstrum}(
+        new{
+            resolution,
+            spectrogram,
+            scale,
+            norm,
+            domain,
+            window,
+            cepstrum,
+            rect,
+            dct,
+            energy_source,
+            energy_mode,
+            Tuple{spectrals...}
+        }(
             sr,
             winsize,
             winstep,
             nfft,
             preemph,
             nbands,
-            scale,
-            norm,
-            domain,
-            window,
             freqrange,
             ncoeffs,
-            rect,
             dither,
-            dct,
             lifter,
             lifter_offset,
             first,
-            energy_source,
-            energy_mode,
             top_db,
             deltas,
             delta_length,
             ncontrast,
-            spectrals,
             nformants,
             vad,
             vad_db,
@@ -166,58 +174,74 @@ end
 # ---------------------------------------------------------------------------------------- #
 #                                         methods                                          #
 # ---------------------------------------------------------------------------------------- #
-Base.eltype(::FeatureSetup{T}) where {T} = T
+# Base.eltype(::FeatureSetup{T}) where {T} = T
+
+# Internal getters. The type-valued settings are type parameters of `FeatureSetup`
+# (T, S, Sc, N, Dm, W, C, R, D, E, M, Sp, in this order): their getters return the type,
+# so code dispatching on them is compiled for the exact choice.
 @inline get_spectrogram(::FeatureSetup{T,S}) where {T,S} = S
-@inline get_cepstrum(::FeatureSetup{T,S,C}) where {T,S,C} = C
+@inline get_scale(::FeatureSetup{T,S,Sc}) where {T,S,Sc} = Sc
+@inline get_norm(::FeatureSetup{T,S,Sc,N}) where {T,S,Sc,N} = N
+@inline get_domain(::FeatureSetup{T,S,Sc,N,Dm}) where {T,S,Sc,N,Dm} = Dm
+@inline get_window(::FeatureSetup{T,S,Sc,N,Dm,W}) where {T,S,Sc,N,Dm,W} = W
+@inline get_cepstrum(::FeatureSetup{T,S,Sc,N,Dm,W,C}) where {T,S,Sc,N,Dm,W,C} = C
+@inline get_rect(::FeatureSetup{T,S,Sc,N,Dm,W,C,R}) where {T,S,Sc,N,Dm,W,C,R} = R
+@inline get_dct(::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D}) where {T,S,Sc,N,Dm,W,C,R,D} = D
+@inline get_energy_source(
+    ::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E}
+) where {T,S,Sc,N,Dm,W,C,R,D,E} = E
+@inline get_energy_mode(
+    ::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E,M}
+) where {T,S,Sc,N,Dm,W,C,R,D,E,M} = M
+# spectral descriptors are stored as Tuple{Centroid,Spread,...}: `fieldtypes` returns
+# them as a tuple of types, `()` when there are none
+@inline get_spectrals(
+    ::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E,M,Sp}
+) where {T,S,Sc,N,Dm,W,C,R,D,E,M,Sp} = fieldtypes(Sp)
 
 @inline get_sr(f::FeatureSetup) = f.sr
 @inline get_winsize(f::FeatureSetup) = f.winsize
 @inline get_winstep(f::FeatureSetup) = f.winstep
 @inline get_nfft(f::FeatureSetup) = f.nfft
 @inline get_overlap(f::FeatureSetup) = f.winsize - f.winstep
-@inline get_preemph(f::FeatureSetup) = f.preemph
 @inline get_nbands(f::FeatureSetup) = f.nbands
-@inline get_scale(f::FeatureSetup) = f.scale
-@inline get_norm(f::FeatureSetup) = f.norm
-@inline get_domain(f::FeatureSetup) = f.domain
-@inline get_window(f::FeatureSetup) = f.window
 @inline get_freqrange(f::FeatureSetup) = f.freqrange
+@inline get_ncoeffs(f::FeatureSetup) = f.ncoeffs
+@inline get_dither(f::FeatureSetup) = f.dither
+@inline get_lifter(f::FeatureSetup) = f.lifter
+@inline get_lifter_offset(f::FeatureSetup) = f.lifter_offset
+@inline get_first(f::FeatureSetup) = f.first
+@inline get_top_db(f::FeatureSetup) = f.top_db
 
 # filterbank keywords for the band spectrogram of the setup: each one gets only the
 # settings it accepts (BarkSpec fixes the scale, ErbSpec draws gammatone responses)
 fbank_kwargs(f::FeatureSetup) = fbank_kwargs(get_spectrogram(f), f)
-fbank_kwargs(::Type{MelSpec}, f::FeatureSetup) = (; nbands=f.nbands, scale=f.scale,
-    norm=f.norm, domain=f.domain, window=f.window, freqrange=f.freqrange)
-fbank_kwargs(::Type{BarkSpec}, f::FeatureSetup) = (; nbands=f.nbands,
-    norm=f.norm, domain=f.domain, window=f.window, freqrange=f.freqrange)
-fbank_kwargs(::Type{ErbSpec}, f::FeatureSetup) = (; nbands=f.nbands,
-    norm=f.norm, freqrange=f.freqrange)
-@inline get_ncoeffs(f::FeatureSetup) = f.ncoeffs
-@inline get_rect(f::FeatureSetup) = f.rect
-@inline get_dither(f::FeatureSetup) = f.dither
-@inline get_dct(f::FeatureSetup) = f.dct
-@inline get_lifter(f::FeatureSetup) = f.lifter
-@inline get_lifter_offset(f::FeatureSetup) = f.lifter_offset
-@inline get_first(f::FeatureSetup) = f.first
-@inline get_energy_source(f::FeatureSetup) = f.energy_source
-@inline get_energy_mode(f::FeatureSetup) = f.energy_mode
-@inline get_top_db(f::FeatureSetup) = f.top_db
-@inline get_deltas(f::FeatureSetup) = f.deltas
-@inline get_delta_length(f::FeatureSetup) = f.delta_length
-@inline get_ncontrast(f::FeatureSetup) = f.ncontrast
-@inline get_spectrals(f::FeatureSetup) = f.spectrals
-@inline get_nformants(f::FeatureSetup) = f.nformants
-@inline get_vad(f::FeatureSetup) = f.vad
-@inline get_vad_db(f::FeatureSetup) = f.vad_db
-@inline get_min_frames(f::FeatureSetup) = f.min_frames
-@inline get_max_length(f::FeatureSetup) = f.max_length
-@inline get_pitch_algo(f::FeatureSetup) = f.pitch_algo
-@inline get_pitchrange(f::FeatureSetup) = f.pitchrange
-@inline get_pitch_kwargs(f::FeatureSetup) = f.pitch_kwargs
-@inline get_voice_quality(f::FeatureSetup) = f.voice_quality
+fbank_kwargs(::Type{MelSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
+    scale=get_scale(f), norm=get_norm(f), domain=get_domain(f), window=get_window(f),
+    freqrange=get_freqrange(f))
+fbank_kwargs(::Type{BarkSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
+    norm=get_norm(f), domain=get_domain(f), window=get_window(f),
+    freqrange=get_freqrange(f))
+fbank_kwargs(::Type{ErbSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
+    norm=get_norm(f), freqrange=get_freqrange(f))
+
+# not used yet
+# @inline get_preemph(f::FeatureSetup) = f.preemph
+# @inline get_deltas(f::FeatureSetup) = f.deltas
+# @inline get_delta_length(f::FeatureSetup) = f.delta_length
+# @inline get_ncontrast(f::FeatureSetup) = f.ncontrast
+# @inline get_nformants(f::FeatureSetup) = f.nformants
+# @inline get_vad(f::FeatureSetup) = f.vad
+# @inline get_vad_db(f::FeatureSetup) = f.vad_db
+# @inline get_min_frames(f::FeatureSetup) = f.min_frames
+# @inline get_max_length(f::FeatureSetup) = f.max_length
+# @inline get_pitch_algo(f::FeatureSetup) = f.pitch_algo
+# @inline get_pitchrange(f::FeatureSetup) = f.pitchrange
+# @inline get_pitch_kwargs(f::FeatureSetup) = f.pitch_kwargs
+# @inline get_voice_quality(f::FeatureSetup) = f.voice_quality
 
 # ---------------------------------------------------------------------------------------- #
-#                                        base shiow                                        #
+#                                        base show                                        #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, f::FeatureSetup{T}) where T
     print(io, "FeatureSetup{$T}(sr=$(f.sr) Hz, win=$(f.winsize)/$(f.winstep), " *
@@ -233,24 +257,24 @@ function Base.show(io::IO, ::MIME"text/plain", f::FeatureSetup{T}) where T
     println(io, "  FFT length:      $(f.nfft)")
     println(io, "  Filterbank:      $(nameof(get_spectrogram(f))), $(f.nbands) bands")
     println(io, "  Band design:     " * join(
-        ["$(nameof(getfield(f, k)))" for k in keys(fbank_kwargs(f))
+        ["$(nameof(v))" for (k, v) in pairs(fbank_kwargs(f))
             if k in (:scale, :norm, :domain, :window)], ", "))
     println(io, "  Frequency range: $(f.freqrange[1]) - $(f.freqrange[2]) Hz")
     println(io, "  Cepstrum:        $(nameof(get_cepstrum(f))), $(f.ncoeffs) coefficients" *
         " (from index $(f.first))")
-    println(io, "  Rectification:   $(nameof(f.rect))" *
+    println(io, "  Rectification:   $(nameof(get_rect(f)))" *
         (isfinite(f.top_db) ? ", top_db $(f.top_db)" : ""))
     println(io, "  Dither:          $(f.dither)")
-    println(io, "  DCT:             $(nameof(f.dct))")
+    println(io, "  DCT:             $(nameof(get_dct(f)))")
     println(io, "  Lifter:          $(f.lifter == 0 ? "none" :
         "$(f.lifter) (offset $(f.lifter_offset))")")
-    println(io, "  Energy:          $(f.energy_mode == NoEnergy ? "none" :
-        "$(nameof(f.energy_source)) ($(nameof(f.energy_mode)))")")
+    println(io, "  Energy:          $(get_energy_mode(f) === NoEnergy ? "none" :
+        "$(nameof(get_energy_source(f))) ($(nameof(get_energy_mode(f))))")")
     println(io, "  Deltas:          $(f.deltas == 0 ? "none" :
         "order $(f.deltas), length $(f.delta_length)")")
     println(io, "  Contrast bands:  $(f.ncontrast)")
-    println(io, "  Spectrals:       $(isempty(f.spectrals) ? "none" :
-        join(nameof.(f.spectrals), ", "))")
+    println(io, "  Spectrals:       $(isempty(get_spectrals(f)) ? "none" :
+        join(nameof.(get_spectrals(f)), ", "))")
     println(io, "  Formants:        $(f.nformants == 0 ? "none" : f.nformants)")
     println(io, "  VAD:             $(f.vad ?
         "yes, $(f.vad_db) dB, min $(f.min_frames) frames" : "no")")

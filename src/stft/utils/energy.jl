@@ -104,6 +104,9 @@ mfcc = Mfcc(mel; ncoeffs=13, energy_mode=Prepend)    # 14 x frames, energy first
 """
 struct Prepend <: AbstractEnergyMethod end
 
+# ---------------------------------------------------------------------------------------- #
+#                                      place energy                                        #
+# ---------------------------------------------------------------------------------------- #
 # place_energy(mode, source, energy_floor, s, c) -> Matrix{T}
 # Combine the cepstral coefficients `c` (ncoeffs x frames) with the natural-log energy
 # of `s` taken from `source`. The energy is floored at `energy_floor` before the log, so
@@ -157,3 +160,34 @@ function place_energy(
     log_e = [log(max(v, energy_floor)) for v in e]
     return vcat(permutedims(log_e), c)
 end
+
+# ---------------------------------------------------------------------------------------- #
+#                                      split energy                                        #
+# ---------------------------------------------------------------------------------------- #
+# split_energy(cepstrum, audio_setup) -> (energy::Vector{T}, coeffs::Matrix{T})
+# Inverse of `place_energy`: separate the log energy from the cepstral coefficients,
+# according to the energy mode of `audio_setup`. Both outputs are frames-major, as
+# `get_data(cepstrum)` (`frames x ncoeffs`), and are fresh copies.
+# `energy` is empty with `NoEnergy`; with `Replace` the first coefficient was overwritten
+# by the energy, so `coeffs` keeps the remaining `ncoeffs - 1` columns.
+# `audio_setup` is left untyped because `FeatureSetup` is defined after this file; any
+# setup with a `get_energy_mode` method works. The mode is dispatched once, on the
+# methods below.
+split_energy(cepstrum::AbstractCepstrum, audio_setup) =
+    split_energy(get_energy_mode(audio_setup), get_data(cepstrum))
+
+# NoEnergy: no energy column, every column is a coefficient
+split_energy(::Type{NoEnergy}, c::AbstractMatrix{T}) where {T<:AbstractFloat} =
+    T[], Matrix{T}(c)
+
+# Replace: the energy sits in the first column, in place of the first coefficient
+split_energy(::Type{Replace}, c::AbstractMatrix{T}) where {T<:AbstractFloat} =
+    c[:, 1], c[:, 2:end]
+
+# Append: the energy is the last column
+split_energy(::Type{Append}, c::AbstractMatrix{T}) where {T<:AbstractFloat} =
+    c[:, end], c[:, 1:end-1]
+
+# Prepend: the energy is the first column
+split_energy(::Type{Prepend}, c::AbstractMatrix{T}) where {T<:AbstractFloat} =
+    c[:, 1], c[:, 2:end]

@@ -8,8 +8,21 @@ end
 
 function spectral_features(
     audio::AudioFile{T},
-    audio_setup::FeatureSetup{T}
-) where {T<:AbstractFloat}
+    audio_setup::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E,M,Sp}
+) where {
+    T<:AbstractFloat,
+    S<:AbstractSpectrogram,
+    Sc<:AbstractScale,
+    N<:AbstractNormalization,
+    Dm<:AbstractDomain,
+    W<:AbstractWindow,
+    C<:AbstractCepstrum,
+    R<:AbstractRectifier,
+    D<:AbstractDct,
+    E<:AbstractEnergySource,
+    M<:AbstractEnergyMethod,
+    Sp<:Tuple
+}
     check_args(audio, audio_setup)
 
     stft = Stft(
@@ -35,13 +48,7 @@ function spectral_features(
         energy_mode=get_energy_mode(audio_setup),
         top_db=get_top_db(audio_setup)
     )
-    # energy_mode = get_energy_mode(audio_setup)
-    # coeffs = AudioTools.get_data(cepstrum)
-
-    # if energy_mode == :append
-    #     log_energy = coeffs[:,end]
-    #     coeffs = coeffs[:,1:end-1]
-    # end
+    log_energy, coeffs = split_energy(M, get_data(cepstrum))
 
     # # deltas on the full frame sequence (before VAD), appended as extra columns
     # get_deltas(audio_setup) > 0 && (coeffs = add_deltas(coeffs, audio_setup))
