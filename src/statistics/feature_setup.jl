@@ -29,12 +29,9 @@ A setting the chosen spectrogram does not use (`scale` with `BarkSpec`, or `scal
   `1 + lift/2 sin(π i / lift)` (22 in HTK and Kaldi), `0` disables it
 - `lifter_offset::Int=0`: added to `i` before liftering (`1` reproduces librosa)
 - `first::Int=0`: index of the first coefficient kept (`1` drops C0, HTK default)
-- `energy_source=RawEnergy`: source of the energy term, `RawEnergy` (frame energy of
-  the raw signal) or `SpecEnergy` (sum of the front-end spectrum bins)
-- `energy_mode=Append`: how the log energy is combined with the coefficients:
-  `NoEnergy` adds nothing, `Replace` overwrites the first coefficient (Kaldi,
-  `python_speech_features`), `Append` adds it as a last row (HTK `_E`) and
-  `Prepend` as a first row (audioFlux `CepstralEnergyType.APPEND`)
+- `energy_source=RawEnergy`: source of the frame energy computed by [`Energy`](@ref),
+  `RawEnergy` (frame energy of the raw signal) or `SpecEnergy` (sum of the
+  front-end spectrum bins)
 - `top_db::Real=-Inf`: clip the rectified bands to `maximum - top_db` (librosa's
   `power_to_db(top_db=80)`), meant for `rect=Db`; `-Inf` disables it
 """
@@ -104,7 +101,7 @@ struct FeatureSetup{
         top_db::Real=(-Inf),
         # deltas
         deltas::Int=0,
-        delta_length::Int=5,
+        delta_length::Int=9,
         ncontrast::Int=6,
         spectrals::AbstractVector=Type{<:AbstractSpectral}[],
         nformants::Int=0,
@@ -191,7 +188,7 @@ end
 # them as a tuple of types, `()` when there are none
 @inline get_spectrals(
     ::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E,Sp}
-) where {T,S,Sc,N,Dm,W,C,R,D,E,M,Sp} = fieldtypes(Sp)
+) where {T,S,Sc,N,Dm,W,C,R,D,E,Sp} = fieldtypes(Sp)
 
 @inline get_sr(f::FeatureSetup) = f.sr
 @inline get_winsize(f::FeatureSetup) = f.winsize
@@ -225,9 +222,9 @@ fbank_kwargs(::Type{ErbSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
 # @inline get_delta_length(f::FeatureSetup) = f.delta_length
 # @inline get_ncontrast(f::FeatureSetup) = f.ncontrast
 # @inline get_nformants(f::FeatureSetup) = f.nformants
-# @inline get_vad(f::FeatureSetup) = f.vad
-# @inline get_vad_db(f::FeatureSetup) = f.vad_db
-# @inline get_min_frames(f::FeatureSetup) = f.min_frames
+@inline get_vad(f::FeatureSetup) = f.vad
+@inline get_vad_db(f::FeatureSetup) = f.vad_db
+@inline get_min_frames(f::FeatureSetup) = f.min_frames
 # @inline get_max_length(f::FeatureSetup) = f.max_length
 # @inline get_pitch_algo(f::FeatureSetup) = f.pitch_algo
 # @inline get_pitchrange(f::FeatureSetup) = f.pitchrange
@@ -262,8 +259,7 @@ function Base.show(io::IO, ::MIME"text/plain", f::FeatureSetup{T}) where T
     println(io, "  DCT:             $(nameof(get_dct(f)))")
     println(io, "  Lifter:          $(f.lifter == 0 ? "none" :
         "$(f.lifter) (offset $(f.lifter_offset))")")
-    println(io, "  Energy:          $(get_energy_mode(f) === NoEnergy ? "none" :
-        "$(nameof(get_energy_source(f))) ($(nameof(get_energy_mode(f))))")")
+    println(io, "  Energy:          $(nameof(get_energy_source(f)))")
     println(io, "  Deltas:          $(f.deltas == 0 ? "none" :
         "order $(f.deltas), length $(f.delta_length)")")
     println(io, "  Contrast bands:  $(f.ncontrast)")

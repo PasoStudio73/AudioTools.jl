@@ -59,7 +59,7 @@ naive_dct(x) = [sum(x[n+1] * cos(π * k * (n + 0.5) / length(x)) for n in 0:leng
     # ------------------------------------------------------------------------------------ #
     sr = 16000
     audio = AudioTools.AudioFile(
-        joinpath(@__DIR__, "test_files", "spectral_test.wav");
+        joinpath(@__DIR__, "..", "test_files", "spectral_test.wav");
         sr,
         resolution=Float32,
         norm=true
@@ -67,7 +67,7 @@ naive_dct(x) = [sum(x[n+1] * cos(π * k * (n + 0.5) / length(x)) for n in 0:leng
     mel = MelSpec(Stft(audio; winsize=512, winstep=256, nfft=512); nbands=26)
     ncoeffs = 13
 
-    mfcc(; kw...) = get_spec(Mfcc(mel; ncoeffs, energy_mode=NoEnergy, kw...))
+    mfcc(; kw...) = get_spec(Mfcc(mel; ncoeffs, kw...))
 
     @testset "Mfcc default is OrthoDct" begin
         @test mfcc() == mfcc(; dct=OrthoDct)
@@ -89,7 +89,7 @@ naive_dct(x) = [sum(x[n+1] * cos(π * k * (n + 0.5) / length(x)) for n in 0:leng
     end
 
     @testset "first skips rows of the DCT" begin
-        full = get_spec(Mfcc(mel; ncoeffs=14, energy_mode=NoEnergy, dct=HtkDct))
+        full = get_spec(Mfcc(mel; ncoeffs=14, dct=HtkDct))
         @test mfcc(; dct=HtkDct, first=1) ≈ full[2:end, :]
     end
 

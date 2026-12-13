@@ -32,7 +32,6 @@ abstract type AbstractDomain end
 abstract type AbstractFBank end
 
 abstract type AbstractEnergySource end
-abstract type AbstractEnergyMethod end
 abstract type AbstractRectifier end
 abstract type AbstractDct end
 
@@ -117,8 +116,6 @@ include("stft/fbank.jl")
 export MelSpec, BarkSpec, ErbSpec
 include("stft/mel_spec.jl")
 
-export RawEnergy, SpecEnergy
-include("stft/utils/energy.jl")
 export Mlog, Nlog, CubicRoot, Db
 include("stft/utils/rectifier.jl")
 export OrthoDct, HtkDct, PlainDct
@@ -126,6 +123,9 @@ include("stft/utils/dct.jl")
 
 export Mfcc, Gtcc
 include("stft/mfcc.jl")
+
+export Energy, RawEnergy, SpecEnergy
+include("stft/energy.jl")
 
 export Delta
 include("stft/delta.jl")
@@ -162,7 +162,7 @@ include("features/rhythm.jl")
 # ---------------------------------------------------------------------------------------- #
 export FeatureSetup
 export get_spectrogram, get_cepstrum, spectral_name, get_winsize, get_winstep, get_preemph
-export get_nbands, get_freqrange, get_ncoeffs, get_energy_mode, get_deltas
+export get_nbands, get_freqrange, get_ncoeffs, get_deltas
 export get_delta_length, get_ncontrast, get_spectrals, get_nformants, get_vad, get_vad_db
 export get_min_frames, get_max_length, get_pitch_algo, get_pitchrange, get_pitch_kwargs
 export get_voice_quality

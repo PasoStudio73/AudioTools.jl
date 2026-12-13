@@ -30,12 +30,17 @@ audio_setup = FeatureSetup(
     top_db=-Inf,
     # deltas
     deltas=1,
+    delta_length=9,
     # spectrals
     spectrals=[
         AudioTools.BandwidthSpec, AudioTools.Centroid, AudioTools.Crest, AudioTools.Decrease,
         AudioTools.Entropy, AudioTools.Flatness, AudioTools.Flux, AudioTools.Kurtosis,
         AudioTools.Rolloff, AudioTools.Skewness, AudioTools.Slope, AudioTools.Spread
     ],
+    # vad
+    vad=true,
+    vad_db=30.0,
+    min_frames=10,
 )
 
 audio = AudioTools.AudioFile(

@@ -40,7 +40,7 @@ const RECTIFIERS = (
     # ------------------------------------------------------------------------------------ #
     sr = 16000
     audio = AudioTools.AudioFile(
-        joinpath(@__DIR__, "test_files", "spectral_test.wav");
+        joinpath(@__DIR__, "..", "test_files", "spectral_test.wav");
         sr,
         resolution=Float32,
         norm=true
@@ -48,7 +48,7 @@ const RECTIFIERS = (
     mel = MelSpec(Stft(audio; winsize=512, winstep=256, nfft=512); nbands=26)
     ncoeffs = 13
 
-    mfcc(; kw...) = get_spec(Mfcc(mel; ncoeffs, energy_mode=NoEnergy, kw...))
+    mfcc(; kw...) = get_spec(Mfcc(mel; ncoeffs, kw...))
 
     @testset "Mfcc default is Mlog" begin
         @test mfcc() == mfcc(; rect=Mlog)

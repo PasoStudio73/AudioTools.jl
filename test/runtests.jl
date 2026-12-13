@@ -18,7 +18,7 @@ test_suites = [
     # ("Mel Spec", ["mel_spec.jl",]),
     # ("Bark Spec", ["bark_spec.jl",]),
     # ("Erb Spec", ["erb_spec.jl",]),
-    ("Mfcc", ["utils/dct.jl", "utils/energy.jl", "utils/rectifier.jl", "utils/mfcc.jl",]),
+    ("Mfcc", ["utils/dct.jl", "utils/energy.jl", "utils/rectifier.jl", "mfcc.jl",]),
     # ("Gtcc", ["gtcc.jl",]),
     # ("Spectral", ["spectral.jl"]),
     # ("Pipeline", ["pipeline.jl"]),

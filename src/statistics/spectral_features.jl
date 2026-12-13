@@ -38,10 +38,13 @@ function spectral_features(
         lifter=get_lifter(audio_setup),
         lifter_offset=get_lifter_offset(audio_setup),
         first=get_first(audio_setup),
-        energy_source=get_energy_source(audio_setup),
         top_db=get_top_db(audio_setup)
     )
-    log_energy, coeffs = split_energy(get_data(cepstrum))
+    coeffs = get_data(cepstrum)
+
+    # natural-log frame energy, one value per frame
+    energy = Energy(stft; source=get_energy_source(audio_setup))
+    log_energy = get_data(energy)
 
     # deltas on the full frame sequence (before VAD), appended as extra columns
     get_deltas(audio_setup) > 0 && (coeffs = add_deltas(coeffs, audio_setup))
@@ -59,9 +62,9 @@ function spectral_features(
         Matrix{T}(undef, size(coeffs, 1), 0) :
         hcat(map(s -> AudioTools.get_data(s(lin)), spectrals)...)
 
-    # keep = get_vad(audio_setup) ?
-    #     vad_mask(log_energy, get_vad_db(audio_setup), get_min_frames(audio_setup)) :
-    #     axes(coeffs, 1)
+    keep = get_vad(audio_setup) ?
+        vad_mask(log_energy, get_vad_db(audio_setup), get_min_frames(audio_setup)) :
+        axes(coeffs, 1)
 
     # speech_coeffs = coeffs[keep, :]
     # speech_descr = spectral_feats[keep, :]   # frames × descriptors, same frames as the mfcc
@@ -119,4 +122,15 @@ function add_deltas(coeffs::AbstractMatrix{T}, f::FeatureSetup) where {T<:Abstra
         push!(blocks, Matrix{T}(AudioTools.get_data(d)))
     end
     return reduce(hcat, blocks)
+end
+
+# frames kept by the energy VAD: log energy within `vad_db` dB of the maximum
+function vad_mask(
+    log_e::Vector{T},
+    vad_db::T,
+    min_frames::Int
+) where {T<:AbstractFloat}
+    thr = maximum(log_e) - vad_db * log(10) / 10 # dB → natural log of power
+    keep = log_e .≥ thr
+    return count(keep) ≥ min_frames ? keep : trues(length(log_e))
 end

@@ -2,7 +2,7 @@ using Test
 using AudioTools
 
 sr = 16000
-base_dir = joinpath(@__DIR__, "test_files")
+base_dir = joinpath(@__DIR__, "..", "test_files")
 file = "spectral_test.wav"
 
 fs = FeatureSetup(sr)
@@ -23,23 +23,14 @@ stft = Stft(
 )
 mel = MelSpec(stft; nbands=get_nbands(fs), freqrange=get_freqrange(fs))
 
-ncoeffs = 13
 T = Float32
 logfloor(e) = T[log(max(v, eps(T))) for v in e]
 
-# reference: cepstrum with no energy term (ncoeffs × nframes)
-base = get_spec(Mfcc(mel; ncoeffs, energy_mode=NoEnergy))
-nframes = size(base, 2)
-
-raw_log_e  = logfloor(AudioTools.get_energy(stft))
-spec_le = logfloor(vec(sum(get_spec(stft), dims=2)))
+raw_log_e = logfloor(AudioTools.get_energy(stft))
+spec_le   = logfloor(vec(sum(get_spec(stft), dims=2)))
+nframes   = length(raw_log_e)
 
 @testset "energy" begin
-    @testset "NoEnergy" begin
-        @test size(base) == (ncoeffs, nframes)
-        @test all(isfinite, base)
-    end
-
     @testset "energy_vec" begin
         @test AudioTools.energy_vec(RawEnergy, mel) ≈ AudioTools.get_energy(stft)
         @test length(AudioTools.energy_vec(RawEnergy, mel)) == nframes
@@ -48,38 +39,47 @@ spec_le = logfloor(vec(sum(get_spec(stft), dims=2)))
 
     for (src, log_e) in ((RawEnergy, raw_log_e), (SpecEnergy, spec_le))
         @testset "$src" begin
-            @testset "Append" begin
-                c = get_spec(Mfcc(mel; ncoeffs, energy_source=src, energy_mode=Append))
-                @test size(c) == (ncoeffs + 1, nframes)
-                @test c[1:ncoeffs, :] ≈ base
-                @test c[end, :] ≈ log_e
-            end
-
-            @testset "Prepend" begin
-                c = get_spec(Mfcc(mel; ncoeffs, energy_source=src, energy_mode=Prepend))
-                @test size(c) == (ncoeffs + 1, nframes)
-                @test c[1, :] ≈ log_e
-                @test c[2:end, :] ≈ base
-            end
-
-            @testset "Replace" begin
-                c = get_spec(Mfcc(mel; ncoeffs, energy_source=src, energy_mode=Replace))
-                @test c isa AbstractMatrix
-                @test size(c) == (ncoeffs, nframes)
-                @test c[1, :] ≈ log_e
-                @test c[2:end, :] ≈ base[2:end, :]
+            for s in (stft, mel)       # same energy from the Stft or a spectrogram on it
+                e = @inferred Energy(s; source=src)
+                @test e isa Energy{T,typeof(s)}
+                @test get_data(e) isa Vector{T}
+                @test length(e) == nframes
+                @test get_data(e) ≈ log_e
+                @test AudioTools.get_parent(e) === s
             end
         end
     end
 
-    @testset "setup records energy" begin
-        m = Mfcc(mel; ncoeffs, energy_source=SpecEnergy, energy_mode=Prepend)
-        @test AudioTools.get_energy_source(get_setup(m)) == SpecEnergy
-        @test get_energy_mode(get_setup(m)) == Prepend
+    @testset "setup" begin
+        e = Energy(mel; source=SpecEnergy)
+        s = get_setup(e)
+        @test s isa AudioTools.EnergySetup{T,SpecEnergy}
+        @test AudioTools.get_energy_source(s) === SpecEnergy
+        @test AudioTools.get_floor(s) == eps(T)
+        @test get_sr(e) == sr
+        @test AudioTools.get_energy_source(get_setup(Energy(stft))) === RawEnergy
+    end
+
+    @testset "floor" begin
+        hi = T(1e6)    # above every frame energy: the log energy becomes constant
+        e = Energy(stft; floor=hi)
+        @test all(==(log(hi)), get_data(e))
+        @test AudioTools.get_floor(get_setup(e)) == hi
+    end
+
+    @testset "mfcc has no energy row" begin
+        @test size(get_spec(Mfcc(mel; ncoeffs=13)), 1) == 13
+        @test_throws MethodError Mfcc(mel; energy_source=RawEnergy)
+    end
+
+    @testset "show" begin
+        e = Energy(mel)
+        @test occursin("Energy", sprint(show, e))
+        @test occursin("RawEnergy", sprint(show, MIME"text/plain"(), e))
     end
 
     @testset "exports" begin
-        for name in (:RawEnergy, :SpecEnergy, :NoEnergy, :Replace, :Append, :Prepend)
+        for name in (:Energy, :RawEnergy, :SpecEnergy)
             @test name in names(AudioTools)
         end
     end

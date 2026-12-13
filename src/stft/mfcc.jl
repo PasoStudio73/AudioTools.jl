@@ -2,32 +2,29 @@
 #                                        mfcc setup                                        #
 # ---------------------------------------------------------------------------------------- #
 """
-    MfccSetup{T,R,D,E,M} <: AbstractSetup
+    MfccSetup{T,R,D} <: AbstractSetup
 
 Parameters a cepstrum ([`Mfcc`](@ref) or [`Gtcc`](@ref)) was computed with,
 stored in its `setup` field. Every field and type parameter mirrors the
 keyword of the same name in [`Mfcc`](@ref Mfcc(::AbstractSpectrogram)).
-The four type-valued keywords are type parameters, so code that dispatches on
-the setup is compiled for the exact rectifier, DCT and energy handling.
+The two type-valued keywords are type parameters, so code that dispatches on
+the setup is compiled for the exact rectifier and DCT.
 
 # Type parameters
 - `T<:AbstractFloat`: element type of the coefficients
 - `R<:AbstractRectifier`: rectification applied to the bands
   ([`Mlog`](@ref), [`Nlog`](@ref), [`CubicRoot`](@ref) or [`Db`](@ref))
 - `D<:AbstractDct`: DCT matrix ([`OrthoDct`](@ref), [`HtkDct`](@ref) or [`PlainDct`](@ref))
-- `E<:AbstractEnergySource`: where the energy term comes from
-  (`RawEnergy` or `SpecEnergy`), keyword `energy_source`
 
 # Fields
 - `sr::Int`: sample rate of the source audio, in Hz
-- `ncoeffs::Int`: number of DCT coefficients kept (energy term excluded)
+- `ncoeffs::Int`: number of DCT coefficients kept
 - `dither::T`: dither setting, only used to pick the default `floor`
   (`0`: `floatmin(T)`, otherwise `1e-8`)
 - `floor::T`: lower bound applied to the bands before rectification
 - `lifter::Int`: cepstral lifter length, `0` for no liftering
 - `lifter_offset::Int`: offset added to the coefficient index before liftering
 - `first::Int`: 0-based index of the first DCT coefficient kept
-- `energy_floor::T`: requested floor for the energy before its log
 - `top_db::T`: dynamic-range clip of the rectified bands, `-Inf` when disabled
 
     MfccSetup{T}(sr; ncoeffs, kwargs...)
@@ -39,8 +36,7 @@ Keyword constructor; the keywords and their defaults are those of
 struct MfccSetup{
     T<:AbstractFloat,
     R<:AbstractRectifier,
-    D<:AbstractDct,
-    E<:AbstractEnergySource
+    D<:AbstractDct
 } <: AbstractSetup
     sr::Int
     ncoeffs::Int
@@ -49,12 +45,10 @@ struct MfccSetup{
     lifter::Int
     lifter_offset::Int
     first::Int
-    energy_floor::T
     top_db::T
 
     # keyword constructor, called by `cepstrum` with the user's keywords;
-    # `rect`, `dct`, `energy_source` and `energy_mode` become the type parameters
-    # R, D, E and M; every Real is converted to T
+    # `rect` and `dct` become the type parameters R and D; every Real is converted to T
     function MfccSetup{T}(
         sr::Int;
         ncoeffs::Int,
@@ -65,11 +59,9 @@ struct MfccSetup{
         lifter::Int=0,
         lifter_offset::Int=0,
         first::Int=0,
-        energy_source::Type{<:AbstractEnergySource}=RawEnergy,
-        energy_floor::Real=eps(T),
         top_db::Real=(-Inf),
     ) where {T<:AbstractFloat}
-    new{T,rect,dct,energy_source}(
+    new{T,rect,dct}(
         sr,
         ncoeffs,
         dither,
@@ -77,7 +69,6 @@ struct MfccSetup{
         lifter,
         lifter_offset,
         first,
-        energy_floor,
         top_db
     )
     end
@@ -87,14 +78,10 @@ end
 #                                    mfcc setup getters                                    #
 # ---------------------------------------------------------------------------------------- #
 # Internal: one getter per field and type parameter of `MfccSetup`; `cepstrum` reads
-# its parameters through these. `get_rect`, `get_dct`, `get_energy_source` and
-# `get_energy_mode` return the R, D, E and M types.
-# `get_ncoeffs(::MfccSetup)` is the number of DCT coefficients, energy row excluded,
-# unlike `get_ncoeffs(::AbstractCepstrum)`, which counts the rows actually stored.
+# its parameters through these. `get_rect` and `get_dct` return the R and D types.
 # @inline get_resolution(::MfccSetup{T}) where {T} = T
 @inline get_rect(::MfccSetup{T,R}) where {T,R} = R
 @inline get_dct(::MfccSetup{T,R,D}) where {T,R,D} = D
-@inline get_energy_source(::MfccSetup{T,R,D,E}) where {T,R,D,E} = E
 
 @inline get_sr(s::MfccSetup) = s.sr
 @inline get_ncoeffs(s::MfccSetup) = s.ncoeffs
@@ -103,7 +90,6 @@ end
 @inline get_lifter(s::MfccSetup) = s.lifter
 @inline get_lifter_offset(s::MfccSetup) = s.lifter_offset
 @inline get_first(s::MfccSetup) = s.first
-@inline get_energy_floor(s::MfccSetup) = s.energy_floor
 @inline get_top_db(s::MfccSetup) = s.top_db
 
 # ---------------------------------------------------------------------------------------- #
@@ -122,9 +108,7 @@ the cepstrum of a band spectrogram. Build one with
   computed from, usually a [`MelSpec`](@ref) or [`BarkSpec`](@ref)
 
 # Fields
-- `bands::Matrix{T}`: the coefficients, stored as `ncoeffs x frames`; with an
-  energy mode of [`Append`](@ref) or [`Prepend`](@ref) there is one extra row
-  (last or first, respectively) holding the log energy
+- `bands::Matrix{T}`: the coefficients, stored as `ncoeffs x frames`
 - `parent::S`: the band spectrogram they were computed from
 - `setup::MfccSetup`: the parameters used, see [`MfccSetup`](@ref)
 
@@ -160,8 +144,8 @@ which the published MFCC variants differ is a keyword, see the
 
 The bands are floored, rectified, optionally clipped to a dynamic range,
 transformed with a DCT matrix, cut to `ncoeffs` coefficients starting at
-index `first`, liftered and, unless `energy_mode=NoEnergy`, combined with
-a natural-log energy term.
+index `first` and liftered. The energy term is computed separately, see
+[`Energy`](@ref).
 
 # Keyword Arguments
 - `ncoeffs::Int=nbands ÷ 2`: number of DCT coefficients kept
@@ -175,9 +159,6 @@ a natural-log energy term.
   `1 + lift/2 sin(π i / lift)` (22 in HTK and Kaldi), `0` disables it
 - `lifter_offset::Int=0`: added to `i` before liftering (`1` reproduces librosa)
 - `first::Int=0`: index of the first coefficient kept (`1` drops C0, HTK default)
-- `energy_source=RawEnergy`: source of the energy term, `RawEnergy` (frame energy of
-  the raw signal) or `SpecEnergy` (sum of the front-end spectrum bins)
-- `energy_floor::Real=eps(T)`: floor for the energy before its log
 - `top_db::Real=-Inf`: clip the rectified bands to `maximum - top_db` (librosa's
   `power_to_db(top_db=80)`), meant for `rect=Db`; `-Inf` disables it
 
@@ -188,9 +169,10 @@ a natural-log energy term.
 # Examples
 ```julia
 mel  = MelSpec(stft; nbands=32)
-mfcc = Mfcc(mel; ncoeffs=13, rect=Mlog, energy_mode=NoEnergy)              # MATLAB, LogEnergy="Ignore"
-mfcc = Mfcc(mel; ncoeffs=13, rect=Nlog, lifter=22, energy_mode=Replace)    # Kaldi-like
-mfcc = Mfcc(mel; ncoeffs=12, first=1, rect=Nlog, dct=HtkDct, lifter=22)    # HTK-like
+mfcc = Mfcc(mel; ncoeffs=13, rect=Mlog)                                  # MATLAB, LogEnergy="Ignore"
+mfcc = Mfcc(mel; ncoeffs=13, rect=Nlog, lifter=22)                       # Kaldi-like
+mfcc = Mfcc(mel; ncoeffs=12, first=1, rect=Nlog, dct=HtkDct, lifter=22)  # HTK-like
+energy = Energy(stft)                                                    # energy term
 ```
 """
 function Mfcc(bands::AbstractSpectrogram{T}; kwargs...) where {T<:AbstractFloat}
@@ -238,8 +220,7 @@ Base.eltype(::Gtcc{T}) where T = T
 @inline get_sr(m::AbstractCepstrum) = get_sr(m.setup)
 @inline get_parent(m::AbstractCepstrum) = m.parent
 
-# rows per frame, energy row included when appended or prepended;
-# `get_ncoeffs(get_setup(m))` gives the DCT coefficients alone
+# coefficients per frame
 @inline get_ncoeffs(m::AbstractCepstrum) = size(m.bands, 1)
 
 # ---------------------------------------------------------------------------------------- #
@@ -255,7 +236,7 @@ function Base.show(io::IO, m::Gtcc{T,S}) where {T,S}
     print(io, "Gtcc{$(nameof(S)),$T}($nfeats frames x $nc coeffs, rect=$(get_rect(m.setup)))")
 end
 
-# multi-line form shown at the REPL; lifter and energy lines appear only when in use
+# multi-line form shown at the REPL; the lifter line appears only when in use
 function show_cepstrum(io::IO, name::String, m::AbstractCepstrum)
     nc, nfeats = size(m.bands)
     i = m.setup
@@ -267,8 +248,6 @@ function show_cepstrum(io::IO, name::String, m::AbstractCepstrum)
     println(io, "  DCT:           $(get_dct(i))")
     iszero(get_lifter(i)) ||
         println(io, "  Lifter:        $(get_lifter(i)) (offset $(get_lifter_offset(i)))")
-    get_energy_mode(i) == NoEnergy ||
-        println(io, "  Energy:        $(get_energy_source(i))")
     print(io,   "  Dither:        $(get_dither(i))")
 end
 Base.show(io::IO, ::MIME"text/plain", m::Mfcc{S,T}) where {S,T} =
@@ -283,7 +262,7 @@ Base.show(io::IO, ::MIME"text/plain", m::Gtcc{S,T}) where {S,T} =
 # returns `(coeffs, setup)`: the coefficient matrix and the `MfccSetup` describing it.
 # The keywords are collected into the setup first (it holds every default except
 # `ncoeffs`, which depends on the number of bands), then passed to the kernel below.
-# Pipeline: floor → rectify → (top_db clip) → DCT → keep rows → lifter → energy.
+# Pipeline: floor → rectify → (top_db clip) → DCT → keep rows → lifter.
 function cepstrum(
     bands::AbstractSpectrogram{T};
     ncoeffs::Int=size(get_spec(bands), 1) ÷ 2,
@@ -292,17 +271,17 @@ function cepstrum(
     setup = MfccSetup{T}(get_sr(bands); ncoeffs, kwargs...)
     # function barrier: when the keywords are runtime values (e.g. read from another
     # setup), `setup` is not inferred; dispatching here specializes the kernel on
-    # R, D, E and M, so the per-element loop has no dynamic dispatch
+    # R and D, so the per-element loop has no dynamic dispatch
     return cepstrum(bands, setup)
 end
 
-# kernel: compiled once per (T, R, D, E, M), reads the type-valued parameters
+# kernel: compiled once per (T, R, D), reads the type-valued parameters
 # straight from the setup's type
 
 function cepstrum(
     bands::AbstractSpectrogram{T},
-    setup::MfccSetup{T,R,D,E}
-) where {T<:AbstractFloat,R<:AbstractRectifier,D<:AbstractDct,E<:AbstractEnergySource}
+    setup::MfccSetup{T,R,D}
+) where {T<:AbstractFloat,R<:AbstractRectifier,D<:AbstractDct}
     spec = get_spec(bands)
     nbands, nfeats = size(spec)
     check_args(nbands, setup)
@@ -340,10 +319,6 @@ function cepstrum(
         weights = @. one(T) + lift / 2 * sin(T(π) * ks / lift)
         coeffs .*= weights
     end
-
-    # 5. combine with the natural-log energy term, dispatched on the energy mode
-    # (see `place_energy` in energy.jl); Append/Prepend add one row
-    coeffs = place_energy(E, get_energy_floor(setup), bands, coeffs)
 
     return coeffs, setup
 end
