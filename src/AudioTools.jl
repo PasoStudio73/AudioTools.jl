@@ -6,7 +6,7 @@ module AudioTools
 using FFTW: plan_rfft, plan_brfft
 using DSP
 using LinearAlgebra: mul!, LAPACK
-using Statistics: mean, std, median
+using Statistics: mean, std, median, quantile
 
 # codecs for the internal audio loader
 using libsndfile_jll: libsndfile
@@ -170,6 +170,19 @@ include("statistics/feature_setup.jl")
 
 export spectral_features
 include("statistics/spectral_features.jl")
+
+# voice quality statistics
+export PeriodMarks, period_marks, get_periods
+include("statistics/period_marks.jl")
+include("statistics/perturbation.jl")
+export jitter, JITTER_KINDS
+include("statistics/jitter.jl")
+export shimmer, SHIMMER_KINDS
+include("statistics/shimmer.jl")
+export cpp
+include("statistics/cpp.jl")
+export voice_quality, voice_quality_names, VOICE_QUALITY_NAMES
+include("statistics/voice_quality.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #
