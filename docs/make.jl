@@ -11,9 +11,12 @@ makedocs(;
         canonical="https://PasoStudio73.github.io/AudioTools.jl",
         edit_link="main",
         assets=String[],
+        # the API reference is one autodocs page (index.md)
+        size_threshold=300 * 2^10,
     ),
     pages=[
         "Home" => "index.md",
+        "Voice quality" => "voice_quality.md",
     ],
 )
 
