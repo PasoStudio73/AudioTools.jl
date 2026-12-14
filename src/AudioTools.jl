@@ -151,27 +151,13 @@ include("features/pitch/lhs.jl")
 include("features/pitch/pef.jl")
 include("features/pitch/specpeak.jl")
 
-export hnr, formants
-include("features/voice.jl")
-
 export speech_mask, syllables, rhythm
 include("features/rhythm.jl")
 
-# ---------------------------------------------------------------------------------------- #
-#                                 features extraction                                      #
-# ---------------------------------------------------------------------------------------- #
-export FeatureSetup
-export get_spectrogram, get_cepstrum, spectral_name, get_winsize, get_winstep, get_preemph
-export get_nbands, get_freqrange, get_ncoeffs, get_deltas
-export get_delta_length, get_ncontrast, get_spectrals, get_nformants, get_vad, get_vad_db
-export get_min_frames, get_max_length, get_pitch_algo, get_pitchrange, get_pitch_kwargs
-export get_voice_quality
-include("statistics/feature_setup.jl")
-
-export spectral_features
-include("statistics/spectral_features.jl")
-
 # voice quality statistics
+export hnr, formants
+include("statistics/hnr.jl")
+include("statistics/formants.jl")
 export PeriodMarks, period_marks, get_periods
 include("statistics/period_marks.jl")
 include("statistics/perturbation.jl")
@@ -183,6 +169,20 @@ export cpp
 include("statistics/cpp.jl")
 export voice_quality, voice_quality_names, VOICE_QUALITY_NAMES
 include("statistics/voice_quality.jl")
+
+# ---------------------------------------------------------------------------------------- #
+#                                 features extraction                                      #
+# ---------------------------------------------------------------------------------------- #
+export FeatureSetup
+export get_spectrogram, get_cepstrum, spectral_name, get_winsize, get_winstep, get_preemph
+export get_nbands, get_freqrange, get_ncoeffs, get_deltas
+export get_delta_length, get_ncontrast, get_spectrals, get_nformants, get_vad, get_vad_db
+export get_min_frames, get_max_length, get_pitch_algo, get_pitchrange, get_pitch_kwargs
+export get_voice_quality
+include("feature_setup.jl")
+
+export spectral_features
+include("spectral_features.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                                   general methods                                        #
