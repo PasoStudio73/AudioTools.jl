@@ -64,7 +64,6 @@ struct FeatureSetup{
     deltas::Int
     delta_length::Int
     ncontrast::Int
-    nformants::Int
     vad::Bool
     vad_db::T
     min_frames::Int
@@ -72,6 +71,7 @@ struct FeatureSetup{
     pitch_algo::Type{<:AbstractPitchAlgo}
     pitchrange::Tuple{Int,Int}
     pitch_kwargs::NamedTuple
+    nformants::Int
     voice_quality::Bool
 
     function FeatureSetup(
@@ -105,14 +105,17 @@ struct FeatureSetup{
         ## delta source TODO
         ncontrast::Int=6,
         spectrals::AbstractVector=Type{<:AbstractSpectral}[],
-        nformants::Int=0,
+        # vad
         vad::Bool=false,
         vad_db::Float64=30.0,
         min_frames::Int=10,
         max_length::Int=0,
+        # pitch
         pitch_algo::Type{<:AbstractPitchAlgo}=Rapt,
         pitchrange::Tuple{Int,Int}=(50, 450),
         pitch_kwargs::NamedTuple=(;),
+        nformants::Int=0,
+
         voice_quality::Bool=false,
         resolution::Type{T}=Float32
     ) where {T<:AbstractFloat,S<:AbstractSpectrogram}
@@ -153,7 +156,6 @@ struct FeatureSetup{
             deltas,
             delta_length,
             ncontrast,
-            nformants,
             vad,
             vad_db,
             min_frames,
@@ -161,6 +163,7 @@ struct FeatureSetup{
             pitch_algo,
             pitchrange,
             pitch_kwargs,
+            nformants,
             voice_quality
         )
     end
@@ -222,15 +225,15 @@ fbank_kwargs(::Type{ErbSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
 @inline get_deltas(f::FeatureSetup) = f.deltas
 # @inline get_delta_length(f::FeatureSetup) = f.delta_length
 # @inline get_ncontrast(f::FeatureSetup) = f.ncontrast
-# @inline get_nformants(f::FeatureSetup) = f.nformants
 @inline get_vad(f::FeatureSetup) = f.vad
 @inline get_vad_db(f::FeatureSetup) = f.vad_db
 @inline get_min_frames(f::FeatureSetup) = f.min_frames
 # @inline get_max_length(f::FeatureSetup) = f.max_length
-# @inline get_pitch_algo(f::FeatureSetup) = f.pitch_algo
-# @inline get_pitchrange(f::FeatureSetup) = f.pitchrange
-# @inline get_pitch_kwargs(f::FeatureSetup) = f.pitch_kwargs
-# @inline get_voice_quality(f::FeatureSetup) = f.voice_quality
+@inline get_pitch_algo(f::FeatureSetup) = f.pitch_algo
+@inline get_pitchrange(f::FeatureSetup) = f.pitchrange
+@inline get_pitch_kwargs(f::FeatureSetup) = f.pitch_kwargs
+@inline get_nformants(f::FeatureSetup) = f.nformants
+@inline get_voice_quality(f::FeatureSetup) = f.voice_quality
 
 # ---------------------------------------------------------------------------------------- #
 #                                        base show                                        #

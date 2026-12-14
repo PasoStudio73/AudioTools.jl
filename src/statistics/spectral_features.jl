@@ -3,7 +3,8 @@
 # ---------------------------------------------------------------------------------------- #
 function spectral_features(
     audio::AudioFile{T},
-    audio_setup::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E,Sp}
+    audio_setup::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E,Sp},
+    aggregations::Vector{<:Function}=[median, maximum, minimum]
 ) where {
     T<:AbstractFloat,
     S<:AbstractSpectrogram,
@@ -18,11 +19,12 @@ function spectral_features(
     Sp<:Tuple
 }
     check_args(audio, audio_setup)
+    winsize, winstep = get_winsize(audio_setup), get_winstep(audio_setup)
 
     stft = Stft(
         audio;
-        winsize=get_winsize(audio_setup),
-        winstep=get_winstep(audio_setup),
+        winsize,
+        winstep,
         nfft=get_nfft(audio_setup)
     )
     # band spectrogram (MelSpec, BarkSpec or ErbSpec)
@@ -67,35 +69,42 @@ function spectral_features(
     speech_descr = spectral_feats[keep, :]   # frames × descriptors, same frames as the mfcc
 
     # ### pitch related ###
-    # pitch = pitch_track(data, sr, audio_setup)
-    # voiced = AudioTools.get_voiced(pitch)
-    # f0 = AudioTools.get_f0(pitch)[voiced]
-    # isempty(f0) && (f0 = zeros(T, 1))
+    pitch = PitchTrack(
+        audio,
+        get_pitch_algo(audio_setup);
+        winsize,
+        winstep,
+        pitchrange=get_pitchrange(audio_setup),
+        get_pitch_kwargs(audio_setup)...
+    )
+    voiced = get_voiced(pitch)
+    f0 = get_f0(pitch)[voiced]
+    isempty(f0) && (f0 = zeros(T, 1))
 
-    # # formants: median of each track over the frames where it was found (0 if never)
-    # nformants = get_nformants(audio_setup)
-    # fmt = if nformants == 0
-    #     T[]
-    # else
-    #     fm = AudioTools.formants(data, pitch; nformants)
-    #     map(1:nformants) do j
-    #         v = filter(!isnan, view(fm, j, :))
-    #         isempty(v) ? zero(T) : T(median(v))
-    #     end
-    # end
+    # formants: median of each track over the frames where it was found (0 if never)
+    nformants = get_nformants(audio_setup)
+    fmt = if nformants == 0
+        T[]
+    else
+        fm = formants(audio, pitch; nformants)
+        map(1:nformants) do j
+            v = filter(!isnan, view(fm, j, :))
+            isempty(v) ? zero(T) : T(median(v))
+        end
+    end
 
-    # aggr_result = mapreduce(vcat, aggregations) do agg
-    #     vcat(
-    #         colagg(agg, speech_coeffs),
-    #         colagg(agg, speech_descr),
-    #         agg(f0)
-    #     )
-    # end
+    aggr_result = mapreduce(vcat, aggregations) do agg
+        vcat(
+            colagg(agg, speech_coeffs),
+            colagg(agg, speech_descr),
+            agg(f0)
+        )
+    end
 
     # # voice quality: jitter, shimmer and hnr on the voiced part of the pitch track, cpp on
     # # the speech (VAD) frames of the stft
     # vq = get_voice_quality(audio_setup) ?
-    #     T.(voice_quality(Vector{T}(data), pitch, view(AudioTools.get_spec(stft), keep, :))) :
+    #     T.(voice_quality(Vector{T}(audio), pitch, view(AudioTools.get_spec(stft), keep, :))) :
     #     T[]
 
     # return vcat(aggr_result, fmt, vq)
@@ -112,6 +121,11 @@ end
 # ---------------------------------------------------------------------------------------- #
 #                                audio features extraction                                 #
 # ---------------------------------------------------------------------------------------- #
+# column-wise aggregation; a matrix with no columns (e.g. no spectrals selected) gives no
+# values, since `median(A; dims=1)` throws on zero columns
+@inline colagg(agg::Function, A::Matrix{T}) where {T<:AbstractFloat} =
+    size(A, 2) == 0 ? T[] : vec(agg(A; dims=1))
+
 function add_deltas(coeffs::AbstractMatrix{T}, f::FeatureSetup) where {T<:AbstractFloat}
     blocks = Matrix{T}[Matrix{T}(coeffs)]
     for _ in 1:f.deltas

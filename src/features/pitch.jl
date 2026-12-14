@@ -111,3 +111,12 @@ function PitchTrack(
 ) where{T<:AbstractFloat,P<:AbstractPitchAlgo}
     _calc_pitch(algo, data, sr; kwargs...)
 end
+
+function PitchTrack(
+    audio::AudioFile{T}, 
+    algo::Type{P};
+    kwargs...
+) where{T<:AbstractFloat,P<:AbstractPitchAlgo}
+    _calc_pitch(algo, get_data(audio), get_sr(audio); kwargs...)
+end
+
