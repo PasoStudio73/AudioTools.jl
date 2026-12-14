@@ -15,6 +15,8 @@ test_suites = [
     ("Lin Spec", "lin_spec.jl"),
     ("Pitch", ["prosody/pitch_timedomain.jl", "prosody/pitch_spectral.jl", 
         "prosody/rapt.jl", "prosody/voice.jl", "prosody/rhythm.jl"]),
+    ("Voice quality", ["statistics/period_marks.jl", "statistics/jitter.jl",
+        "statistics/shimmer.jl", "statistics/cpp.jl", "statistics/voice_quality.jl"]),
     # ("Mel Spec", ["mel_spec.jl",]),
     # ("Bark Spec", ["bark_spec.jl",]),
     # ("Erb Spec", ["erb_spec.jl",]),
