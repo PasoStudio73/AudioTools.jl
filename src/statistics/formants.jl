@@ -51,15 +51,15 @@ function formants(
     p::PitchTrack{T};
     nformants::Int=3,
     window::Real=0.025,
-    order::Int=2 + p.info.sr ÷ 1000,
+    order::Int=2 + p.setup.sr ÷ 1000,
     preemph::Real=50.0,
     fmin::Real=90.0,
     max_bw::Real=400.0,
     voiced_only::Bool=true
 ) where {T<:AbstractFloat}
-    # p.info is abstractly typed: read the scalars once, with concrete types, so the
+    # p.setup is abstractly typed: read the scalars once, with concrete types, so the
     # frame loop below (a separate function) is fully type stable
-    setup = p.info
+    setup = p.setup
     sr::Int, step::Int = setup.sr, setup.winstep
     nframes = length(p)
     N = round(Int, window * sr)

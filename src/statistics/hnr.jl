@@ -22,9 +22,9 @@ decisions and octave choices of the tracker.
 """
 function hnr(data::Vector{T}, p::PitchTrack{T}; periods::Real=4.5) where {T<:AbstractFloat}
     periods > 2 || throw(ArgumentError("periods must be > 2, got $periods"))
-    # p.info is abstractly typed: read the scalars once, with concrete types, so the
+    # p.setup is abstractly typed: read the scalars once, with concrete types, so the
     # frame loop below (a separate function) is fully type stable
-    setup = p.info
+    setup = p.setup
     sr::Int, step::Int, fmin::Int = setup.sr, setup.winstep, _fmin(setup)
     nframes = length(p)
     out = fill(T(NaN), nframes)

@@ -24,7 +24,7 @@ Fields:
   (`2 * sr / fmin` samples) for every algorithm, so it always spans whole
   pitch periods and does not depend on the algorithm's own analysis window;
   windows are clipped at the signal edges.
-* `info`: the setup of the algorithm that produced the track.
+* `setup`: the setup of the algorithm that produced the track.
 
 Algorithms: `Rapt`, `Pyin`, `Yin`, `Ncf`, `Hps`, `Lhs`, `Pef`, `SpecPeak`, selected
 with `PitchTrack(x, sr, Algo; kwargs...)`.
@@ -34,7 +34,7 @@ struct PitchTrack{T<:AbstractFloat} <: AbstractPitch{T}
     voiced::BitVector
     voicing::Vector{T}
     amp::Vector{T}
-    info::AbstractSetup
+    setup::AbstractSetup
 end
 
 # ---------------------------------------------------------------------------------------- #

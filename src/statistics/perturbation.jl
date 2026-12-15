@@ -117,7 +117,7 @@ end
 
 # period range in seconds of a pitch track: the periods of its f0 search range
 _track_period_range(p::PitchTrack) =
-    (1.0 / p.info.pitchrange[2], 1.0 / p.info.pitchrange[1])
+    (1.0 / p.setup.pitchrange[2], 1.0 / p.setup.pitchrange[1])
 
 # Apply `measure(m)::_PerturbAcc` to every stretch: one value per stretch that has
 # enough terms (stretches with too few are left out), or with `pooled` a single value

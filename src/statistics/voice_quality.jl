@@ -130,7 +130,7 @@ function voice_quality(
     c = if spec === nothing
         filter(isfinite, cpp(data, pitch; voiced_only=true, cpp_kwargs...))
     else
-        cpp(spec, pitch.info.sr; pitchrange=pitch.info.pitchrange, cpp_kwargs...)
+        cpp(spec, pitch.setup.sr; pitchrange=pitch.setup.pitchrange, cpp_kwargs...)
     end
     push!(out, _med_iqr(c, cpp_not_measured, not_measured)...)
     return out

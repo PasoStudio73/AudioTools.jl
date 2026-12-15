@@ -216,14 +216,14 @@ cpp(audio::AudioFile; kwargs...) = cpp(get_data(audio), get_sr(audio); kwargs...
 function cpp(
     data::Vector{T},
     p::PitchTrack{T};
-    pitchrange::Tuple{Real,Real}=p.info.pitchrange,
-    winsize::Int=_cpp_window(p.info.sr, pitchrange[1]),
+    pitchrange::Tuple{Real,Real}=p.setup.pitchrange,
+    winsize::Int=_cpp_window(p.setup.sr, pitchrange[1]),
     nfft::Int=nextpow(2, winsize),
     voiced_only::Bool=true,
     kwargs...
 ) where {T<:AbstractFloat}
-    # p.info is abstractly typed: read the scalars once, with concrete types
-    setup = p.info
+    # p.setup is abstractly typed: read the scalars once, with concrete types
+    setup = p.setup
     sr::Int, step::Int = setup.sr, setup.winstep
     winsize >= 2 || throw(ArgumentError("winsize must be at least 2, got $winsize"))
     nfft >= winsize || throw(ArgumentError("nfft must be ≥ winsize, got nfft = $nfft, " *

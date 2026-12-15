@@ -75,7 +75,7 @@ The signal duration is taken as `nframes * winstep / sr` (exact to within one
 hop). Measures that are undefined (no speech, fewer than two speech frames) are 0.
 """
 function rhythm(p::PitchTrack{T}; silence_db::Real=30, peak_dip_db::Real=2) where T
-    sr, step = p.info.sr, p.info.winstep
+    sr, step = p.setup.sr, p.setup.winstep
     nframes = length(p)
     speech = speech_mask(p; silence_db)
     nspeech = count(speech)

@@ -182,8 +182,8 @@ function period_marks(
     -1 <= min_correlation <= 1 || throw(ArgumentError("min_correlation must be in " *
         "[-1, 1], got $min_correlation"))
     length(pitch) == 0 && return PeriodMarks[]
-    # pitch.info is abstractly typed: read the scalars once, with concrete types
-    setup = pitch.info
+    # pitch.setup is abstractly typed: read the scalars once, with concrete types
+    setup = pitch.setup
     sr::Int, step::Int = setup.sr, setup.winstep
     return _period_marks(data, get_f0(pitch), get_voiced(pitch), sr, step,
         Float64(lag_range[1]), Float64(lag_range[2]), Float64(min_correlation))

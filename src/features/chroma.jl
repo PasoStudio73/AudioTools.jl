@@ -111,15 +111,15 @@ struct Chroma{F,B,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     fbank  :: B
     parent :: F
-    info   :: ChromaSetup
+    setup   :: ChromaSetup
 end
 
 Base.eltype(::Chroma{F,B,T}) where {F,B,T} = T
 get_data(c::Chroma)   = c.spec'
 get_spec(c::Chroma)   = c.spec
 get_freq(c::Chroma)   = Vector{eltype(c)}(0:size(c.spec, 1)-1)
-get_setup(c::Chroma)  = c.info
-get_sr(c::Chroma)     = c.info.sr
+get_setup(c::Chroma)  = c.setup
+get_sr(c::Chroma)     = c.setup.sr
 get_nbands(c::Chroma) = size(c.spec, 1)
 get_fbank(c::Chroma)  = c.fbank
 get_parent(c::Chroma) = c.parent
@@ -177,15 +177,15 @@ Tonal centroid features (Harte, Sandler & Gasser 2006; librosa `tonnetz`),
 struct Tonnetz{F,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     parent :: F
-    info   :: TonnetzSetup
+    setup   :: TonnetzSetup
 end
 
 Base.eltype(::Tonnetz{F,T}) where {F,T} = T
 get_data(t::Tonnetz)   = t.spec'
 get_spec(t::Tonnetz)   = t.spec
 get_freq(t::Tonnetz)   = Vector{eltype(t)}(0:5)
-get_setup(t::Tonnetz)  = t.info
-get_sr(t::Tonnetz)     = t.info.sr
+get_setup(t::Tonnetz)  = t.setup
+get_sr(t::Tonnetz)     = t.setup.sr
 get_parent(t::Tonnetz) = t.parent
 Base.show(io::IO, t::Tonnetz{F,T}) where {F,T} =
     print(io, "Tonnetz{$(nameof(F)),$T}($(size(t.spec, 2)) frames × 6)")
@@ -236,15 +236,15 @@ Octave-based spectral contrast (Jiang et al. 2002; librosa
 struct SpectralContrast{F,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     parent :: F
-    info   :: SpectralContrastSetup
+    setup   :: SpectralContrastSetup
 end
 
 Base.eltype(::SpectralContrast{F,T}) where {F,T} = T
 get_data(x::SpectralContrast)   = x.spec'
 get_spec(x::SpectralContrast)   = x.spec
 get_freq(x::SpectralContrast)   = Vector{eltype(x)}(0:size(x.spec, 1)-1)
-get_setup(x::SpectralContrast)  = x.info
-get_sr(x::SpectralContrast)     = x.info.sr
+get_setup(x::SpectralContrast)  = x.setup
+get_sr(x::SpectralContrast)     = x.setup.sr
 get_parent(x::SpectralContrast) = x.parent
 Base.show(io::IO, x::SpectralContrast{F,T}) where {F,T} =
     print(io, "SpectralContrast{$(nameof(F)),$T}($(size(x.spec, 2)) frames × $(size(x.spec, 1)) bands)")
@@ -312,18 +312,18 @@ first.
 struct PolyFeatures{F,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     parent :: F
-    info   :: PolySetup
+    setup   :: PolySetup
 end
 
 Base.eltype(::PolyFeatures{F,T}) where {F,T} = T
 get_data(x::PolyFeatures)   = x.spec'
 get_spec(x::PolyFeatures)   = x.spec
 get_freq(x::PolyFeatures)   = Vector{eltype(x)}(0:size(x.spec, 1)-1)
-get_setup(x::PolyFeatures)  = x.info
-get_sr(x::PolyFeatures)     = x.info.sr
+get_setup(x::PolyFeatures)  = x.setup
+get_sr(x::PolyFeatures)     = x.setup.sr
 get_parent(x::PolyFeatures) = x.parent
 Base.show(io::IO, x::PolyFeatures{F,T}) where {F,T} =
-    print(io, "PolyFeatures{$(nameof(F)),$T}($(size(x.spec, 2)) frames, order $(x.info.order))")
+    print(io, "PolyFeatures{$(nameof(F)),$T}($(size(x.spec, 2)) frames, order $(x.setup.order))")
 
 """
     PolyFeatures(spec; order=1) -> PolyFeatures
