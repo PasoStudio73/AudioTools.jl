@@ -15,7 +15,7 @@ function _check_bins(s::AbstractSpectrogram, fbank::AbstractFBank)
     return nothing
 end
 
-# apply a filterbank to a front end; returns the (nbands × nframes) product
+# apply a filterbank to a front end; returns the (nbands x nframes) product
 function _apply_fbank(s::AbstractSpectrogram, fbank::AbstractFBank, win_norm::Bool)
     T = eltype(s)
     _check_bins(s, fbank)
@@ -25,7 +25,7 @@ function _apply_fbank(s::AbstractSpectrogram, fbank::AbstractFBank, win_norm::Bo
         fb = Matrix{T}(fb)
         factor == one(T) || (fb .*= factor)
     end
-    # front ends store (nframes × nbins)
+    # front ends store (nframes x nbins)
     return fb * transpose(get_spec(s))
 end
 
@@ -33,7 +33,7 @@ end
 #                            mel spectrogram struct                            #
 # ---------------------------------------------------------------------------- #
 """
-    MelSpec{F,B,T} <: AbstractSpectrogram
+    MelSpec{T,F,B} <: AbstractSpectrogram
 
 Mel spectrogram: a front end multiplied by a triangular mel filterbank
 (MATLAB's `melSpectrum`). `F` is the front-end type, `B` the filterbank type.
@@ -41,22 +41,22 @@ Mel spectrogram: a front end multiplied by a triangular mel filterbank
 Build one with [`MelSpec(spec; kwargs...)`](@ref MelSpec(::AbstractSpectrogram))
 or [`MelSpec(spec, fbank; win_norm)`](@ref MelSpec(::AbstractSpectrogram, ::AbstractFBank)).
 """
-struct MelSpec{F,B,T<:AbstractFloat} <: AbstractSpectrogram{T}
-    spec   :: Matrix{T}
-    fbank  :: B
-    parent :: F
-    setup   :: MelSpecSetup
+struct MelSpec{T<:AbstractFloat,F,B} <: AbstractSpectrogram{T}
+    spec::Matrix{T}
+    fbank::B
+    parent::F
+    setup::MelSpecSetup
 end
 
 # ---------------------------------------------------------------------------- #
 #                                    methods                                   #
 # ---------------------------------------------------------------------------- #
-Base.eltype(::MelSpec{F,B,T}) where {F,B,T} = T
+Base.eltype(::MelSpec{T,F,B}) where {T,F,B} = T
 
 """
     get_data(m::MelSpec) -> AbstractMatrix
 
-The mel spectrogram transposed to `frames × bands` (MATLAB orientation).
+The mel spectrogram transposed to `frames x bands` (MATLAB orientation).
 """
 @inline get_data(m::MelSpec)  = m.spec'
 @inline get_spec(m::MelSpec)  = m.spec
@@ -84,12 +84,13 @@ The filterbank a filterbank spectrogram was built with.
 # ---------------------------------------------------------------------------- #
 #                                     show                                     #
 # ---------------------------------------------------------------------------- #
-function Base.show(io::IO, m::MelSpec{F,B,T}) where {F,B,T}
+function Base.show(io::IO, m::MelSpec{T,F,B}) where {T,F,B}
     nbands, nframes = size(m.spec)
-    print(io, "MelSpec{$(nameof(F)),$T}($nframes frames × $nbands bands, sr=$(m.setup.sr) Hz, win_norm=$(m.setup.win_norm))")
+    print(io, "MelSpec{$(nameof(F)),$T}($nframes frames x $nbands bands, " *
+        "sr=$(m.setup.sr) Hz, win_norm=$(m.setup.win_norm))")
 end
 
-function Base.show(io::IO, ::MIME"text/plain", m::MelSpec{F,B,T}) where {F,B,T}
+function Base.show(io::IO, ::MIME"text/plain", m::MelSpec{T,F,B}) where {T,F,B}
     nbands, nframes = size(m.spec)
     freq_range = extrema(get_freq(m))
     println(io, "MelSpec{$(nameof(F)),$T}")
@@ -141,23 +142,27 @@ function MelSpec(
 end
 
 # apply an existing filterbank, designed on the grid of `s`
-function MelSpec(s::AbstractSpectrogram, fbank::AbstractFBank; win_norm::Bool=false)
+function MelSpec(
+    s::AbstractSpectrogram{T},
+    fbank::F;
+    win_norm::Bool=false
+) where {T<:AbstractFloat,F<:AbstractFBank}
     spec = _apply_fbank(s, fbank, win_norm)
     setup = MelSpecSetup(get_sr(s), win_norm)
-    return MelSpec{typeof(s),typeof(fbank),eltype(s)}(spec, fbank, s, setup)
+    return MelSpec{T,typeof(s),F}(spec, fbank, s, setup)
 end
 
 # ---------------------------------------------------------------------------- #
 #                                  bark spec                                   #
 # ---------------------------------------------------------------------------- #
 """
-    BarkSpec{F,B,T} <: AbstractSpectrogram
+    BarkSpec{T,F,B} <: AbstractSpectrogram
 
 Bark spectrogram (MATLAB's `barkSpectrum`): a [`MelSpec`](@ref) whose
 filterbank is designed on the bark scale.
 """
-struct BarkSpec{F,B,T<:AbstractFloat} <: AbstractSpectrogram{T}
-    mel :: MelSpec{F,B,T}
+struct BarkSpec{T,F,B<:AbstractFloat} <: AbstractSpectrogram{T}
+    mel :: MelSpec{T,F,B}
 end
 
 """
@@ -179,7 +184,7 @@ function BarkSpec(s::AbstractSpectrogram; win_norm::Bool=true, kwargs...)
     BarkSpec(s, fbank; win_norm)
 end
 
-Base.eltype(::BarkSpec{F,B,T}) where {F,B,T} = T
+Base.eltype(::BarkSpec{T,F,B}) where {T,F,B} = T
 @inline get_data(b::BarkSpec) = get_data(b.mel)
 @inline get_spec(b::BarkSpec) = get_spec(b.mel)
 @inline get_freq(b::BarkSpec) = get_freq(b.mel)
@@ -191,12 +196,12 @@ Base.eltype(::BarkSpec{F,B,T}) where {F,B,T} = T
 @inline get_fbank(b::BarkSpec) = get_fbank(b.mel)
 @inline get_parent(b::BarkSpec) = get_parent(b.mel)
 
-function Base.show(io::IO, b::BarkSpec{F,B,T}) where {F,B,T}
+function Base.show(io::IO, b::BarkSpec{T,F,B}) where {T,F,B}
     nframes, nbands = size(get_data(b))
-    print(io, "BarkSpec{$(nameof(F)),$T}($nframes frames × $nbands bands, sr=$(get_sr(b)) Hz)")
+    print(io, "BarkSpec{$(nameof(F)),$T}($nframes frames x $nbands bands, sr=$(get_sr(b)) Hz)")
 end
 
-function Base.show(io::IO, ::MIME"text/plain", b::BarkSpec{F,B,T}) where {F,B,T}
+function Base.show(io::IO, ::MIME"text/plain", b::BarkSpec{T,F,B}) where {T,F,B}
     nframes, nbands = size(get_data(b))
     freq_range = extrema(get_freq(b))
     println(io, "BarkSpec{$(nameof(F)),$T}")
@@ -217,12 +222,12 @@ struct ErbSpecSetup <: AbstractSetup
 end
 
 """
-    ErbSpec{F,B,T} <: AbstractSpectrogram
+    ErbSpec{T,F,B} <: AbstractSpectrogram
 
 ERB spectrogram (MATLAB's `erbSpectrum`): a front end multiplied by a
 gammatone filterbank designed with [`gammatone_fbank`](@ref).
 """
-struct ErbSpec{F,B,T<:AbstractFloat} <: AbstractSpectrogram{T}
+struct ErbSpec{T,F,B<:AbstractFloat} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     fbank  :: B
     parent :: F
@@ -257,7 +262,7 @@ function ErbSpec(s::AbstractSpectrogram{T}; win_norm::Bool=true, kwargs...) wher
     ErbSpec(s, fbank; win_norm)
 end
 
-Base.eltype(::ErbSpec{F,B,T}) where {F,B,T} = T
+Base.eltype(::ErbSpec{T,F,B}) where {T,F,B} = T
 @inline get_data(e::ErbSpec) = e.spec'
 @inline get_spec(e::ErbSpec) = e.spec
 @inline get_freq(e::ErbSpec) = get_freq(e.fbank)
@@ -269,12 +274,12 @@ Base.eltype(::ErbSpec{F,B,T}) where {F,B,T} = T
 @inline get_fbank(e::ErbSpec) = e.fbank
 @inline get_parent(e::ErbSpec) = e.parent
 
-function Base.show(io::IO, e::ErbSpec{F,B,T}) where {F,B,T}
+function Base.show(io::IO, e::ErbSpec{T,F,B}) where {T,F,B}
     nbands, nframes = size(e.spec)
-    print(io, "ErbSpec{$(nameof(F)),$T}($nframes frames × $nbands bands, sr=$(get_sr(e)) Hz)")
+    print(io, "ErbSpec{$(nameof(F)),$T}($nframes frames x $nbands bands, sr=$(get_sr(e)) Hz)")
 end
 
-function Base.show(io::IO, ::MIME"text/plain", e::ErbSpec{F,B,T}) where {F,B,T}
+function Base.show(io::IO, ::MIME"text/plain", e::ErbSpec{T,F,B}) where {T,F,B}
     nbands, nframes = size(e.spec)
     freq_range = extrema(get_freq(e))
     println(io, "ErbSpec{$(nameof(F)),$T}")

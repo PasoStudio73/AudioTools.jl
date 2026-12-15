@@ -127,12 +127,12 @@ end
 @inline function _local_period(
     f0::AbstractVector,
     sr::Int,
-    step::Int,
+    winstep::Int,
     lo::Int,
     frames::UnitRange{Int},
     t::Int
 )
-    k = clamp(round(Int, (lo + t - 2) / step) + 1, first(frames), last(frames))
+    k = clamp(round(Int, (lo + t - 2) / winstep) + 1, first(frames), last(frames))
     return sr / Float64(f0[k])
 end
 
@@ -184,8 +184,8 @@ function period_marks(
     length(pitch) == 0 && return PeriodMarks[]
     # pitch.setup is abstractly typed: read the scalars once, with concrete types
     setup = pitch.setup
-    sr::Int, step::Int = setup.sr, setup.winstep
-    return _period_marks(data, get_f0(pitch), get_voiced(pitch), sr, step,
+    sr::Int, winstep::Int = setup.sr, setup.winstep
+    return _period_marks(data, get_f0(pitch), get_voiced(pitch), sr, winstep,
         Float64(lag_range[1]), Float64(lag_range[2]), Float64(min_correlation))
 end
 
@@ -194,7 +194,7 @@ function _period_marks(
     f0::AbstractVector,
     voiced::AbstractVector{Bool},
     sr::Int,
-    step::Int,
+    winstep::Int,
     lag_lo::Float64,
     lag_hi::Float64,
     min_corr::Float64
@@ -203,8 +203,8 @@ function _period_marks(
     marks = PeriodMarks[]
     r = Float64[]
     for frames in _voiced_stretches(voiced)
-        lo = max(1, 1 + (first(frames) - 1) * step - step ÷ 2)
-        hi = min(n, 1 + (last(frames) - 1) * step + step ÷ 2)
+        lo = max(1, 1 + (first(frames) - 1) * winstep - winstep ÷ 2)
+        hi = min(n, 1 + (last(frames) - 1) * winstep + winstep ÷ 2)
         lo < hi || continue
 
         x = view(data, lo:hi)
@@ -216,11 +216,12 @@ function _period_marks(
         m > 2margin || continue
         t0 = margin + argmax(view(y, margin+1:m-margin))
 
-        period(t) = _local_period(f0, sr, step, lo, frames, t)
-        anchor = [t0]                     # integer mark positions, to step from
+        period(t) = _local_period(f0, sr, winstep, lo, frames, t)
+        anchor = [t0]                     # integer mark positions, to winstep from
         pos = [_refine_peak(y, t0)[1]]    # sub-sample mark positions
         while (np = _next_period(y, last(anchor), period(last(anchor)), +1,
             lag_lo, lag_hi, min_corr, r)) !== nothing
+            @show anchor
             push!(anchor, last(anchor) + np[1]); push!(pos, last(pos) + np[2])
         end
         while (np = _next_period(y, first(anchor), period(first(anchor)), -1,
@@ -231,5 +232,47 @@ function _period_marks(
         amp = [_peak_height(y, t, max(1, round(Int, period(t) / 2))) for t in anchor]
         push!(marks, PeriodMarks(pos .+ (lo - 1), amp, sr))
     end
+
+    marks2 = PeriodMarks[]
+    r = Float64[]
+
+    n = length(data)
+    k = [min((i - 1 + winstep ÷ 2) ÷ winstep + 1, length(voiced)) for i in 1:n]
+
+    lo, hi = 1, length(voiced)
+    frames = lo:hi
+
+    mask = voiced[k]
+    voiced_data = data[mask]
+
+    # for frames in _voiced_stretches(voiced)
+    #     lo = max(1, 1 + (first(frames) - 1) * winstep - winstep ÷ 2)
+    #     hi = min(n, 1 + (last(frames) - 1) * winstep + winstep ÷ 2)
+    #     lo < hi || continue
+
+        x = voiced_data
+        y = maximum(x) >= -minimum(x) ? Float64.(x) : -Float64.(x)
+        m = length(y)
+
+        # start on the largest peak at least half the longest period from either end
+        margin = ceil(Int, sr / minimum(view(f0, frames)) / 2) + 1
+        # m > 2margin || continue
+        t0 = margin + argmax(view(y, margin+1:m-margin))
+
+        period2(t) = _local_period(f0, sr, winstep, lo, frames, t)
+        anchor = [t0]                     # integer mark positions, to winstep from
+        pos = [_refine_peak(y, t0)[1]]    # sub-sample mark positions
+        while (np = _next_period(y, last(anchor), period2(last(anchor)), +1,
+            lag_lo, lag_hi, min_corr, r)) !== nothing
+            push!(anchor, last(anchor) + np[1]); push!(pos, last(pos) + np[2])
+        end
+        while (np = _next_period(y, first(anchor), period2(first(anchor)), -1,
+            lag_lo, lag_hi, min_corr, r)) !== nothing
+            pushfirst!(anchor, first(anchor) - np[1]); pushfirst!(pos, first(pos) - np[2])
+        end
+
+        amp = [_peak_height(y, t, max(1, round(Int, period2(t) / 2))) for t in anchor]
+        push!(marks2, PeriodMarks(pos .+ (lo - 1), amp, sr))
+    # end
     return marks
 end

@@ -10,8 +10,8 @@ hz_to_octs(f; tuning::Real=0, bins_per_octave::Int=12) =
     log2(f / (440 / 16 * 2.0^(tuning / bins_per_octave)))
 
 struct ChromaFBankSetup <: AbstractSetup
-    sr::Int64
-    nchroma::Int64
+    sr::Int
+    nchroma::Int
     tuning::Float64
     ctroct::Float64
     octwidth::Float64
@@ -48,8 +48,15 @@ when `octwidth` is given, with a Gaussian octave weighting centred on
 `ctroct`. Columns are L2-normalised; `base_c=true` makes row 1 the pitch
 class C.
 """
-function chroma_fbank(sr::Int; sfreq::AbstractVector{<:AbstractFloat}, nchroma::Int=12, tuning::Real=0,
-                      ctroct::Real=5.0, octwidth::Real=2, base_c::Bool=true)
+function chroma_fbank(
+    sr::Int;
+    sfreq::AbstractVector{<:AbstractFloat},
+    nchroma::Int=12,
+    tuning::Real=0,
+    ctroct::Real=5.0,
+    octwidth::Real=2,
+    base_c::Bool=true
+)
     T  = eltype(sfreq)
     nf = length(sfreq)
     nf ≥ 2 || throw(ArgumentError("the frequency grid needs at least two bins"))
@@ -97,7 +104,7 @@ chroma_fbank(s::AbstractSpectrogram; kwargs...) = chroma_fbank(get_sr(s); sfreq=
 #                                    chroma                                    #
 # ---------------------------------------------------------------------------- #
 struct ChromaSetup <: AbstractSetup
-    sr::Int64
+    sr::Int
     norm::Float64
 end
 
@@ -108,20 +115,20 @@ Chromagram, `nchroma × frames`. `get_freq` returns the pitch-class index
 `0:nchroma-1` (0 = C when `base_c`).
 """
 struct Chroma{F,B,T<:AbstractFloat} <: AbstractSpectrogram{T}
-    spec   :: Matrix{T}
-    fbank  :: B
-    parent :: F
-    setup   :: ChromaSetup
+    spec::Matrix{T}
+    fbank::B
+    parent::F
+    setup::ChromaSetup
 end
 
 Base.eltype(::Chroma{F,B,T}) where {F,B,T} = T
-get_data(c::Chroma)   = c.spec'
-get_spec(c::Chroma)   = c.spec
-get_freq(c::Chroma)   = Vector{eltype(c)}(0:size(c.spec, 1)-1)
-get_setup(c::Chroma)  = c.setup
-get_sr(c::Chroma)     = c.setup.sr
+get_data(c::Chroma) = c.spec'
+get_spec(c::Chroma) = c.spec
+get_freq(c::Chroma) = Vector{eltype(c)}(0:(size(c.spec, 1)-1))
+get_setup(c::Chroma) = c.setup
+get_sr(c::Chroma) = c.setup.sr
 get_nbands(c::Chroma) = size(c.spec, 1)
-get_fbank(c::Chroma)  = c.fbank
+get_fbank(c::Chroma) = c.fbank
 get_parent(c::Chroma) = c.parent
 Base.show(io::IO, c::Chroma{F,B,T}) where {F,B,T} =
     print(io, "Chroma{$(nameof(F)),$T}($(size(c.spec, 2)) frames × $(size(c.spec, 1)) pitch classes)")
@@ -165,7 +172,7 @@ Chroma(s::AbstractSpectrogram; norm::Real=Inf, kwargs...) =
 #                                   tonnetz                                    #
 # ---------------------------------------------------------------------------- #
 struct TonnetzSetup <: AbstractSetup
-    sr::Int64
+    sr::Int
 end
 
 """
@@ -220,8 +227,8 @@ Tonnetz(s::AbstractSpectrogram; kwargs...) = Tonnetz(Chroma(s; kwargs...))
 #                               spectral contrast                              #
 # ---------------------------------------------------------------------------- #
 struct SpectralContrastSetup <: AbstractSetup
-    sr::Int64
-    nbands::Int64
+    sr::Int
+    nbands::Int
     fmin::Float64
     quantile::Float64
     linear::Bool
@@ -298,8 +305,8 @@ end
 #                                 poly features                                #
 # ---------------------------------------------------------------------------- #
 struct PolySetup <: AbstractSetup
-    sr::Int64
-    order::Int64
+    sr::Int
+    order::Int
 end
 
 """
