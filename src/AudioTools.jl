@@ -138,6 +138,11 @@ export Chroma, ChromaFBank, chroma_fbank, hz_to_octs
 export Tonnetz, SpectralContrast, PolyFeatures
 include("features/chroma.jl")
 
+include("praat/utils.jl")
+
+export Pitch, PitchAcHanning, PitchAcGauss, PitchFccNormal, PitchFccAccurate
+include("praat/pitch.jl")
+
 export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, SpecPeak
 export get_f0, get_voiced, get_amp
 include("features/pitch.jl")

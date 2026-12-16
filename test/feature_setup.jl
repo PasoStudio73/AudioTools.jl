@@ -70,21 +70,6 @@ AuditoryFilterBank(stft; scale=Htk)
 
 # @btime AudioTools.auditory_fbank(stft);
 
-# 20.219 μs (791 allocations: 83.89 KiB)
-# 20.647 μs (792 allocations: 83.91 KiB)
-# 20.976 μs (792 allocations: 83.91 KiB)
-# 6.626 μs (55 allocations: 57.19 KiB)
-# 5.477 μs (39 allocations: 30.26 KiB)
-
 spectral_features(audio, audio_setup)
 
 @btime spectral_features(audio, audio_setup);
-# 3.263 ms (941 allocations: 3.56 MiB)
-# 3.265 ms (941 allocations: 3.56 MiB)
-# 3.197 ms (941 allocations: 3.56 MiB)
-# 10.429 ms (131682 allocations: 5.51 MiB)
-# 11.098 ms (131684 allocations: 5.51 MiB)
-# 3.385 ms (226 allocations: 3.51 MiB)
-# 3.430 ms (223 allocations: 3.50 MiB)
-# 3.413 ms (218 allocations: 3.71 MiB)
-# 3.239 ms (218 allocations: 3.71 MiB)
