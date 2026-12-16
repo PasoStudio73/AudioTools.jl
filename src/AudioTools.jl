@@ -3,7 +3,7 @@ module AudioTools
 # ---------------------------------------------------------------------------------------- #
 #                                 audio related packages                                   #
 # ---------------------------------------------------------------------------------------- #
-using FFTW: plan_rfft, plan_brfft
+using FFTW: plan_rfft, plan_brfft, plan_irfft
 using DSP
 using LinearAlgebra: mul!, LAPACK
 using Statistics: mean, std, median, quantile

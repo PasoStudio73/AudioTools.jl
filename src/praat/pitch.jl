@@ -196,8 +196,8 @@ function Pitch(
 
     max_candidates = setup.max_candidates < hi_freq / low_freq ?
         floor(Int, hi_freq / low_freq) : setup.max_candidates
-    time_step = setup.time_step ≤ 0 ?
-        periods_per_window / low_freq / 4.0 : setup.time_step
+    time_step = setup.time_step ≤ zero(T) ?
+        periods_per_window / low_freq / T(4) : setup.time_step
 
     duration = dx * axis.nx
 
@@ -205,9 +205,9 @@ function Pitch(
         throw(ArgumentError("to analyse this sound, low_freq must not be less than " *
             "$(periods_per_window / duration) Hz"))
 
-    nsamp_period = floor(Int, 1.0 / dx / low_freq)
+    nsamp_period = floor(Int, one(T) / dx / low_freq)
     halfnsamp_period = nsamp_period ÷ 2 + 1
-    hi_freq = min(hi_freq, 0.5 / dx)
+    hi_freq = min(hi_freq, T(0.5) / dx)
 
     dt_window = periods_per_window / low_freq
     nsamp_window = floor(Int, dt_window / dx)
@@ -217,37 +217,50 @@ function Pitch(
 
     maximum_lag = min(floor(Int, nsamp_window / periods_per_window) + 2, nsamp_window)
 
-    nframes, t1 = short_term_analysis(axis, _is_fcc(method) ? 1.0 / low_freq + dt_window : dt_window, time_step)
+    nframes, t1 = short_term_analysis(axis, _is_fcc(method) ?
+        one(T) / low_freq + dt_window : dt_window, time_step)
     times = frame_times(nframes, time_step, t1)
 
-    mean_x = sum(data) / length(data)
-    global_peak = zero(T)
-    @inbounds for v in data
-        global_peak = max(global_peak, abs(v - mean_x))
-    end
+    mean_data = mean(data)
+    global_peak = maximum(d -> abs(d - mean_data), data; init = zero(T))
 
-    if global_peak == zero(T)
+    if global_peak === zero(T)
         cands = [[PitchCandidate(zero(T), zero(T))] for _ in 1:nframes]
-        return Pitch(axis.xmin, axis.xmax, time_step, t1, hi_freq, max_candidates, times,
-                     zeros(nframes), zeros(nframes), zeros(nframes), cands)
+        return Pitch(
+            T,
+            axis.xmin,
+            axis.xmax,
+            time_step,
+            t1,
+            hi_freq,
+            max_candidates,
+            times,
+            zeros(T, nframes),
+            zeros(T, nframes),
+            zeros(T, nframes),
+            cands
+        )
     end
 
     brent_ixmax = floor(Int, nsamp_window * interpolation_depth)
+
     if _is_fcc(method)
         nsamp_fft = 0
-        window = Float64[]
-        windowR = Float64[]
+        window = T[]
+        windowR = T[]
         frame = zeros(nsamp_window)
         spectrum = ComplexF64[]
-        ac = Float64[]
-        fwd = nothing; bwd = nothing
+        ac = T[]
+        forward = nothing; backward = nothing
     else
         nsamp_fft = 1
         while nsamp_fft < nsamp_window * (1 + interpolation_depth)
             nsamp_fft *= 2
         end
         window = method === PitchAcGauss ?
-            gaussian_window(nsamp_window) : hanning_window(nsamp_window)
+            make_window(T, Gauss, nsamp_window, true) :
+            make_window(T, Hanning, nsamp_window, true)
+
         frame = zeros(nsamp_fft)
         spectrum = zeros(ComplexF64, nsamp_fft ÷ 2 + 1)
         ac = zeros(nsamp_fft)

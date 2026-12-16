@@ -1,4 +1,4 @@
-# using JuliaPraat
+using JuliaPraat
 using AudioTools
 
 using BenchmarkTools
@@ -27,9 +27,14 @@ pitch = PitchTrack(
 data = get_data(audio)
 data = Float64.(data)
 
-p = Pitch(data, sr; method=PitchAcHanning)
+p = JuliaPraat.Pitch(data, sr; method=JuliaPraat.PitchAcHanning)
+
+p = AudioTools.Pitch(data, sr; method=AudioTools.PitchAcHanning)
+
+
 # pp = to_pointprocess_cc(x, fs, p)
 # # detected pulses coincide with the true pulse centres
 # matched = count(t -> minimum(abs.(pp.t .- t)) < 0.5 / fs + 1e-9 + 1 / fs, times)
 # @test matched >= length(times) - 2
 # jt = JuliaPraat.jitter(pp)
+
