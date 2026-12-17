@@ -3,7 +3,7 @@ module AudioTools
 # ---------------------------------------------------------------------------------------- #
 #                                 audio related packages                                   #
 # ---------------------------------------------------------------------------------------- #
-using FFTW: plan_rfft, plan_brfft, plan_irfft
+using FFTW: plan_rfft, plan_brfft, plan_irfft, rFFTWPlan, ScaledPlan
 using DSP
 using LinearAlgebra: mul!, LAPACK
 using Statistics: mean, std, median, quantile
@@ -63,7 +63,7 @@ A frequency range in Hz, as a tuple `(min, max)` of integers.
 fr::FreqRange = (20, 20000)
 ```
 """
-const FreqRange = Tuple{T, T} where {T<:Int}
+const FreqRange = Tuple{Int,Int}
 
 """
     get_low(fr), get_hi(fr)
@@ -71,8 +71,8 @@ const FreqRange = Tuple{T, T} where {T<:Int}
 Lower and upper bound of a [`FreqRange`](@ref), or of any `(low, high)` real tuple
 (e.g. a frequency range mapped to a perceptual scale).
 """
-get_low(fr::Tuple{T,T}) where {T<:Real} = fr[1]
-get_hi(fr::Tuple{T,T}) where {T<:Real} = fr[2]
+get_low(fr::FreqRange) = fr[1]
+get_hi(fr::FreqRange) = fr[2]
 
 export FreqRange, get_low, get_hi
 

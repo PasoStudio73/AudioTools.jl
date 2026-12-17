@@ -27,7 +27,7 @@ pitch = PitchTrack(
 data = get_data(audio)
 data = Float64.(data)
 
-p = JuliaPraat.Pitch(data, sr; method=JuliaPraat.PitchAcHanning)
+# p = JuliaPraat.Pitch(data, sr; method=JuliaPraat.PitchAcHanning)
 
 p = AudioTools.Pitch(data, sr; method=AudioTools.PitchAcHanning)
 
@@ -37,4 +37,3 @@ p = AudioTools.Pitch(data, sr; method=AudioTools.PitchAcHanning)
 # matched = count(t -> minimum(abs.(pp.t .- t)) < 0.5 / fs + 1e-9 + 1 / fs, times)
 # @test matched >= length(times) - 2
 # jt = JuliaPraat.jitter(pp)
-
