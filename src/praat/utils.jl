@@ -34,6 +34,14 @@ end
     a.x1 + (i - 1) * a.dx
 @inline x_to_index(a::SampledAxis{T}, x::T) where {T<:AbstractFloat} =
     (x - a.x1) / a.dx + 1
+@inline x_to_low_index(a::SampledAxis, x) = floor(Int, x_to_index(a, x))
+@inline x_to_high_index(a::SampledAxis, x) = ceil(Int, x_to_index(a, x))
+@inline x_to_nearest_index(a::SampledAxis, x) = round_tie_up(x_to_index(a, x))
+
+"Praat's `Melder_iround`: round half up."
+@inline round_tie_up(x::Real) = floor(Int, x + 0.5)
+"Praat's `Melder_iround_tieDown`: round half down."
+@inline round_tie_down(x::Real) = ceil(Int, x - 0.5)
 
 # Praat's `Sampled_shortTermAnalysis`: fit as many analysis frames as possible symmetrically
 # in the total duration.
@@ -56,6 +64,18 @@ function frame_times(n::Int, time_step::T, t1::T)::Vector{T} where{T<:AbstractFl
     return [t1 + (i - 1) * time_step for i in 1:n]
 end
 
+"""
+    window_samples(axis, xmin, xmax) -> (imin, imax, n)
+
+Praat's `Sampled_getWindowSamples`: indices of the samples whose centres lie within
+`[xmin, xmax]`, clipped to the axis.
+"""
+@inline function window_samples(a::SampledAxis{T}, xmin, xmax) where {T<:AbstractFloat}
+    imin = max(1, ceil(Int, x_to_index(a, xmin)))
+    imax = min(a.nx, floor(Int, x_to_index(a, xmax)))
+    return imin, imax, imax - imin + 1
+end
+
 # ---------------------------------------------------------------------------------------- #
 #                                       fft helpers                                        #
 # ---------------------------------------------------------------------------------------- #
@@ -65,7 +85,6 @@ nextpow2(n::Int) = n ≤ 1 ? 1 : 1 << (8 * sizeof(Int) - leading_zeros(n - 1))
 # ---------------------------------------------------------------------------------------- #
 #                           interpolation and peak refinement                              #
 # ---------------------------------------------------------------------------------------- #
-
 const NpeakInterpolateNone = 0
 const NpeakInterpolateParabolic = 1
 const NpeakInterpolateCubic = 2

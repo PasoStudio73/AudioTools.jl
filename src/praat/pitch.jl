@@ -209,8 +209,8 @@ end
 Result of [`to_pitch`](@ref). Fields:
 
 - `xmin`, `xmax`: time domain of the analysed signal (s)
-- `dt`: time step between frames (s); `time[i] = t1 + (i - 1) * dt`
-- `ceiling`: pitch ceiling (Hz); candidates at or above it count as unvoiced
+- `time_step`: time step between frames (s); `time[i] = t1 + (i - 1) * time_step`
+- `hi_freq`: pitch hi_freq (Hz); candidates at or above it count as unvoiced
 - `max_candidates`: maximum number of candidates per frame
 - `time`: frame centre times (s)
 - `frequency`: selected F0 per frame in Hz (`0.0` for unvoiced frames, as in Praat)
@@ -424,19 +424,19 @@ Base.length(p::Pitch) = length(p.times)
 # candidates of frame `i`, as a view into the candidate matrix
 get_candidates(p::Pitch, i::Int) = view(p.candidates, 1:p.ncandidates[i], i)
 
-@inline is_voiced_frequency(f::Real, ceiling::Real) = f > 0 && f < ceiling
+@inline is_voiced_frequency(f::Real, hi_freq::Real) = f > 0 && f < hi_freq
 
 "Whether frame `i` of `p` is voiced."
-isvoiced(p::Pitch, i::Int) = is_voiced_frequency(p.frequency[i], p.ceiling)
+isvoiced(p::Pitch, i::Int) = is_voiced_frequency(p.frequency[i], p.hi_freq)
 
 """
     pitch_values(p::Pitch) -> Vector{T}
 
 Selected F0 per frame with `NaN` for unvoiced frames.
 """
-pitch_values(p::Pitch) = [is_voiced_frequency(f, p.ceiling) ? f : NaN for f in p.frequency]
+pitch_values(p::Pitch) = [is_voiced_frequency(f, p.hi_freq) ? f : NaN for f in p.frequency]
 
-_pitch_axis(p::Pitch) = SampledAxis(length(p.time), p.dt, p.t1, p.xmin, p.xmax)
+_pitch_axis(p::Pitch{T}) where T = SampledAxis(T, length(p.times), p.time_step, p.t1, p.xmin, p.xmax)
 
 """
     pitch_at(p::Pitch, time; interpolate=true) -> Float64
@@ -591,14 +591,14 @@ function _pitch_path_finder!(
     octave_cost::T,
     octave_jump_cost::T,
     voiced_unvoiced_cost::T,
-    ceiling::Int,
+    hi_freq::Int,
     pull_formants::Bool
 ) where {T<:AbstractFloat}
     nx = length(ncandidates)
     nx === 0 && return candidates
 
     maxn = maximum(ncandidates)
-    ceiling2 = T(pull_formants ? 2ceiling : ceiling)
+    ceiling2 = T(pull_formants ? 2ceiling : hi_freq)
     time_step_correction = T(0.01) / dx
     octave_jump_cost *= time_step_correction
 
@@ -617,7 +617,7 @@ function _pitch_path_finder!(
             c = candidates[icand, iframe]
             voiceless = !is_voiced_frequency(c.frequency, ceiling2)
             delta[icand, iframe] = voiceless ? unvoiced_strength :
-                c.strength - octave_cost * log2(ceiling / c.frequency)
+                c.strength - octave_cost * log2(hi_freq / c.frequency)
         end
     end
 
@@ -662,10 +662,10 @@ function _pitch_path_finder!(
         place = psi[place, iframe]
     end
 
-    if ceiling2 > ceiling
+    if ceiling2 > hi_freq
         for iframe in nx:-1:1
             f = candidates[1, iframe].frequency
-            if f > ceiling && f < ceiling2
+            if f > hi_freq && f < ceiling2
                 for icand in 2:ncandidates[iframe]
                     if iszero(candidates[icand, iframe].frequency)
                         candidates[1, iframe], candidates[icand, iframe] =

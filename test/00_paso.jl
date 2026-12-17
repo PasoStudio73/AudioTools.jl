@@ -27,13 +27,12 @@ pitch = PitchTrack(
 data = get_data(audio)
 data = Float64.(data)
 
-# p = JuliaPraat.Pitch(data, sr; method=JuliaPraat.PitchAcHanning)
+p = JuliaPraat.Pitch(data, sr; method=JuliaPraat.PitchAcHanning)
+pp = JuliaPraat.to_pointprocess_cc(data, sr, p)
+jt = JuliaPraat.jitter(pp)
 
 p = AudioTools.Pitch(data, sr; method=AudioTools.PitchAcHanning)
+pp = AudioTools.to_pointprocess_cc(data, sr, p)
+jt = AudioTools.jitter(pp)
+sh = AudioTools.shimmer(pp, data, sr)
 
-
-# pp = to_pointprocess_cc(x, fs, p)
-# # detected pulses coincide with the true pulse centres
-# matched = count(t -> minimum(abs.(pp.t .- t)) < 0.5 / fs + 1e-9 + 1 / fs, times)
-# @test matched >= length(times) - 2
-# jt = JuliaPraat.jitter(pp)

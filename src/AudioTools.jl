@@ -139,9 +139,15 @@ export Tonnetz, SpectralContrast, PolyFeatures
 include("features/chroma.jl")
 
 include("praat/utils.jl")
+include("praat/predictions.jl")
 
 export Pitch, PitchAcHanning, PitchAcGauss, PitchFccNormal, PitchFccAccurate
 include("praat/pitch.jl")
+
+export jitter, shimmer
+include("praat/pointprocess.jl")
+include("praat/jitter.jl")
+include("praat/shimmer.jl")
 
 export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, SpecPeak
 export get_f0, get_voiced, get_amp
