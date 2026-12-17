@@ -76,6 +76,10 @@ get_hi(fr::FreqRange) = fr[2]
 
 export FreqRange, get_low, get_hi
 
+@inline tNaN(::Type{T}) where {T<:AbstractFloat} = T(NaN)
+@inline half(::Type{T}) where {T<:AbstractFloat} = T(0.5)
+@inline two(::Type{T}) where {T<:AbstractFloat} = T(2.0)
+
 # ---------------------------------------------------------------------------------------- #
 #                                        modules                                           #
 # ---------------------------------------------------------------------------------------- #

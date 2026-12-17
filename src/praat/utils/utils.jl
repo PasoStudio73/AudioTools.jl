@@ -34,9 +34,12 @@ end
     a.x1 + (i - 1) * a.dx
 @inline x_to_index(a::SampledAxis{T}, x::T) where {T<:AbstractFloat} =
     (x - a.x1) / a.dx + 1
-@inline x_to_low_index(a::SampledAxis, x) = floor(Int, x_to_index(a, x))
-@inline x_to_high_index(a::SampledAxis, x) = ceil(Int, x_to_index(a, x))
-@inline x_to_nearest_index(a::SampledAxis, x) = round_tie_up(x_to_index(a, x))
+@inline x_to_low_index(a::SampledAxis{T}, x::T) where {T<:AbstractFloat} =
+    floor(Int, x_to_index(a, x))
+@inline x_to_high_index(a::SampledAxis{T}, x::T) where {T<:AbstractFloat} =
+    ceil(Int, x_to_index(a, x))
+@inline x_to_nearest_index(a::SampledAxis{T}, x::T) where {T<:AbstractFloat} =
+    round_tie_up(x_to_index(a, x))
 
 "Praat's `Melder_iround`: round half up."
 @inline round_tie_up(x::Real) = floor(Int, x + 0.5)

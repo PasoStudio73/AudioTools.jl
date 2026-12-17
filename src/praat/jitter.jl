@@ -1,3 +1,26 @@
+struct JitterSetup{T<:AbstractFloat}
+    tmin::T
+    tmax::T
+    shortest_period::T
+    longest_period::T
+    max_period_factor::T
+
+    function JitterSetup{T}(;
+        tmin::Real=0.0,
+        tmax::Real=0.0,
+        shortest_period::Real=1e-4,
+        longest_period::Real=0.02,
+        max_period_factor::Real=1.3
+    ) where {T<:AbstractFloat}
+        new{T}(
+            tmin,
+            tmax,
+            shortest_period,
+            longest_period,
+            max_period_factor
+        )
+    end
+end
 # ---------------------------------------------------------------------------
 # Jitter (VoiceAnalysis.cpp)
 # ---------------------------------------------------------------------------
@@ -84,15 +107,14 @@ All jitter measures of the point process between `tmin` and `tmax` (`tmin >= tma
 domain), with Praat's period criteria (`PointProcess: Get jitter (...)`).
 """
 function jitter(
-    pp::PointProcess;
-    tmin::Real=0.0,
-    tmax::Real=0.0,
-    shortest_period::Real=1e-4,
-    longest_period::Real=0.02,
-    max_period_factor::Real=1.3
-)
-    tmin, tmax = _autowindow(pp, tmin, tmax)
-    pmin = Float64(shortest_period); pmax = Float64(longest_period); mf = Float64(max_period_factor)
+    pp::PointProcess{T};
+    kwargs...
+) where {T<:AbstractFloat}
+    setup = JitterSetup{T}(; kwargs...)
+    tmin, tmax = _autowindow(pp, setup.tmin, setup.tmax)
+    pmin = setup.shortest_period
+    pmax = setup.longest_period
+    mf = setup.max_period_factor
     first, last = _window_points(pp, tmin, tmax)
     t = pp.t
     mp = mean_period(pp; tmin = tmin, tmax = tmax, shortest_period = pmin, longest_period = pmax, max_period_factor = mf)

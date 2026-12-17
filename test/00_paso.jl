@@ -36,3 +36,10 @@ pp = AudioTools.to_pointprocess_cc(data, sr, p)
 jt = AudioTools.jitter(pp)
 sh = AudioTools.shimmer(pp, data, sr)
 
+data = Float32.(data)
+
+p = AudioTools.Pitch(data, sr; method=AudioTools.PitchAcHanning)
+pp = AudioTools.to_pointprocess_cc(data, sr, p)
+jt = AudioTools.jitter(pp)
+sh = AudioTools.shimmer(pp, data, sr)
+

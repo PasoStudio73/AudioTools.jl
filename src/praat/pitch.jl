@@ -434,7 +434,8 @@ isvoiced(p::Pitch, i::Int) = is_voiced_frequency(p.frequency[i], p.hi_freq)
 
 Selected F0 per frame with `NaN` for unvoiced frames.
 """
-pitch_values(p::Pitch) = [is_voiced_frequency(f, p.hi_freq) ? f : NaN for f in p.frequency]
+pitch_values(p::Pitch{T}) where {T<:AbstractFloat} =
+    [is_voiced_frequency(f, p.hi_freq) ? f : T(NaN) for f in p.frequency]
 
 _pitch_axis(p::Pitch{T}) where T = SampledAxis(T, length(p.times), p.time_step, p.t1, p.xmin, p.xmax)
 

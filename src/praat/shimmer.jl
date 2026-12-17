@@ -1,3 +1,32 @@
+struct ShimmerSetup{T<:AbstractFloat}
+    sr::Int
+    tmin::T
+    tmax::T
+    shortest_period::T
+    longest_period::T
+    max_period_factor::T
+    max_amplitude_factor::T
+
+    function ShimmerSetup{T}(
+        sr::Int;
+        tmin::Real=0.0,
+        tmax::Real=0.0,
+        shortest_period::Real=1e-4,
+        longest_period::Real=0.02,
+        max_period_factor::Real=1.3,
+        max_amplitude_factor::Real=1.6
+    ) where {T<:AbstractFloat}
+        new{T}(
+            sr,
+            tmin,
+            tmax,
+            shortest_period,
+            longest_period,
+            max_period_factor,
+            max_amplitude_factor
+        )
+    end
+end
 # ---------------------------------------------------------------------------
 # Shimmer (AmplitudeTier.cpp)
 # ---------------------------------------------------------------------------
@@ -8,13 +37,31 @@
 Shimmer measures (see Praat's `Voice 3. Shimmer`): `local` (relative), `local_dB` (dB),
 `apq3`, `apq5`, `apq11` and `dda` (`= 3 × apq3`). Undefined measures are `NaN`.
 """
-struct Shimmer
-    local_::Float64
-    local_dB::Float64
-    apq3::Float64
-    apq5::Float64
-    apq11::Float64
-    dda::Float64
+struct Shimmer{T<:AbstractFloat}
+    local_::T
+    local_dB::T
+    apq3::T
+    apq5::T
+    apq11::T
+    dda::T
+
+    function Shimmer{T}(
+        local_::Real,
+        local_dB::Real,
+        apq3::Real,
+        apq5::Real,
+        apq11::Real,
+        dda::Real
+    ) where {T<:AbstractFloat}
+        new(
+            local_,
+            local_dB,
+            apq3,
+            apq5,
+            apq11,
+            dda
+        )
+    end
 end
 
 function Base.getproperty(s::Shimmer, n::Symbol)
@@ -24,9 +71,15 @@ end
 Base.propertynames(::Shimmer) = (:local, :local_dB, :apq3, :apq5, :apq11, :dda)
 
 # Praat's Sound_getHannWindowedRms (mono).
-function _hann_windowed_rms(data::Vector{Float64}, a::SampledAxis, tmid::Float64, wl::Float64, wr::Float64)
+function _hann_windowed_rms(
+    data::Vector{T},
+    a::SampledAxis{T},
+    tmid::T,
+    wl::T,
+    wr::T
+) where {T<:AbstractFloat}
     imin, imax, n = window_samples(a, tmid - wl, tmid + wr)
-    n < 3 && return NaN
+    n < 3 && return tNaN(T)
     ss = 0.0; ws = 0.0
     @inbounds for i in imin:imax
         t = a.x1 + (i - 1) * a.dx
@@ -36,11 +89,20 @@ function _hann_windowed_rms(data::Vector{Float64}, a::SampledAxis, tmid::Float64
         ss += v * v
         ws += w * w
     end
-    return sqrt(ss / ws)
+    return T(sqrt(ss / ws))
 end
 
 # Praat's PointProcess_Sound_to_AmplitudeTier_period: (times, amplitudes) per qualifying pulse.
-function _amplitude_tier_period(pp::PointProcess, data::Vector{Float64}, a::SampledAxis, tmin, tmax, pmin, pmax, maxfactor)
+function _amplitude_tier_period(
+    pp::PointProcess,
+    data::Vector{T},
+    a::SampledAxis{T},
+    tmin::T,
+    tmax::T,
+    pmin::T,
+    pmax::T,
+    maxfactor::T
+) where {T<:AbstractFloat}
     first, last = _window_points(pp, tmin, tmax)
     times = Float64[]; amps = Float64[]
     last - first + 1 < 3 && return times, amps, false
@@ -48,7 +110,7 @@ function _amplitude_tier_period(pp::PointProcess, data::Vector{Float64}, a::Samp
     for i in first+1:last-1
         p1 = t[i] - t[i-1]; p2 = t[i+1] - t[i]
         if pmin == pmax || (_inrange(p1, pmin, pmax) && _inrange(p2, pmin, pmax) && _ratio(p1, p2) <= maxfactor)
-            peak = _hann_windowed_rms(data, a, t[i], 0.2 * p1, 0.2 * p2)
+            peak = _hann_windowed_rms(data, a, t[i], T(0.2) * p1, T(0.2) * p2)
             if !isnan(peak) && peak > 0
                 push!(times, t[i]); push!(amps, peak)
             end
@@ -123,23 +185,23 @@ RMS of a Hann window spanning 20 % of the adjacent periods on each side.
 function shimmer(
     pp::PointProcess,
     data::AbstractVector{T},
-    sr::Real;
-    tmin::Real = 0.0,
-    tmax::Real = 0.0,
-    shortest_period::Real = 1e-4,
-    longest_period::Real = 0.02,
-    max_period_factor::Real = 1.3,
-    max_amplitude_factor::Real = 1.6
+    sr::Int;
+    kwargs...
 ) where {T<:AbstractFloat}
-    a = a = SampledAxis(T, length(data), sr)
+    setup = ShimmerSetup{T}(sr; kwargs...)
+    tmin, tmax = setup.tmin, setup.tmax
+    axis = SampledAxis(T, length(data), sr)
     tmin, tmax = _autowindow(pp, tmin, tmax)
-    pmin = Float64(shortest_period); pmax = Float64(longest_period)
-    mf = Float64(max_period_factor); maf = Float64(max_amplitude_factor)
-    times, amps, enough = _amplitude_tier_period(pp, data, a, tmin, tmax, pmin, pmax, mf)
-    enough || return Shimmer(NaN, NaN, NaN, NaN, NaN, NaN)
+    pmin = setup.shortest_period
+    pmax = setup.longest_period
+    mf = setup.max_period_factor
+    maf = setup.max_amplitude_factor
+    times, amps, enough = _amplitude_tier_period(pp, data, axis, tmin, tmax, pmin, pmax, mf)
+    enough || return Shimmer(tNaN(T), tNaN(T), tNaN(T), tNaN(T), tNaN(T), tNaN(T))
     loc, locdb = _shimmer_local(times, amps, pmin, pmax, maf)
     apq3 = _shimmer_apq(times, amps, 1, pmin, pmax, maf)
     apq5 = _shimmer_apq(times, amps, 2, pmin, pmax, maf)
     apq11 = _shimmer_apq(times, amps, 5, pmin, pmax, maf)
-    return Shimmer(loc, locdb, apq3, apq5, apq11, 3.0 * apq3)
+
+    return Shimmer{T}(loc, locdb, apq3, apq5, apq11, 3.0 * apq3)
 end
