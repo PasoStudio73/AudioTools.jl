@@ -35,12 +35,12 @@ Jitter measures of a point process (see Praat's `Voice 2. Jitter`):
 `local` (relative), `local_absolute` (s), `rap`, `ppq5` and `ddp` (`= 3 × rap`).
 Undefined measures are `NaN`.
 """
-struct Jitter
-    local_::Float64
-    local_absolute::Float64
-    rap::Float64
-    ppq5::Float64
-    ddp::Float64
+struct Jitter{T<:AbstractFloat}
+    local_::T
+    local_absolute::T
+    rap::T
+    ppq5::T
+    ddp::T
 end
 
 function Base.getproperty(j::Jitter, s::Symbol)
@@ -126,5 +126,5 @@ function jitter(
     rap_abs, _ = _jitter_rap(t, first, last, pmin, pmax, mf)
     rap = rap_abs / mp
     ppq5 = _jitter_ppq5(t, first, last, pmin, pmax, mf) / mp
-    return Jitter(local_abs / mp, local_abs, rap, ppq5, 3.0 * rap)
+    return Jitter{T}(local_abs / mp, local_abs, rap, ppq5, 3.0 * rap)
 end
