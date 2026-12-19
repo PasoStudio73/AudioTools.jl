@@ -71,8 +71,8 @@ const FreqRange = Tuple{Int,Int}
 Lower and upper bound of a [`FreqRange`](@ref), or of any `(low, high)` real tuple
 (e.g. a frequency range mapped to a perceptual scale).
 """
-get_low(fr::FreqRange) = fr[1]
-get_hi(fr::FreqRange) = fr[2]
+get_low(fr::Tuple{Real,Real}) = fr[1]
+get_hi(fr::Tuple{Real,Real}) = fr[2]
 
 export FreqRange, get_low, get_hi
 

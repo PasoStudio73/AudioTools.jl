@@ -161,7 +161,7 @@ end
 Bark spectrogram (MATLAB's `barkSpectrum`): a [`MelSpec`](@ref) whose
 filterbank is designed on the bark scale.
 """
-struct BarkSpec{T,F,B<:AbstractFloat} <: AbstractSpectrogram{T}
+struct BarkSpec{T<:AbstractFloat,F,B} <: AbstractSpectrogram{T}
     mel :: MelSpec{T,F,B}
 end
 
@@ -227,7 +227,7 @@ end
 ERB spectrogram (MATLAB's `erbSpectrum`): a front end multiplied by a
 gammatone filterbank designed with [`gammatone_fbank`](@ref).
 """
-struct ErbSpec{T,F,B<:AbstractFloat} <: AbstractSpectrogram{T}
+struct ErbSpec{T<:AbstractFloat,F,B} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     fbank  :: B
     parent :: F
@@ -254,7 +254,7 @@ function ErbSpec(
 ) where T
     spec = _apply_fbank(s, fbank, win_norm)
     setup = ErbSpecSetup(get_sr(s), win_norm)
-    return ErbSpec{typeof(s),typeof(fbank),eltype(s)}(spec, fbank, s, setup)
+    return ErbSpec{eltype(s),typeof(s),typeof(fbank)}(spec, fbank, s, setup)
 end
 
 function ErbSpec(s::AbstractSpectrogram{T}; win_norm::Bool=true, kwargs...) where T

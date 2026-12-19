@@ -27,9 +27,9 @@ pitch = PitchTrack(
 data = get_data(audio)
 data = Float64.(data)
 
-p = JuliaPraat.Pitch(data, sr; method=JuliaPraat.PitchAcHanning)
-pp = JuliaPraat.to_pointprocess_cc(data, sr, p)
-jt = JuliaPraat.jitter(pp)
+# p = JuliaPraat.Pitch(data, sr; method=JuliaPraat.PitchAcHanning)
+# pp = JuliaPraat.to_pointprocess_cc(data, sr, p)
+# jt = JuliaPraat.jitter(pp)
 
 p = AudioTools.Pitch(data, sr; method=AudioTools.PitchAcHanning)
 pp = AudioTools.to_pointprocess_cc(data, sr, p)
@@ -43,3 +43,16 @@ pp = AudioTools.to_pointprocess_cc(data, sr, p)
 jt = AudioTools.jitter(pp)
 sh = AudioTools.shimmer(pp, data, sr)
 
+vr = JuliaPraat.voice_report(data, sr)
+
+vr.jitter.ddp
+vr.jitter.local_absolute
+vr.jitter.ppq5
+vr.jitter.rap
+vr.jitter.local
+vr.shimmer.apq11
+vr.shimmer.apq5
+vr.shimmer.local_dB
+vr.shimmer.apq3
+vr.shimmer.dda
+vr.shimmer.local
