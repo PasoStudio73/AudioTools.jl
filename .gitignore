@@ -4,3 +4,11 @@
 /Manifest.toml
 /docs/Manifest*.toml
 /docs/build/
+
+model_builders/gender/dataset
+model_builders/gender/models
+model_builders/gender/*.csv
+
+model_builders/age/dataset
+model_builders/age/models
+model_builders/age/*.csv

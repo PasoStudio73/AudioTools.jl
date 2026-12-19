@@ -221,7 +221,6 @@ function _period_marks(
         pos = [_refine_peak(y, t0)[1]]    # sub-sample mark positions
         while (np = _next_period(y, last(anchor), period(last(anchor)), +1,
             lag_lo, lag_hi, min_corr, r)) !== nothing
-            @show anchor
             push!(anchor, last(anchor) + np[1]); push!(pos, last(pos) + np[2])
         end
         while (np = _next_period(y, first(anchor), period(first(anchor)), -1,
@@ -245,10 +244,10 @@ function _period_marks(
     mask = voiced[k]
     voiced_data = data[mask]
 
-    # for frames in _voiced_stretches(voiced)
-    #     lo = max(1, 1 + (first(frames) - 1) * winstep - winstep ÷ 2)
-    #     hi = min(n, 1 + (last(frames) - 1) * winstep + winstep ÷ 2)
-    #     lo < hi || continue
+    for frames in _voiced_stretches(voiced)
+        lo = max(1, 1 + (first(frames) - 1) * winstep - winstep ÷ 2)
+        hi = min(n, 1 + (last(frames) - 1) * winstep + winstep ÷ 2)
+        lo < hi || continue
 
         x = voiced_data
         y = maximum(x) >= -minimum(x) ? Float64.(x) : -Float64.(x)
@@ -256,7 +255,7 @@ function _period_marks(
 
         # start on the largest peak at least half the longest period from either end
         margin = ceil(Int, sr / minimum(view(f0, frames)) / 2) + 1
-        # m > 2margin || continue
+        m > 2margin || continue
         t0 = margin + argmax(view(y, margin+1:m-margin))
 
         period2(t) = _local_period(f0, sr, winstep, lo, frames, t)
@@ -273,6 +272,6 @@ function _period_marks(
 
         amp = [_peak_height(y, t, max(1, round(Int, period2(t) / 2))) for t in anchor]
         push!(marks2, PeriodMarks(pos .+ (lo - 1), amp, sr))
-    # end
+    end
     return marks
 end

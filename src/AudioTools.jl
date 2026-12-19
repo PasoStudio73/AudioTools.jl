@@ -169,6 +169,9 @@ include("features/pitch/specpeak.jl")
 export speech_mask, syllables, rhythm
 include("features/rhythm.jl")
 
+export get_cepstrum_names, get_spectral_names, get_formant_names, get_voice_quality_names
+include("statistics/utils.jl")
+
 # voice quality statistics
 export hnr, formants
 include("statistics/hnr.jl")

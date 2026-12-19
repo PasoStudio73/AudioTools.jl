@@ -19,10 +19,12 @@ function spectral_features(
     Sp<:Tuple
 }
     check_args(audio, audio_setup)
+
+    data, sr = get_data(audio), get_sr(audio)
     winsize, winstep = get_winsize(audio_setup), get_winstep(audio_setup)
 
     stft = Stft(
-        audio;
+        data, sr;
         winsize,
         winstep,
         nfft=get_nfft(audio_setup)
@@ -70,7 +72,7 @@ function spectral_features(
 
     # ### pitch related ###
     pitch = PitchTrack(
-        audio,
+        data, sr,
         get_pitch_algo(audio_setup);
         winsize,
         winstep,
@@ -86,7 +88,7 @@ function spectral_features(
     fmt = if nformants == 0
         T[]
     else
-        fm = formants(audio, pitch; nformants)
+        fm = formants(data, pitch; nformants)
         map(1:nformants) do j
             v = filter(!isnan, view(fm, j, :))
             isempty(v) ? zero(T) : T(median(v))
@@ -101,13 +103,13 @@ function spectral_features(
         )
     end
 
-    # # voice quality: jitter, shimmer and hnr on the voiced part of the pitch track, cpp on
-    # # the speech (VAD) frames of the stft
-    # vq = get_voice_quality(audio_setup) ?
-    #     T.(voice_quality(Vector{T}(audio), pitch, view(AudioTools.get_spec(stft), keep, :))) :
-    #     T[]
+    # voice quality: jitter, shimmer and hnr on the voiced part of the pitch track, cpp on
+    # the speech (VAD) frames of the stft
+    vq = get_voice_quality(audio_setup) ?
+        T.(voice_quality(data, pitch, view(AudioTools.get_spec(stft), keep, :))) :
+        T[]
 
-    # return vcat(aggr_result, fmt, vq)
+    return vcat(aggr_result, fmt, vq)
 end
 
 # ---------------------------------------------------------------------------------------- #
