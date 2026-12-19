@@ -12,3 +12,7 @@ model_builders/gender/*.csv
 model_builders/age/dataset
 model_builders/age/models
 model_builders/age/*.csv
+
+model_builders/emotion/dataset
+model_builders/emotion/models
+model_builders/emotion/*.csv
