@@ -98,7 +98,7 @@ end
 function jitter(
     data::AbstractVector{<:Real},
     pitch::PitchTrack;
-    period_range::Tuple{Real,Real}=_track_period_range(pitch),
+    period_range::Tuple{Real,Real}=track_period_range(pitch),
     min_correlation::Real=0.45,
     lag_range::Tuple{Real,Real}=(0.8, 1.2),
     kwargs...

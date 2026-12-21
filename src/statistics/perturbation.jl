@@ -116,7 +116,7 @@ function _check_perturbation_args(period_range, max_period_factor, min_pairs)
 end
 
 # period range in seconds of a pitch track: the periods of its f0 search range
-_track_period_range(p::PitchTrack) =
+track_period_range(p::PitchTrack) =
     (1.0 / p.setup.pitchrange[2], 1.0 / p.setup.pitchrange[1])
 
 # Apply `measure(m)::_PerturbAcc` to every stretch: one value per stretch that has

@@ -70,11 +70,25 @@ struct FeatureSetup{
     vad_db::T
     min_frames::Int
     max_length::Int
-    use_prosodic::Bool
+    use_pitch::Bool
     pitch_algo::Type{<:AbstractPitchAlgo}
     pitchrange::FreqRange
     pitch_kwargs::NamedTuple
     nformants::Int
+    use_statistics::Bool
+    jitter::Symbol
+    shimmer::Symbol
+    not_measured::T
+    hnr_not_measured::T
+    cpp_not_measured::T
+    period_range::Tuple{T,T}
+    max_period_factor::T
+    max_amplitude_factor::T
+    min_pairs::Int
+    min_correlation::T
+    lag_range::Tuple{T,T}
+    hnr_periods::T
+    cpp_kwargs::NamedTuple
 
     function FeatureSetup(
         sr::Int;
@@ -115,11 +129,27 @@ struct FeatureSetup{
         max_length::Int=0,
         # ncontrast::Int=6,
         # pitch
-        use_prosodic::Bool=true,
+        use_pitch::Bool=true,
         pitch_algo::Type{<:AbstractPitchAlgo}=Rapt,
         pitchrange::FreqRange=(50, 450),
         pitch_kwargs::NamedTuple=(;),
         nformants::Int=0,
+        # statistics
+        use_statistics::Bool=false,
+        jitter::Symbol=:local,
+        shimmer::Symbol=:local,
+        not_measured::Real=-1.0,
+        hnr_not_measured::Real=-50.0,
+        cpp_not_measured::Real=0.0,
+        period_range::Tuple{Real,Real}=(0.0,0.0),
+        max_period_factor::Real=1.3,
+        max_amplitude_factor::Real=1.6,
+        min_pairs::Int=3,
+        min_correlation::Real=0.45,
+        lag_range::Tuple{Real,Real}=(0.8, 1.2),
+        hnr_periods::Real=4.5,
+        cpp_kwargs::NamedTuple=(;),
+
         resolution::Type{T}=Float32
     ) where {T<:AbstractFloat,S<:AbstractSpectrogram}
 
@@ -165,11 +195,26 @@ struct FeatureSetup{
             vad_db,
             min_frames,
             max_length,
-            use_prosodic,
+
+            use_pitch,
             pitch_algo,
             pitchrange,
             pitch_kwargs,
-            nformants
+            nformants,
+            use_statistics,
+            jitter,
+            shimmer,
+            not_measured,
+            hnr_not_measured,
+            cpp_not_measured,
+            period_range,
+            max_period_factor,
+            max_amplitude_factor,
+            min_pairs,
+            min_correlation,
+            lag_range,
+            hnr_periods,
+            cpp_kwargs,
         )
     end
 end
@@ -238,6 +283,20 @@ fbank_kwargs(::Type{ErbSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
 @inline get_pitchrange(f::FeatureSetup) = f.pitchrange
 @inline get_pitch_kwargs(f::FeatureSetup) = f.pitch_kwargs
 @inline get_nformants(f::FeatureSetup) = f.nformants
+# statistics
+@inline get_jitter(f::FeatureSetup) = f.jitter
+@inline get_shimmer(f::FeatureSetup) = f.shimmer
+@inline get_not_measured(f::FeatureSetup) = f.not_measured
+@inline get_hnr_not_measured(f::FeatureSetup) = f.hnr_not_measured
+@inline get_cpp_not_measured(f::FeatureSetup) = f.cpp_not_measured
+@inline get_period_range(f::FeatureSetup) = f.period_range
+@inline get_max_period_factor(f::FeatureSetup) = f.max_period_factor
+@inline get_max_amplitude_factor(f::FeatureSetup) = f.max_amplitude_factor
+@inline get_min_pairs(f::FeatureSetup) = f.min_pairs
+@inline get_min_correlation(f::FeatureSetup) = f.min_correlation
+@inline get_lag_range(f::FeatureSetup) = f.lag_range
+@inline get_hnr_periods(f::FeatureSetup) = f.hnr_periods
+@inline get_cpp_kwargs(f::FeatureSetup) = f.cpp_kwargs
 
 # cepstral column names, prefixed by the cepstrum type, base coefficients first then each
 # delta order: mfcc1..mfccN, dmfcc1..dmfccN, ddmfcc1..ddmfccN, ... (gtcc1.. for Gtcc)
@@ -254,7 +313,8 @@ end
 
 @inline get_formant_names(f::FeatureSetup) = String["f$i" for i in 1:f.nformants]
 
-@inline get_voice_quality_names(::FeatureSetup) = copy(VOICE_QUALITY_NAMES)
+@inline get_voice_quality_names(f::FeatureSetup) =
+    voice_quality_names(; jitter=f.jitter, shimmer=f.shimmer)
 
 # ---------------------------------------------------------------------------------------- #
 #                                        base show                                        #
