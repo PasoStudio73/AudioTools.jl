@@ -248,20 +248,20 @@ struct Pitch{T, S<:AbstractSetup{T}} <: AbstractResult{T}
     candidates::Vector{Vector{PitchCandidate{T}}}
 end
 
-@getters(Pitch,
-    setup, "Setup (the user's parameters) that produced the pitch contour.",
-    xmin, "Start of the time domain of the analysed sound (s).",
-    xmax, "End of the time domain of the analysed sound (s).",
-    dt, "Time step between frames (s); `time[i] = t1 + (i - 1) dt`.",
-    t1, "Centre of the first frame (s).",
-    ceiling, "Pitch ceiling (Hz): candidates at or above it count as unvoiced.",
-    max_candidates, "Maximum number of candidates per frame.",
-    time, "Frame centre times (s).",
-    frequency, "Selected F0 per frame (Hz); `0` for an unvoiced frame, as in Praat.",
-    strength, "Strength (periodicity, 0–1) of the selected candidate of each frame.",
-    intensity, "Relative local peak (0–1) of each frame, used for the silence decision.",
-    candidates, "All candidates of each frame (`Vector{PitchCandidate}`); the first is " *
-                "the selected one.")
+# @getters(Pitch,
+#     setup, "Setup (the user's parameters) that produced the pitch contour.",
+#     xmin, "Start of the time domain of the analysed sound (s).",
+#     xmax, "End of the time domain of the analysed sound (s).",
+#     dt, "Time step between frames (s); `time[i] = t1 + (i - 1) dt`.",
+#     t1, "Centre of the first frame (s).",
+#     ceiling, "Pitch ceiling (Hz): candidates at or above it count as unvoiced.",
+#     max_candidates, "Maximum number of candidates per frame.",
+#     time, "Frame centre times (s).",
+#     frequency, "Selected F0 per frame (Hz); `0` for an unvoiced frame, as in Praat.",
+#     strength, "Strength (periodicity, 0–1) of the selected candidate of each frame.",
+#     intensity, "Relative local peak (0–1) of each frame, used for the silence decision.",
+#     candidates, "All candidates of each frame (`Vector{PitchCandidate}`); the first is " *
+#                 "the selected one.")
 
 function Base.show(io::IO, p::Pitch{T}) where {T}
     nvoiced = count(>(0), p.frequency)

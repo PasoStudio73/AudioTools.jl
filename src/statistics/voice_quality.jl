@@ -43,7 +43,7 @@ function voice_quality_names(; jitter=:local, shimmer=:local)
         _shimmer_spec(k)
         push!(stems, _vq_stem("shimmer", k))
     end
-    push!(stems, "hnr", "cpp")
+    # push!(stems, "hnr", "cpp")
     return String[s for st in stems for s in ("median_" * st, "iqr_" * st)]
 end
 

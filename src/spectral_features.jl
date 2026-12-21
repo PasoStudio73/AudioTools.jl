@@ -121,6 +121,61 @@ function spectral_features(
         T[]
     end
     
+    # ORIGINALE
+    # speech_statistics = if audiosetup.use_statistics
+    #     # voice quality: jitter, shimmer and hnr on the voiced part of the pitch track,
+    #     # cpp on the speech (VAD) frames of the stft
+    #     # vq = voice_quality(data, pitch, get_spec(stft))
+    #     jkinds, skinds = _kinds(get_jitter(audiosetup)), _kinds(get_shimmer(audiosetup))
+    #     marks = period_marks(
+    #         data,
+    #         pitch;
+    #         min_correlation=get_min_correlation(audiosetup),
+    #         lag_range=get_lag_range(audiosetup)
+    #     )
+    #     period_range = get_period_range(audiosetup)
+    #     all(iszero.(period_range)) && (period_range = track_period_range(pitch))
+
+    #     vq = Float64[]
+    #     max_period_factor = get_max_period_factor(audiosetup)
+    #     min_pairs = get_min_pairs(audiosetup)
+    #     not_measured = get_not_measured(audiosetup)
+    #     for k in jkinds
+    #         v = AudioTools.jitter(
+    #             marks;
+    #             kind=k,
+    #             period_range,
+    #             max_period_factor,
+    #             min_pairs
+    #         )
+    #         push!(vq, _med_iqr(v, not_measured, not_measured)...)
+    #     end
+
+    #     for k in skinds
+    #         v = AudioTools.shimmer(
+    #             marks;
+    #             kind=k,
+    #             period_range,
+    #             max_period_factor,
+    #             max_amplitude_factor=get_max_amplitude_factor(audiosetup),
+    #             min_pairs
+    #         )
+    #         push!(vq, _med_iqr(v, not_measured, not_measured)...)
+    #     end
+
+    #     # h = filter(isfinite, hnr(data, pitch; periods=get_hnr_periods(audiosetup)))
+    #     # push!(vq, _med_iqr(h, get_hnr_not_measured(audiosetup), not_measured)...)
+
+    #     # stft_spec = get_spec(stft)
+    #     # cpp_kwargs = get_cpp_kwargs(audiosetup)
+    #     # c = cpp(stft_spec, pitch.setup.sr; pitchrange=pitch.setup.pitchrange, cpp_kwargs...)
+    #     # push!(vq, _med_iqr(c, get_cpp_not_measured(audiosetup), not_measured)...)
+
+    #     vq
+    # else
+    #     T[]
+    # end
+
     speech_statistics = if audiosetup.use_statistics
         # voice quality: jitter, shimmer and hnr on the voiced part of the pitch track,
         # cpp on the speech (VAD) frames of the stft
@@ -162,13 +217,13 @@ function spectral_features(
             push!(vq, _med_iqr(v, not_measured, not_measured)...)
         end
 
-        h = filter(isfinite, hnr(data, pitch; periods=get_hnr_periods(audiosetup)))
-        push!(vq, _med_iqr(h, get_hnr_not_measured(audiosetup), not_measured)...)
+        # h = filter(isfinite, hnr(data, pitch; periods=get_hnr_periods(audiosetup)))
+        # push!(vq, _med_iqr(h, get_hnr_not_measured(audiosetup), not_measured)...)
 
-        stft_spec = get_spec(stft)
-        cpp_kwargs = get_cpp_kwargs(audiosetup)
-        c = cpp(stft_spec, pitch.setup.sr; pitchrange=pitch.setup.pitchrange, cpp_kwargs...)
-        push!(vq, _med_iqr(c, get_cpp_not_measured(audiosetup), not_measured)...)
+        # stft_spec = get_spec(stft)
+        # cpp_kwargs = get_cpp_kwargs(audiosetup)
+        # c = cpp(stft_spec, pitch.setup.sr; pitchrange=pitch.setup.pitchrange, cpp_kwargs...)
+        # push!(vq, _med_iqr(c, get_cpp_not_measured(audiosetup), not_measured)...)
 
         vq
     else

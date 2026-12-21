@@ -83,12 +83,12 @@ audio_setup = FeatureSetup(
         AudioTools.Spread
     ],
     # pitch
-    use_pitch=false,
+    use_pitch=true,
     pitch_algo=AudioTools.Ncf,
     pitchrange=(40, 450),
     nformants=3,
     # statistics
-    use_statistics=false,
+    use_statistics=true,
     jitter=:local,
     shimmer=:local,
     not_measured=-1.0,
@@ -142,7 +142,7 @@ fnames = vcat([string(nameof(agg), "_", name) for agg in aggregations
 # unvoiced frames, missing formants and silent frames are left out; scalar measures are
 # kept as they are. A value that stays undefined (no voiced frame, too few periods for
 # jitter) becomes 0, so the forest never sees NaN or Inf.
-use_praat = true
+use_praat = false
 
 # Praat's advice for the formant ceiling: 5000 Hz for adult males, 5500 Hz for females
 formant_ceiling = Dict("female" => 5500.0, "male" => 5000.0)
@@ -204,7 +204,6 @@ function praat_features(
     )
         f0 = pitch_values(p)
         push_agg!(names, vals, "praat_f0_$algo", f0, aggregations)
-        # push_feat!(names, vals, "praat_voiced_frac_$algo", mean(!isnan, f0))
     end
     push_agg!(names, vals, "praat_f0_strength_ac",
         p_ac.strength[.!isnan.(pitch_values(p_ac))], aggregations)

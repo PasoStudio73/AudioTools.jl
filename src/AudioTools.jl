@@ -146,11 +146,11 @@ export Chroma, ChromaFBank, chroma_fbank, hz_to_octs
 export Tonnetz, SpectralContrast, PolyFeatures
 include("features/chroma.jl")
 
-# include("praat/utils/utils.jl")
+include("pitch/utils/sampled.jl")
 # include("praat/utils/predictions.jl")
 
-# export Pitch, PitchAcHanning, PitchAcGauss, PitchFccNormal, PitchFccAccurate
-# include("praat/pitch.jl")
+export Pitch, AcHanning, AcGaussian, CcNormal, CcAccurate
+include("pitch/pitch.jl")
 # include("praat/utils/pointprocess.jl")
 
 # export jitter, shimmer
