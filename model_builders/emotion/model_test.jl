@@ -83,8 +83,8 @@ audio_setup = FeatureSetup(
         AudioTools.Spread
     ],
     # pitch
-    use_pitch=true,
-    pitch_algo=AudioTools.Rapt,
+    use_pitch=false,
+    pitch_algo=AudioTools.Ncf,
     pitchrange=(40, 450),
     nformants=3,
     # statistics
@@ -116,7 +116,7 @@ audio_setup = FeatureSetup(
 #     AudioTools.Skewness, AudioTools.Slope, AudioTools.Spread
 # ],
 
-# pitch_algo: `Rapt`, `Pyin`, `Yin`, `Ncf`, `Hps`, `Lhs`, `Pef`, `SpecPeak`
+# pitch_algo: `Rapt`, `Yin`, `Ncf`, `Pef`, `SpecPeak`
 
 aggregations = [median, minimum, maximum]
 
@@ -125,6 +125,7 @@ spectral_names = audio_setup.use_spectrals ? get_spectral_names(audio_setup) : S
 pitch_names = audio_setup.use_pitch ? 
     vcat(
         [string(nameof(agg), "_", "f0") for agg in aggregations],
+        [string(nameof(agg), "_", "strng") for agg in aggregations],
         get_formant_names(audio_setup),
     ) : String[]
 statistics_names = audio_setup.use_statistics ? 
@@ -141,7 +142,7 @@ fnames = vcat([string(nameof(agg), "_", name) for agg in aggregations
 # unvoiced frames, missing formants and silent frames are left out; scalar measures are
 # kept as they are. A value that stays undefined (no voiced frame, too few periods for
 # jitter) becomes 0, so the forest never sees NaN or Inf.
-use_praat = false
+use_praat = true
 
 # Praat's advice for the formant ceiling: 5000 Hz for adult males, 5500 Hz for females
 formant_ceiling = Dict("female" => 5500.0, "male" => 5000.0)
@@ -182,15 +183,28 @@ function praat_features(
 
     # pitch: autocorrelation, subharmonic summation and SPINET (SPINET has no pitch floor;
     # cross-correlation is the one inside the voice report below)
-    p_ac = to_pitch(x, sr; pitch_floor=pmin, pitch_ceiling=pmax)
+    p_ac = to_pitch(
+        x, sr;
+        method=:cc,
+        time_step=0.0,
+        pitch_floor=pmin,
+        pitch_ceiling=pmax,
+        max_candidates=30,
+        very_accurate=false,
+        silence_threshold=0.03,
+        voicing_threshold=0.45,
+        octave_cost=0.01,
+        octave_jump_cost=0.35,
+        voiced_unvoiced_cost=0.14
+    )
     for (algo, p) in (
-        ("ac", p_ac),
-        # ("shs", to_pitch_shs(x, sr; pitch_floor=pmin, pitch_ceiling=pmax)),
-        # ("spinet", to_pitch_spinet(x, sr; pitch_ceiling=pmax))
+        # ("ac", p_ac),
+        ("shs", to_pitch_shs(x, sr; pitch_floor=pmin, pitch_ceiling=pmax)),
+        ("spinet", to_pitch_spinet(x, sr; pitch_ceiling=pmax))
     )
         f0 = pitch_values(p)
         push_agg!(names, vals, "praat_f0_$algo", f0, aggregations)
-        push_feat!(names, vals, "praat_voiced_frac_$algo", mean(!isnan, f0))
+        # push_feat!(names, vals, "praat_voiced_frac_$algo", mean(!isnan, f0))
     end
     push_agg!(names, vals, "praat_f0_strength_ac",
         p_ac.strength[.!isnan.(pitch_values(p_ac))], aggregations)

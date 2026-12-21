@@ -95,10 +95,14 @@ function spectral_features(
     speech_pitch = if audiosetup.use_pitch
         voiced = get_voiced(pitch)
         f0 = get_f0(pitch)[voiced]
+        strength = get_voicing(pitch)[voiced]
         isempty(f0) && (f0 = zeros(T, 1))
 
         f0_aggr = mapreduce(vcat, aggregations) do agg
             agg(f0)
+        end
+        strength_aggr = mapreduce(vcat, aggregations) do agg
+            agg(strength)
         end
 
         # formants: median of each track over the frames where it was found (0 if never)
@@ -112,7 +116,7 @@ function spectral_features(
                 isempty(v) ? zero(T) : T(median(v))
             end
         end
-        vcat(f0_aggr, fmt)
+        vcat(f0_aggr, strength_aggr, fmt)
     else
         T[]
     end

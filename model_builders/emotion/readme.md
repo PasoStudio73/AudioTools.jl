@@ -41,3 +41,35 @@ il risultato del gender (latenza 3 secondi)
 
 * un idea interessante potrebbe essere quella di allenare il modello utilizzando tutti e tre
 i dataset a disposizione
+
+## Uno sguardo alla letteratura
+per capire la bontà dei nostri risultati diamo uno sguardo alla letteratura.
+prendiamo come riferimento i paper citati nella nostra reference principale:
+https://eej.aut.ac.ir/article_5336.html accuracy 85%
+https://www.sciencedirect.com/science/article/pii/S0003682X24002214 accuracy 92%
+https://www.sciencedirect.com/science/article/pii/S0003682X2400197X accuracy 91%
+https://www.sciencedirect.com/science/article/pii/S0950705124007573 accuracy 80%
+https://link.springer.com/chapter/10.1007/978-3-031-84353-2_16
+https://spj.science.org/doi/full/10.34133/icomputing.0088
+https://ieeexplore.ieee.org/abstract/document/10540483 accuracy 90%
+https://ieeexplore.ieee.org/abstract/document/10552082 accuracy ?
+https://ieeexplore.ieee.org/abstract/document/10549860 accuracy 75%
+https://ideas.repec.org/a/abq/ijist1/v6y2024i2p426-433.html
+https://www.mdpi.com/2313-7673/9/6/360 accuracy 73%
+https://www.mdpi.com/2079-9292/13/11/2010 accuracy 66%
+https://www.mdpi.com/2079-9292/13/11/2191 accuracy 77%
+https://www.isca-archive.org/interspeech_2025/naini25_interspeech.html accuracy ?
+https://link.springer.com/article/10.1007/s10489-024-05536-5 accuracy 99%
+https://link.springer.com/article/10.1007/s00034-024-02687-1 accuracy 88%
+https://link.springer.com/article/10.1007/s10772-024-10109-5 accuracy 76%
+https://link.springer.com/article/10.1007/s11518-024-5607-y accuracy 98%
+https://www.sciencedirect.com/science/article/pii/S0950705124006038 accuracy ?
+https://link.springer.com/article/10.1007/s11042-024-19590-1 accuracy 95%
+https://link.springer.com/article/10.1007/s11042-024-19321-6 accuracy 85%
+https://link.springer.com/chapter/10.1007/978-3-031-59257-7_8
+https://link.springer.com/chapter/10.1007/978-3-031-61281-7_24
+https://www.nature.com/articles/s41598-024-63776-4 accuracy 98%
+https://www.nature.com/articles/s41598-024-59294-y accuracy 69%
+https://www.telkomnika.uad.ac.id/index.php/TELKOMNIKA/article/view/25708 accuracy 90%
+
+i pdf sono salvati con la numerazione della citazione nel reference principale.

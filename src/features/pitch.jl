@@ -44,6 +44,7 @@ Base.length(t::PitchTrack) = length(t.f0)
 
 @inline get_f0(p::PitchTrack) = p.f0
 @inline get_voiced(p::PitchTrack) = p.voiced
+@inline get_voicing(p::PitchTrack) = p.voicing
 @inline get_amp(p::PitchTrack) = p.amp
 
 # lowest searched f0 of a setup (Rapt stores the search range as a tuple)
