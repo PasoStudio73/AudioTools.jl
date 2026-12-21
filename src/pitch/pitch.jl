@@ -138,8 +138,8 @@ struct PitchSetup{T<:AbstractFloat,M<:AbstractPitchMethod} <: AbstractSetup{T}
         octave_cost::Real=0.01,
         octave_jump_cost::Real=0.35,
         voiced_unvoiced_cost::Real=0.14,
-        resolution::Type{T}=Float32
-    ) where {T<:AbstractFloat,M<:AbstractPitchMethod}
+        resolution=Float64
+    ) where {M<:AbstractPitchMethod}
         # check args
         time_step ≥ 0 || throw(ArgumentError("time_step must be ≥ 0, got $value"))
         pitchrange[1] > 0 || throw(ArgumentError("pitch_low must be > 0, got $value"))
@@ -193,7 +193,7 @@ and [`PitchSpinetSetup`](@ref) for SPINET. The keyword form passes `kwargs` to
 [`PitchSetup`](@ref).
 
 # Arguments
-- `x::AbstractVector{<:Real}`: the samples (Pa); converted to the setup's float type when
+- `x::Vector{<:Real}`: the samples (Pa); converted to the setup's float type when
   needed. Must be non-empty and finite.
 - `sr::Real`: sampling frequency in Hz; must be positive and finite.
 
@@ -220,7 +220,7 @@ struct Pitch{T<:AbstractFloat,S<:AbstractSetup{T}} <: AbstractResult{T}
     xmin::T
     xmax::T
     dt::T
-    t1::Float64
+    t1::T
     ceiling::T
     max_candidates::Int
     time::Vector{T}
@@ -231,11 +231,11 @@ struct Pitch{T<:AbstractFloat,S<:AbstractSetup{T}} <: AbstractResult{T}
 
     function Pitch(
         setup::S,
-        xmin::Float64,
-        xmax::Float64,
-        dt::Float64,
-        t1::Float64,
-        ceiling::Float64,
+        xmin::T,
+        xmax::T,
+        dt::T,
+        t1::T,
+        ceiling::T,
         max_candidates::Int,
         time::Vector{T},
         frequency::Vector{T},
@@ -264,7 +264,7 @@ end
 #                                      public methods                                      #
 # ---------------------------------------------------------------------------------------- #
 function Pitch(
-    data::AbstractVector{T},
+    data::Vector{T},
     sr::Int,
     setup::PitchSetup{T}
 ) where {T<:AbstractFloat}
@@ -284,7 +284,7 @@ end
     audio::AudioFile{T};
     kwargs...
 ) where {T<:AbstractFloat} = Pitch(
-    get_data(audio), get_sr(audio), PitchSetup(; resolution=T, kwargs...))
+    Float64.(get_data(audio)), get_sr(audio), PitchSetup(; resolution=T, kwargs...))
 
 # ---------------------------------------------------------------------------------------- #
 #                                           show                                           #
@@ -424,20 +424,20 @@ end
 # - `maximum_lag`: largest lag of the candidates (samples).
 # - `brent_ixmax`: lags `-brent_ixmax:brent_ixmax` of the correlation are kept in `y`.
 # - `global_peak`: largest absolute deviation of the sound from its mean.
-struct PitchFrameParams{T<:AbstractFloat,M<:AbstractPitchMethod}
+struct PitchFrameParams{T<:Float64,M<:AbstractPitchMethod}
     method::Type{M}
     pitch_floor::Int
     max_candidates::Int
     voicing_threshold::T
     octave_cost::T
-    dt_window::Float64
+    dt_window::T
     nsamp_window::Int
     halfnsamp_window::Int
     maximum_lag::Int
     nsamp_period::Int
     halfnsamp_period::Int
     brent_ixmax::Int
-    global_peak::Float64
+    global_peak::T
 end
 
 # Scratch memory of the autocorrelation methods, shared by every frame.
@@ -504,10 +504,10 @@ end
 # of every frame and the Viterbi path through them. The caller has checked the duration
 # (`check_pitch_duration`).
 function pitch_track(
-    x::AbstractVector{T},
+    x::Vector{T},
     sr::Int,
     setup::PitchSetup{T}
-) where {T<:AbstractFloat}
+) where {T<:Float64}
     axis = sound_axis(length(x), sr)
     dx = axis.dx
     pitch_low = get_low(setup.pitchrange)
@@ -574,8 +574,8 @@ end
 
 # Copy the frame centred at `right_sample` into the buffer, minus the local mean; the
 # autocorrelation methods also apply the window and zero-pad to the FFT length.
-function fill_frame!(buffer::AcBuffer, x::AbstractVector{T}, start_sample::Int,
-                     local_mean::Float64, nsamp_window::Int) where {T<:AbstractFloat}
+function fill_frame!(buffer::AcBuffer, x::Vector{T}, start_sample::Int,
+                     local_mean::Float64, nsamp_window::Int) where {T<:Float64}
     frame = buffer.frame
     nx = length(x)
     @inbounds for j in 1:nsamp_window
@@ -588,8 +588,8 @@ function fill_frame!(buffer::AcBuffer, x::AbstractVector{T}, start_sample::Int,
     return frame
 end
 
-function fill_frame!(buffer::CcBuffer, x::AbstractVector{T}, start_sample::Int,
-                     local_mean::Float64, nsamp_window::Int) where {T<:AbstractFloat}
+function fill_frame!(buffer::CcBuffer, x::Vector{T}, start_sample::Int,
+                     local_mean::Float64, nsamp_window::Int) where {T<:Float64}
     frame = buffer.frame
     nx = length(x)
     @inbounds for j in 1:nsamp_window
@@ -601,8 +601,8 @@ end
 
 # Normalized autocorrelation of the windowed frame into `y` (`r[lag] == y[lag + B + 1]`
 # for `|lag| ≤ B`), divided by the window's own autocorrelation.
-function correlate!(y::Vector{Float64}, buffer::AcBuffer, ::AbstractVector{T}, ::SampledAxis,
-                    ::Float64, ::Float64, fp::PitchFrameParams) where {T<:AbstractFloat}
+function correlate!(y::Vector{Float64}, buffer::AcBuffer, ::Vector{T}, ::SampledAxis,
+                    ::Float64, ::Float64, fp::PitchFrameParams) where {T<:Float64}
     mul!(buffer.spectrum, buffer.forward, buffer.frame)
     @inbounds for k in eachindex(buffer.spectrum)
         buffer.spectrum[k] = abs2(buffer.spectrum[k])
@@ -621,8 +621,8 @@ end
 
 # Forward cross-correlation of the window with the stretch `lag` samples later,
 # normalized by both energies (running sum for the lagged one), into `y` as above.
-function correlate!(y::Vector{Float64}, ::CcBuffer, x::AbstractVector{T}, axis::SampledAxis,
-                    t::Float64, local_mean::Float64, fp::PitchFrameParams) where {T<:AbstractFloat}
+function correlate!(y::Vector{Float64}, ::CcBuffer, x::Vector{T}, axis::SampledAxis,
+                    t::Float64, local_mean::Float64, fp::PitchFrameParams) where {T<:Float64}
     nsamp_window = fp.nsamp_window
     B = fp.brent_ixmax
     start_time = t - 0.5 * (1.0 / fp.pitch_floor + fp.dt_window)
@@ -658,8 +658,8 @@ end
 # pitch_frame(x, axis, t, fp, buffer, y, imax) -> (candidates, intensity): Praat's
 # `Sound_into_PitchFrame`, the candidates of the frame centred at `t` (the unvoiced one
 # first) and its relative local peak.
-function pitch_frame(x::AbstractVector{T}, axis::SampledAxis, t::Float64,
-                     fp::PitchFrameParams, buffer, y::Vector{Float64}, imax::Vector{Int}) where {T<:AbstractFloat}
+function pitch_frame(x::Vector{T}, axis::SampledAxis, t::Float64,
+                     fp::PitchFrameParams, buffer, y::Vector{Float64}, imax::Vector{Int}) where {T<:Float64}
     nx = axis.nx
     dx = axis.dx
     B = fp.brent_ixmax
@@ -761,7 +761,7 @@ function pitch_path_finder!(
     octave_jump_cost::T,
     voiced_unvoiced_cost::T,
     ceiling::Float64
-) where {T<:AbstractFloat}
+) where {T<:Float64}
     nframes = length(candidates)
     nframes == 0 && return candidates
     maxn = maximum(length, candidates)
