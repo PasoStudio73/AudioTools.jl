@@ -36,3 +36,8 @@ new_pitch = Pitch(data, sr)
 # 98.773 ms (21947 allocations: 10.18 MiB)
 # 74.247 ms (12362 allocations: 9.15 MiB)
 # 73.213 ms (12362 allocations: 9.15 MiB)
+# 71.960 ms (12362 allocations: 9.15 MiB)
+# 70.531 ms (12362 allocations: 9.15 MiB)
+# 71.038 ms (12359 allocations: 4.21 MiB)
+# 70.219 ms (8031 allocations: 1.45 MiB) # Float64
+# 70.960 ms (12360 allocations: 4.21 MiB) # Float32

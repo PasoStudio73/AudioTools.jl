@@ -112,7 +112,7 @@ as `0.005f0` is not 0.005.
 # Examples
 ```julia
 setup = PitchSetup(; method=CcNormal(), pitch_floor=60, resolution=Float64)
-pitch = Pitch(x, fs, setup)
+pitch = Pitch(x, sr, setup)
 ```
 
 See also [`Pitch`](@ref), [`PitchShsSetup`](@ref), [`PitchSpinetSetup`](@ref).
@@ -183,10 +183,10 @@ Base.convert(::Type{PitchCandidate{T}}, c::PitchCandidate) where {T} =
     PitchCandidate{T}(c.frequency, c.strength)
 
 """
-    Pitch(x, fs, setup::AbstractSetup)
-    Pitch(x, fs; kwargs...)
+    Pitch(x, sr, setup::AbstractSetup)
+    Pitch(x, sr; kwargs...)
 
-Pitch (F0) contour of the samples `x` at sampling frequency `fs` (Hz). The setup selects
+Pitch (F0) contour of the samples `x` at sampling frequency `sr` (Hz). The setup selects
 the analysis: [`PitchSetup`](@ref) for Praat's autocorrelation and cross-correlation
 methods (with the Viterbi path finder), [`PitchShsSetup`](@ref) for subharmonic summation
 and [`PitchSpinetSetup`](@ref) for SPINET. The keyword form passes `kwargs` to
@@ -195,9 +195,9 @@ and [`PitchSpinetSetup`](@ref) for SPINET. The keyword form passes `kwargs` to
 # Arguments
 - `x::AbstractVector{<:Real}`: the samples (Pa); converted to the setup's float type when
   needed. Must be non-empty and finite.
-- `fs::Real`: sampling frequency in Hz; must be positive and finite.
+- `sr::Real`: sampling frequency in Hz; must be positive and finite.
 
-Throws an `ArgumentError` for invalid samples or `fs`, and when the sound is too short for
+Throws an `ArgumentError` for invalid samples or `sr`, and when the sound is too short for
 the analysis window.
 
 # Outputs
@@ -215,25 +215,107 @@ f0 = pitch_values(pitch)
 
 See also [`pitch_values`](@ref), [`pitch_at`](@ref), [`isvoiced`](@ref).
 """
-struct Pitch{T, S<:AbstractSetup{T}} <: AbstractResult{T}
+struct Pitch{T<:AbstractFloat,S<:AbstractSetup{T}} <: AbstractResult{T}
     setup::S
-    xmin::Float64
-    xmax::Float64
-    dt::Float64
+    xmin::T
+    xmax::T
+    dt::T
     t1::Float64
-    ceiling::Float64
+    ceiling::T
     max_candidates::Int
     time::Vector{T}
     frequency::Vector{T}
     strength::Vector{T}
     intensity::Vector{T}
     candidates::Vector{Vector{PitchCandidate{T}}}
+
+    function Pitch(
+        setup::S,
+        xmin::Float64,
+        xmax::Float64,
+        dt::Float64,
+        t1::Float64,
+        ceiling::Float64,
+        max_candidates::Int,
+        time::Vector{T},
+        frequency::Vector{T},
+        strength::Vector{T},
+        intensity::Vector{T},
+        candidates::Vector{Vector{PitchCandidate{T}}}  
+    ) where {T<:AbstractFloat,S<:AbstractSetup{T}}
+        new{T,S}(
+            setup,
+            xmin,
+            xmax,
+            dt,
+            t1,
+            ceiling,
+            max_candidates,
+            time,
+            frequency,
+            strength,
+            intensity,
+            candidates
+        )
+    end
 end
 
+# ---------------------------------------------------------------------------------------- #
+#                                      public methods                                      #
+# ---------------------------------------------------------------------------------------- #
+function Pitch(
+    data::AbstractVector{T},
+    sr::Int,
+    setup::PitchSetup{T}
+) where {T<:AbstractFloat}
+    track = pitch_track(data, sr, setup)
+    Pitch(setup, pitch_fields(T, track)...)
+end
+
+# convenience: keywords go straight to the setup
+@inline Pitch(
+    data::AbstractVector{T},
+    sr::Int;
+    kwargs...
+) where {T<:AbstractFloat} = Pitch(data, sr, PitchSetup(; resolution=T, kwargs...))
+
+# convenience: straight from AudioFile struct
+@inline Pitch(
+    audio::AudioFile{T};
+    kwargs...
+) where {T<:AbstractFloat} = Pitch(
+    get_data(audio), get_sr(audio), PitchSetup(; resolution=T, kwargs...))
+
+# ---------------------------------------------------------------------------------------- #
+#                                           show                                           #
+# ---------------------------------------------------------------------------------------- #
+# name of the analysis a setup runs: the periodicity method for `PitchSetup`
+_analysis_name(s::PitchSetup) = nameof(get_method(s))
+_analysis_name(s::AbstractSetup) = nameof(typeof(s))
+
 function Base.show(io::IO, p::Pitch{T}) where {T}
+    nframes = length(p.time)
     nvoiced = count(>(0), p.frequency)
-    print(io, "Pitch{$T}(", length(p.time), " frames, dt = ", p.dt, " s, ", nvoiced,
-          " voiced, ceiling = ", p.ceiling, " Hz)")
+    print(io, "Pitch{$(_analysis_name(p.setup)),$T}($nframes frames, $nvoiced voiced, " *
+        "dt=$(p.dt) s, ceiling=$(p.ceiling) Hz)")
+end
+
+function Base.show(io::IO, ::MIME"text/plain", p::Pitch{T}) where {T}
+    nframes = length(p.time)
+    voiced = filter(>(0), p.frequency)
+    println(io, "Pitch{$(_analysis_name(p.setup)),$T}")
+    println(io, "  Frames:      $nframes")
+    println(io, "  Voiced:      $(length(voiced))")
+    println(io, "  Time range:  $(round(p.xmin, digits=3)) - $(round(p.xmax, digits=3)) s")
+    println(io, "  Time step:   $(round(p.dt, digits=4)) s")
+    println(io, "  Ceiling:     $(round(p.ceiling, digits=1)) Hz")
+    if isempty(voiced)
+        print(io, "  F0 range:    -")
+    else
+        f0_range = extrema(voiced)
+        print(io, "  F0 range:    $(round(f0_range[1], digits=1)) - " *
+            "$(round(f0_range[2], digits=1)) Hz")
+    end
 end
 
 # The Float64 output of one periodicity analysis, before conversion to the setup's type.
@@ -269,84 +351,6 @@ _PitchTrack(p::Pitch) =
 # Axis of the frames of a pitch contour (Praat's `Sampled` of a `Pitch`).
 pitch_axis(p::Union{Pitch, _PitchTrack}) =
     SampledAxis(length(p.time), p.dt, p.t1, p.xmin, p.xmax)
-
-# ---------------------------------------------------------------------------------------- #
-#                                      public methods                                      #
-# ---------------------------------------------------------------------------------------- #
-function Pitch(x::AbstractVector{T}, fs::Real, setup::PitchSetup{T}) where {T}
-    check_signal(x)
-    check_sampling_frequency(fs)
-    check_pitch_duration(length(x), fs, setup)
-    return Pitch(setup, _Pitch(x, Float64(fs), setup)...)
-end
-
-# other element types are converted, then forwarded to the core-format method
-Pitch(x::AbstractVector, fs::Real, setup::AbstractSetup{T}) where {T} =
-    Pitch(convert_signal(T, x), fs, setup)
-
-# convenience: keywords go straight to the setup
-Pitch(x::AbstractVector, fs::Real; kwargs...) = Pitch(x, fs, PitchSetup(; kwargs...))
-
-# Core of `Pitch` for `PitchSetup`: the fields of the result after the setup.
-function _Pitch(x::AbstractVector{T}, fs::Float64, setup::PitchSetup{T}) where {T}
-    track = pitch_track(convert(Vector{Float64}, x), fs, setup)
-    return pitch_fields(T, track)
-end
-
-# check_signal(x): a sound must be non-empty and hold finite samples only.
-function check_signal(x::AbstractVector)
-    isempty(x) && throw(ArgumentError("the signal must not be empty"))
-    @inbounds for i in eachindex(x)
-        v = x[i]
-        (v === missing || v === nothing) &&
-            throw(ArgumentError("the signal must not contain $(repr(v)), found at " *
-                                "index $i"))
-        isfinite(v) || throw(ArgumentError("the signal must be finite, got $v at index $i"))
-    end
-    return nothing
-end
-
-# convert_signal(T, x) -> Vector{T}: the samples converted to the setup's float type.
-# `missing` and `nothing` are rejected first, since they cannot be converted; NaN and Inf
-# are left to `check_signal` in the core-format method, so every sample is checked once.
-function convert_signal(::Type{T}, x::AbstractVector) where {T<:AbstractFloat}
-    @inbounds for i in eachindex(x)
-        v = x[i]
-        (v === missing || v === nothing) &&
-            throw(ArgumentError("the signal must not contain $(repr(v)), found at " *
-                                "index $i"))
-    end
-    return T.(x)
-end
-
-# check_sampling_frequency(fs): a positive, finite sampling frequency in Hz.
-function check_sampling_frequency(fs::Real)
-    isfinite(fs) && fs > 0 ||
-        throw(ArgumentError("the sampling frequency must be positive and finite, got $fs"))
-    return nothing
-end
-
-# check_pitch_duration(nx, fs, params): the sound must hold one frame of the periodicity
-# analysis (Pitch, Harmonicity) and the window must span at least four samples.
-function check_pitch_duration(nx::Int, fs::Real, params)
-    window = PitchWindow(params, 1 / Float64(fs))
-    check_duration(nx, fs, window.framing, "the pitch analysis window")
-    window.halfnsamp_window ≥ 2 ||
-        throw(ArgumentError("the analysis window ($(window.dt_window) s) is too short " *
-                            "for the sampling frequency $fs Hz"))
-    return nothing
-end
-
-# check_duration(nx, fs, min_duration, what): the sound of `nx` samples at `fs` Hz must last
-# at least `min_duration` seconds, the physical length of the analysis window `what`.
-# The duration is `nx * (1 / fs)`, as the analyses compute it from the sampling period.
-function check_duration(nx::Int, fs::Real, min_duration::Real, what::AbstractString)
-    duration = nx * (1 / Float64(fs))
-    duration ≥ min_duration ||
-        throw(ArgumentError("the sound ($duration s) is shorter than $what " *
-                            "($min_duration s)"))
-    return nothing
-end
 
 # ---------------------------------------------------------------------------------------- #
 #                                     pitch queries                                        #
@@ -496,11 +500,15 @@ end
 @inline pitch_buffer(::Union{Type{CcNormal},Type{CcAccurate}}, nsamp_window::Int) =
     CcBuffer(zeros(nsamp_window))
 
-# pitch_track(x, fs, params) -> _PitchTrack: Praat's `Sound_to_Pitch_any`, the candidates
+# pitch_track(x, sr, params) -> _PitchTrack: Praat's `Sound_to_Pitch_any`, the candidates
 # of every frame and the Viterbi path through them. The caller has checked the duration
 # (`check_pitch_duration`).
-function pitch_track(x::Vector{Float64}, fs::Float64, setup::PitchSetup)
-    axis = sound_axis(length(x), fs)
+function pitch_track(
+    x::AbstractVector{T},
+    sr::Int,
+    setup::PitchSetup{T}
+) where {T<:AbstractFloat}
+    axis = sound_axis(length(x), sr)
     dx = axis.dx
     pitch_low = get_low(setup.pitchrange)
     pitch_hi = get_hi(setup.pitchrange)
@@ -566,8 +574,8 @@ end
 
 # Copy the frame centred at `right_sample` into the buffer, minus the local mean; the
 # autocorrelation methods also apply the window and zero-pad to the FFT length.
-function fill_frame!(buffer::AcBuffer, x::Vector{Float64}, start_sample::Int,
-                     local_mean::Float64, nsamp_window::Int)
+function fill_frame!(buffer::AcBuffer, x::AbstractVector{T}, start_sample::Int,
+                     local_mean::Float64, nsamp_window::Int) where {T<:AbstractFloat}
     frame = buffer.frame
     nx = length(x)
     @inbounds for j in 1:nsamp_window
@@ -580,8 +588,8 @@ function fill_frame!(buffer::AcBuffer, x::Vector{Float64}, start_sample::Int,
     return frame
 end
 
-function fill_frame!(buffer::CcBuffer, x::Vector{Float64}, start_sample::Int,
-                     local_mean::Float64, nsamp_window::Int)
+function fill_frame!(buffer::CcBuffer, x::AbstractVector{T}, start_sample::Int,
+                     local_mean::Float64, nsamp_window::Int) where {T<:AbstractFloat}
     frame = buffer.frame
     nx = length(x)
     @inbounds for j in 1:nsamp_window
@@ -593,8 +601,8 @@ end
 
 # Normalized autocorrelation of the windowed frame into `y` (`r[lag] == y[lag + B + 1]`
 # for `|lag| ≤ B`), divided by the window's own autocorrelation.
-function correlate!(y::Vector{Float64}, buffer::AcBuffer, ::Vector{Float64}, ::SampledAxis,
-                    ::Float64, ::Float64, fp::PitchFrameParams)
+function correlate!(y::Vector{Float64}, buffer::AcBuffer, ::AbstractVector{T}, ::SampledAxis,
+                    ::Float64, ::Float64, fp::PitchFrameParams) where {T<:AbstractFloat}
     mul!(buffer.spectrum, buffer.forward, buffer.frame)
     @inbounds for k in eachindex(buffer.spectrum)
         buffer.spectrum[k] = abs2(buffer.spectrum[k])
@@ -613,8 +621,8 @@ end
 
 # Forward cross-correlation of the window with the stretch `lag` samples later,
 # normalized by both energies (running sum for the lagged one), into `y` as above.
-function correlate!(y::Vector{Float64}, ::CcBuffer, x::Vector{Float64}, axis::SampledAxis,
-                    t::Float64, local_mean::Float64, fp::PitchFrameParams)
+function correlate!(y::Vector{Float64}, ::CcBuffer, x::AbstractVector{T}, axis::SampledAxis,
+                    t::Float64, local_mean::Float64, fp::PitchFrameParams) where {T<:AbstractFloat}
     nsamp_window = fp.nsamp_window
     B = fp.brent_ixmax
     start_time = t - 0.5 * (1.0 / fp.pitch_floor + fp.dt_window)
@@ -650,8 +658,8 @@ end
 # pitch_frame(x, axis, t, fp, buffer, y, imax) -> (candidates, intensity): Praat's
 # `Sound_into_PitchFrame`, the candidates of the frame centred at `t` (the unvoiced one
 # first) and its relative local peak.
-function pitch_frame(x::Vector{Float64}, axis::SampledAxis, t::Float64,
-                     fp::PitchFrameParams, buffer, y::Vector{Float64}, imax::Vector{Int})
+function pitch_frame(x::AbstractVector{T}, axis::SampledAxis, t::Float64,
+                     fp::PitchFrameParams, buffer, y::Vector{Float64}, imax::Vector{Int}) where {T<:AbstractFloat}
     nx = axis.nx
     dx = axis.dx
     B = fp.brent_ixmax
