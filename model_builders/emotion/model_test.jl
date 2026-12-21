@@ -88,7 +88,7 @@ audio_setup = FeatureSetup(
     pitchrange=(40, 450),
     nformants=3,
     # statistics
-    use_statistics=true,
+    use_statistics=false,
     jitter=:local,
     shimmer=:local,
     not_measured=-1.0,
@@ -122,15 +122,16 @@ aggregations = [median, minimum, maximum]
 
 cepstrum_names = audio_setup.use_spectrogram ? get_cepstrum_names(audio_setup) : String[]
 spectral_names = audio_setup.use_spectrals ? get_spectral_names(audio_setup) : String[]
-prosodic_names = audio_setup.use_pitch ? 
+pitch_names = audio_setup.use_pitch ? 
     vcat(
         [string(nameof(agg), "_", "f0") for agg in aggregations],
         get_formant_names(audio_setup),
-        get_voice_quality_names(audio_setup)
     ) : String[]
+statistics_names = audio_setup.use_statistics ? 
+    get_voice_quality_names(audio_setup) : String[]
 
 fnames = vcat([string(nameof(agg), "_", name) for agg in aggregations
-    for name in vcat(cepstrum_names, spectral_names)], prosodic_names)
+    for name in vcat(cepstrum_names, spectral_names)], pitch_names, statistics_names)
 
 # ---------------------------------------------------------------------------------------- #
 #                                    praat features                                        #
