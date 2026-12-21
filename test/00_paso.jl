@@ -1,6 +1,4 @@
-using JuliaPraat
 using AudioTools
-
 using BenchmarkTools
 
 sr = 16000
@@ -27,32 +25,14 @@ pitch = PitchTrack(
 data = get_data(audio)
 data = Float64.(data)
 
-# p = JuliaPraat.Pitch(data, sr; method=JuliaPraat.PitchAcHanning)
-# pp = JuliaPraat.to_pointprocess_cc(data, sr, p)
-# jt = JuliaPraat.jitter(pp)
+@btime PitchTrack(audio, Ncf; winsize, winstep, pitchrange=(40, 450))
+# 7.460 ms (43 allocations: 2.52 MiB)
 
-p = AudioTools.Pitch(data, sr; method=AudioTools.PitchAcHanning)
-pp = AudioTools.to_pointprocess_cc(data, sr, p)
-jt = AudioTools.jitter(pp)
-sh = AudioTools.shimmer(pp, data, sr)
+new_pitch = Pitch(data, sr)
+# Pitch{Float32}(4044 frames, dt = 0.01 s, 1909 voiced, ceiling = 600.0 Hz)
 
-data = Float32.(data)
-
-p = AudioTools.Pitch(data, sr; method=AudioTools.PitchAcHanning)
-pp = AudioTools.to_pointprocess_cc(data, sr, p)
-jt = AudioTools.jitter(pp)
-sh = AudioTools.shimmer(pp, data, sr)
-
-vr = JuliaPraat.voice_report(data, sr)
-
-vr.jitter.ddp
-vr.jitter.local_absolute
-vr.jitter.ppq5
-vr.jitter.rap
-vr.jitter.local
-vr.shimmer.apq11
-vr.shimmer.apq5
-vr.shimmer.local_dB
-vr.shimmer.apq3
-vr.shimmer.dda
-vr.shimmer.local
+@btime Pitch(data, sr)
+# 99.488 ms (21947 allocations: 10.18 MiB)
+# 98.773 ms (21947 allocations: 10.18 MiB)
+# 74.247 ms (12362 allocations: 9.15 MiB)
+# 73.213 ms (12362 allocations: 9.15 MiB)

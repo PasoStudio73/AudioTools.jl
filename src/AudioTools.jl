@@ -45,6 +45,8 @@ abstract type AbstractPitchAlgo end
 abstract type AbstractPitch{T<:AbstractFloat} end
 
 abstract type AbstractPitchMethod end
+# Internal: peak refinement methods of `improve_extremum` (utils/numerics.jl).
+abstract type AbstractPeakInterpolation end
 
 # ---------------------------------------------------------------------------------------- #
 #                                         types                                            #
@@ -72,11 +74,10 @@ const FreqRange = Tuple{Int,Int}
 """
     get_low(fr), get_hi(fr)
 
-Lower and upper bound of a [`FreqRange`](@ref), or of any `(low, high)` real tuple
-(e.g. a frequency range mapped to a perceptual scale).
+Lower and upper bound of a [`FreqRange`](@ref), or of any `(low, high)` tuple.
 """
-get_low(fr::Tuple{Real,Real}) = fr[1]
-get_hi(fr::Tuple{Real,Real}) = fr[2]
+get_low(fr::FreqRange) = fr[1]
+get_hi(fr::FreqRange) = fr[2]
 
 export FreqRange, get_low, get_hi
 
@@ -147,7 +148,8 @@ export Tonnetz, SpectralContrast, PolyFeatures
 include("features/chroma.jl")
 
 include("pitch/utils/sampled.jl")
-# include("praat/utils/predictions.jl")
+include("pitch/utils/signal.jl")
+include("pitch/utils/numerics.jl")
 
 export Pitch, AcHanning, AcGaussian, CcNormal, CcAccurate
 include("pitch/pitch.jl")

@@ -53,31 +53,31 @@ See also [`CcNormal`](@ref), [`AcHanning`](@ref), [`AcGaussian`](@ref).
 """
 struct CcAccurate <: AbstractPitchMethod end
 
-const AcMethod = Union{AcHanning, AcGaussian}
-const CcMethod = Union{CcNormal, CcAccurate}
-
 # periods of the pitch floor in the nominal analysis window
-@inline periods_per_window(::AcMethod) = 3.0
-@inline periods_per_window(::CcMethod) = 1.0
+@inline periods_per_window(::Union{Type{AcHanning},Type{AcGaussian}}) = 3
+@inline periods_per_window(::Union{Type{CcNormal},Type{CcAccurate}}) = 1
 # the Gaussian window is physically twice as long as the nominal window
-@inline window_factor(::AcGaussian) = 2.0
-@inline window_factor(::AbstractPitchMethod) = 1.0
+@inline window_factor(::Type{AcGaussian}) = 2
+@inline window_factor(::Type{M}) where {M<:AbstractPitchMethod} = 1
 # peak refinement of the candidates
-@inline brent_peak(::Union{AcHanning, CcNormal}) = SincPeak{70}()
-@inline brent_peak(::Union{AcGaussian, CcAccurate}) = SincPeak{700}()
+@inline brent_peak(::Union{Type{AcHanning},Type{CcNormal}}) = SincPeak{70}()
+@inline brent_peak(::Union{Type{AcGaussian},Type{CcAccurate}}) = SincPeak{700}()
 # part of the window over which the correlation is computed and interpolated
-@inline interpolation_depth(::AcHanning) = 0.5
-@inline interpolation_depth(::AcGaussian) = 0.25
-@inline interpolation_depth(::CcMethod) = 1.0
+@inline interpolation_depth(::Type{AcHanning}) = 0.5
+@inline interpolation_depth(::Type{AcGaussian}) = 0.25
+@inline interpolation_depth(::Union{Type{CcNormal},Type{CcAccurate}}) = 1.0
 # duration of the sound needed per frame: the cross-correlation reaches one longest period
 # beyond the window
-@inline framing_duration(::AcMethod, ::Float64, dt_window::Float64) = dt_window
-@inline framing_duration(::CcMethod, pitch_floor::Float64, dt_window::Float64) =
-    1.0 / pitch_floor + dt_window
+@inline framing_duration(
+    ::Union{Type{AcHanning},Type{AcGaussian}}, ::Int, dt_window::Float64
+) = dt_window
+@inline framing_duration(
+    ::Union{Type{CcNormal},Type{CcAccurate}}, pitch_low::Int, dt_window::Float64
+) = 1.0 / pitch_low + dt_window
 # Praat refines only the voiced candidates of the Hanning method; for the others every
 # candidate after the first (the unvoiced one) is refined
-@inline refine_candidate(::AcHanning, frequency::Float64) = frequency > 0.0
-@inline refine_candidate(::AbstractPitchMethod, ::Float64) = true
+@inline refine_candidate(::Type{AcHanning}, frequency::Float64) = frequency > 0.0
+@inline refine_candidate(::Type{M}, ::Float64) where {M<:AbstractPitchMethod} = true
 
 # ---------------------------------------------------------------------------------------- #
 #                                          setup                                           #
@@ -117,69 +117,51 @@ pitch = Pitch(x, fs, setup)
 
 See also [`Pitch`](@ref), [`PitchShsSetup`](@ref), [`PitchSpinetSetup`](@ref).
 """
-struct PitchSetup{T, M<:AbstractPitchMethod} <: AbstractSetup{T}
-    method::M
-    time_step::Float64
-    pitch_floor::Float64
-    pitch_ceiling::Float64
+struct PitchSetup{T<:AbstractFloat,M<:AbstractPitchMethod} <: AbstractSetup{T}
+    periods_per_window::Int
+    time_step::T
+    pitchrange::FreqRange
     max_candidates::Int
-    silence_threshold::Float64
-    voicing_threshold::Float64
-    octave_cost::Float64
-    octave_jump_cost::Float64
-    voiced_unvoiced_cost::Float64
+    silence_threshold::T
+    voicing_threshold::T
+    octave_cost::T
+    octave_jump_cost::T
+    voiced_unvoiced_cost::T
 
     function PitchSetup(;
-        method::AbstractPitchMethod = AcHanning(),
-        time_step::Real = 0.0,
-        pitch_floor::Real = 75.0,
-        pitch_ceiling::Real = 600.0,
-        max_candidates::Integer = 15,
-        silence_threshold::Real = 0.03,
-        voicing_threshold::Real = 0.45,
-        octave_cost::Real = 0.01,
-        octave_jump_cost::Real = 0.35,
-        voiced_unvoiced_cost::Real = 0.14,
-        resolution::Type{T} = Float32
-    ) where {T<:AbstractFloat}
-        check_nonnegative(:time_step, time_step)
-        check_positive(:pitch_floor, pitch_floor)
-        check_finite(:pitch_ceiling, pitch_ceiling)
-        check_less(:pitch_floor, pitch_floor, :pitch_ceiling, pitch_ceiling)
-        check_at_least(:max_candidates, max_candidates, 2)
-        check_finite(:silence_threshold, silence_threshold)
-        check_finite(:voicing_threshold, voicing_threshold)
-        check_finite(:octave_cost, octave_cost)
-        check_finite(:octave_jump_cost, octave_jump_cost)
-        check_finite(:voiced_unvoiced_cost, voiced_unvoiced_cost)
-        new{T, typeof(method)}(method, time_step, pitch_floor, pitch_ceiling,
-                               max_candidates,
-                               silence_threshold, voicing_threshold, octave_cost,
-                               octave_jump_cost, voiced_unvoiced_cost)
+        method::Type{M}=AcHanning,
+        time_step::Real=0.0,
+        pitchrange::FreqRange=(40,450),
+        max_candidates::Int=15,
+        silence_threshold::Real=0.03,
+        voicing_threshold::Real=0.45,
+        octave_cost::Real=0.01,
+        octave_jump_cost::Real=0.35,
+        voiced_unvoiced_cost::Real=0.14,
+        resolution::Type{T}=Float32
+    ) where {T<:AbstractFloat,M<:AbstractPitchMethod}
+        # check args
+        time_step ≥ 0 || throw(ArgumentError("time_step must be ≥ 0, got $value"))
+        pitchrange[1] > 0 || throw(ArgumentError("pitch_low must be > 0, got $value"))
+        pitchrange[1] < pitchrange[2] || throw(ArgumentError("pitch_low ($value1) " *
+            "must be smaller than pitch_hi ($value2)"))
+        max_candidates ≥ 2 || throw(ArgumentError("max_candidates must be ≥ 2, got $value"))
+
+        new{resolution,method}(
+            periods_per_window(method),
+            time_step,
+            pitchrange,
+            max_candidates,
+            silence_threshold,
+            voicing_threshold,
+            octave_cost,
+            octave_jump_cost,
+            voiced_unvoiced_cost
+        )
     end
 end
 
-# The parameters of one run of the periodicity analysis, shared by `Pitch` and
-# `Harmonicity` (which uses its own window length and no path-finder costs).
-# `periods_per_window` is the nominal value, before the doubling of `AcGaussian`.
-struct PitchParams{M<:AbstractPitchMethod}
-    method::M
-    periods_per_window::Float64
-    time_step::Float64
-    pitch_floor::Float64
-    pitch_ceiling::Float64
-    max_candidates::Int
-    silence_threshold::Float64
-    voicing_threshold::Float64
-    octave_cost::Float64
-    octave_jump_cost::Float64
-    voiced_unvoiced_cost::Float64
-end
-
-PitchParams(s::PitchSetup) =
-    PitchParams(s.method, periods_per_window(s.method), s.time_step, s.pitch_floor,
-                s.pitch_ceiling, s.max_candidates, s.silence_threshold, s.voicing_threshold,
-                s.octave_cost, s.octave_jump_cost, s.voiced_unvoiced_cost)
+get_method(::PitchSetup{T,M}) where {T,M<:AbstractPitchMethod} = M
 
 # ---------------------------------------------------------------------------------------- #
 #                                         results                                          #
@@ -248,21 +230,6 @@ struct Pitch{T, S<:AbstractSetup{T}} <: AbstractResult{T}
     candidates::Vector{Vector{PitchCandidate{T}}}
 end
 
-# @getters(Pitch,
-#     setup, "Setup (the user's parameters) that produced the pitch contour.",
-#     xmin, "Start of the time domain of the analysed sound (s).",
-#     xmax, "End of the time domain of the analysed sound (s).",
-#     dt, "Time step between frames (s); `time[i] = t1 + (i - 1) dt`.",
-#     t1, "Centre of the first frame (s).",
-#     ceiling, "Pitch ceiling (Hz): candidates at or above it count as unvoiced.",
-#     max_candidates, "Maximum number of candidates per frame.",
-#     time, "Frame centre times (s).",
-#     frequency, "Selected F0 per frame (Hz); `0` for an unvoiced frame, as in Praat.",
-#     strength, "Strength (periodicity, 0–1) of the selected candidate of each frame.",
-#     intensity, "Relative local peak (0–1) of each frame, used for the silence decision.",
-#     candidates, "All candidates of each frame (`Vector{PitchCandidate}`); the first is " *
-#                 "the selected one.")
-
 function Base.show(io::IO, p::Pitch{T}) where {T}
     nvoiced = count(>(0), p.frequency)
     print(io, "Pitch{$T}(", length(p.time), " frames, dt = ", p.dt, " s, ", nvoiced,
@@ -271,7 +238,7 @@ end
 
 # The Float64 output of one periodicity analysis, before conversion to the setup's type.
 # Fields as in `Pitch`; `candidates[i][1]` is the candidate the path finder selected.
-struct PitchTrack
+struct _PitchTrack
     xmin::Float64
     xmax::Float64
     dt::Float64
@@ -286,21 +253,21 @@ struct PitchTrack
 end
 
 # The fields of a `Pitch{T}` (after the setup) from a track; no copies when `T` is Float64.
-pitch_fields(::Type{T}, tr::PitchTrack) where {T} =
+pitch_fields(::Type{T}, tr::_PitchTrack) where {T} =
     (tr.xmin, tr.xmax, tr.dt, tr.t1, tr.ceiling, tr.max_candidates,
      convert(Vector{T}, tr.time), convert(Vector{T}, tr.frequency),
      convert(Vector{T}, tr.strength), convert(Vector{T}, tr.intensity),
      convert(Vector{Vector{PitchCandidate{T}}}, tr.candidates))
 
 # The Float64 track of a pitch contour, for the analyses that take a `Pitch` as input.
-PitchTrack(p::Pitch) =
-    PitchTrack(p.xmin, p.xmax, p.dt, p.t1, p.ceiling, p.max_candidates,
+_PitchTrack(p::Pitch) =
+    _PitchTrack(p.xmin, p.xmax, p.dt, p.t1, p.ceiling, p.max_candidates,
                convert(Vector{Float64}, p.time), convert(Vector{Float64}, p.frequency),
                convert(Vector{Float64}, p.strength), convert(Vector{Float64}, p.intensity),
                convert(Vector{Vector{PitchCandidate{Float64}}}, p.candidates))
 
 # Axis of the frames of a pitch contour (Praat's `Sampled` of a `Pitch`).
-pitch_axis(p::Union{Pitch, PitchTrack}) =
+pitch_axis(p::Union{Pitch, _PitchTrack}) =
     SampledAxis(length(p.time), p.dt, p.t1, p.xmin, p.xmax)
 
 # ---------------------------------------------------------------------------------------- #
@@ -309,8 +276,7 @@ pitch_axis(p::Union{Pitch, PitchTrack}) =
 function Pitch(x::AbstractVector{T}, fs::Real, setup::PitchSetup{T}) where {T}
     check_signal(x)
     check_sampling_frequency(fs)
-    params = PitchParams(setup)
-    check_pitch_duration(length(x), fs, params)
+    check_pitch_duration(length(x), fs, setup)
     return Pitch(setup, _Pitch(x, Float64(fs), setup)...)
 end
 
@@ -323,8 +289,63 @@ Pitch(x::AbstractVector, fs::Real; kwargs...) = Pitch(x, fs, PitchSetup(; kwargs
 
 # Core of `Pitch` for `PitchSetup`: the fields of the result after the setup.
 function _Pitch(x::AbstractVector{T}, fs::Float64, setup::PitchSetup{T}) where {T}
-    track = pitch_track(convert(Vector{Float64}, x), fs, PitchParams(setup))
+    track = pitch_track(convert(Vector{Float64}, x), fs, setup)
     return pitch_fields(T, track)
+end
+
+# check_signal(x): a sound must be non-empty and hold finite samples only.
+function check_signal(x::AbstractVector)
+    isempty(x) && throw(ArgumentError("the signal must not be empty"))
+    @inbounds for i in eachindex(x)
+        v = x[i]
+        (v === missing || v === nothing) &&
+            throw(ArgumentError("the signal must not contain $(repr(v)), found at " *
+                                "index $i"))
+        isfinite(v) || throw(ArgumentError("the signal must be finite, got $v at index $i"))
+    end
+    return nothing
+end
+
+# convert_signal(T, x) -> Vector{T}: the samples converted to the setup's float type.
+# `missing` and `nothing` are rejected first, since they cannot be converted; NaN and Inf
+# are left to `check_signal` in the core-format method, so every sample is checked once.
+function convert_signal(::Type{T}, x::AbstractVector) where {T<:AbstractFloat}
+    @inbounds for i in eachindex(x)
+        v = x[i]
+        (v === missing || v === nothing) &&
+            throw(ArgumentError("the signal must not contain $(repr(v)), found at " *
+                                "index $i"))
+    end
+    return T.(x)
+end
+
+# check_sampling_frequency(fs): a positive, finite sampling frequency in Hz.
+function check_sampling_frequency(fs::Real)
+    isfinite(fs) && fs > 0 ||
+        throw(ArgumentError("the sampling frequency must be positive and finite, got $fs"))
+    return nothing
+end
+
+# check_pitch_duration(nx, fs, params): the sound must hold one frame of the periodicity
+# analysis (Pitch, Harmonicity) and the window must span at least four samples.
+function check_pitch_duration(nx::Int, fs::Real, params)
+    window = PitchWindow(params, 1 / Float64(fs))
+    check_duration(nx, fs, window.framing, "the pitch analysis window")
+    window.halfnsamp_window ≥ 2 ||
+        throw(ArgumentError("the analysis window ($(window.dt_window) s) is too short " *
+                            "for the sampling frequency $fs Hz"))
+    return nothing
+end
+
+# check_duration(nx, fs, min_duration, what): the sound of `nx` samples at `fs` Hz must last
+# at least `min_duration` seconds, the physical length of the analysis window `what`.
+# The duration is `nx * (1 / fs)`, as the analyses compute it from the sampling period.
+function check_duration(nx::Int, fs::Real, min_duration::Real, what::AbstractString)
+    duration = nx * (1 / Float64(fs))
+    duration ≥ min_duration ||
+        throw(ArgumentError("the sound ($duration s) is shorter than $what " *
+                            "($min_duration s)"))
+    return nothing
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -383,11 +404,13 @@ struct PitchWindow
     framing::Float64
 end
 
-function PitchWindow(params::PitchParams, dx::Float64)
-    periods = params.periods_per_window * window_factor(params.method)
-    dt_window = periods / params.pitch_floor
+function PitchWindow(setup::PitchSetup, dx::Float64)
+    method = get_method(setup)
+    pitch_low = get_low(setup.pitchrange)
+    periods = setup.periods_per_window * window_factor(method)
+    dt_window = periods / pitch_low
     halfnsamp_window = floor(Int, dt_window / dx) ÷ 2 - 1
-    framing = framing_duration(params.method, params.pitch_floor, dt_window)
+    framing = framing_duration(method, pitch_low, dt_window)
     return PitchWindow(periods, dt_window, 2halfnsamp_window, halfnsamp_window, framing)
 end
 
@@ -397,12 +420,12 @@ end
 # - `maximum_lag`: largest lag of the candidates (samples).
 # - `brent_ixmax`: lags `-brent_ixmax:brent_ixmax` of the correlation are kept in `y`.
 # - `global_peak`: largest absolute deviation of the sound from its mean.
-struct PitchFrameParams{M<:AbstractPitchMethod}
-    method::M
-    pitch_floor::Float64
+struct PitchFrameParams{T<:AbstractFloat,M<:AbstractPitchMethod}
+    method::Type{M}
+    pitch_floor::Int
     max_candidates::Int
-    voicing_threshold::Float64
-    octave_cost::Float64
+    voicing_threshold::T
+    octave_cost::T
     dt_window::Float64
     nsamp_window::Int
     halfnsamp_window::Int
@@ -432,7 +455,7 @@ struct AcBuffer{P1, P2}
     backward::P2
 end
 
-function AcBuffer(method::AcMethod, nsamp_window::Int)
+function AcBuffer(method::Union{Type{AcHanning},Type{AcGaussian}}, nsamp_window::Int)
     # the FFT must hold the window plus the interpolated part of the correlation
     nsamp_fft = 1
     while nsamp_fft < nsamp_window * (1 + interpolation_depth(method))
@@ -459,8 +482,8 @@ function AcBuffer(method::AcMethod, nsamp_window::Int)
     return AcBuffer(window, window_r, frame, spectrum, zeros(nsamp_fft), forward, backward)
 end
 
-@inline analysis_window(::AcHanning, n::Int) = hanning_window(Float64, n)
-@inline analysis_window(::AcGaussian, n::Int) = gaussian_window(Float64, n)
+@inline analysis_window(::Type{AcHanning}, n::Int) = hanning_window(Float64, n)
+@inline analysis_window(::Type{AcGaussian}, n::Int) = gaussian_window(Float64, n)
 
 # Scratch memory of the cross-correlation methods: the frame (mean-subtracted samples,
 # length `nsamp_window`), used for the local peak only.
@@ -468,26 +491,29 @@ struct CcBuffer
     frame::Vector{Float64}
 end
 
-@inline pitch_buffer(method::AcMethod, nsamp_window::Int) = AcBuffer(method, nsamp_window)
-@inline pitch_buffer(::CcMethod, nsamp_window::Int) = CcBuffer(zeros(nsamp_window))
+@inline pitch_buffer(method::Union{Type{AcHanning},Type{AcGaussian}}, nsamp_window::Int) =
+    AcBuffer(method, nsamp_window)
+@inline pitch_buffer(::Union{Type{CcNormal},Type{CcAccurate}}, nsamp_window::Int) =
+    CcBuffer(zeros(nsamp_window))
 
-# pitch_track(x, fs, params) -> PitchTrack: Praat's `Sound_to_Pitch_any`, the candidates
+# pitch_track(x, fs, params) -> _PitchTrack: Praat's `Sound_to_Pitch_any`, the candidates
 # of every frame and the Viterbi path through them. The caller has checked the duration
 # (`check_pitch_duration`).
-function pitch_track(x::Vector{Float64}, fs::Float64, params::PitchParams)
+function pitch_track(x::Vector{Float64}, fs::Float64, setup::PitchSetup)
     axis = sound_axis(length(x), fs)
     dx = axis.dx
-    pitch_floor = params.pitch_floor
-    maxncand = params.max_candidates
-    if maxncand < params.pitch_ceiling / pitch_floor
-        maxncand = floor(Int, params.pitch_ceiling / pitch_floor)
+    pitch_low = get_low(setup.pitchrange)
+    pitch_hi = get_hi(setup.pitchrange)
+    maxncand = setup.max_candidates
+    if maxncand < pitch_hi / pitch_low
+        maxncand = floor(Int, pitch_hi / pitch_low)
     end
     # the automatic time step uses the nominal window, before the Gaussian doubling
-    dt = params.time_step > 0 ? params.time_step :
-         params.periods_per_window / pitch_floor / 4.0
-    win = PitchWindow(params, dx)
-    nsamp_period = floor(Int, 1.0 / dx / pitch_floor)
-    pitch_ceiling = min(params.pitch_ceiling, 0.5 / dx)
+    dt = setup.time_step > 0 ? setup.time_step :
+         setup.periods_per_window / pitch_low / 4.0
+    win = PitchWindow(setup, dx)
+    nsamp_period = floor(Int, 1.0 / dx / pitch_low)
+    pitch_ceiling = min(pitch_hi, 0.5 / dx)
     maximum_lag = min(floor(Int, win.nsamp_window / win.periods_per_window) + 2,
                       win.nsamp_window)
     nframes, t1 = short_term_analysis(axis, win.framing, dt)
@@ -501,14 +527,14 @@ function pitch_track(x::Vector{Float64}, fs::Float64, params::PitchParams)
     end
     if global_peak == 0.0
         candidates = [[PitchCandidate(0.0, 0.0)] for _ in 1:nframes]
-        return PitchTrack(axis.xmin, axis.xmax, dt, t1, pitch_ceiling, maxncand, times,
+        return _PitchTrack(axis.xmin, axis.xmax, dt, t1, pitch_ceiling, maxncand, times,
                           zeros(nframes), zeros(nframes), zeros(nframes), candidates)
     end
 
-    method = params.method
+    method = get_method(setup)
     brent_ixmax = floor(Int, win.nsamp_window * interpolation_depth(method))
-    frame_params = PitchFrameParams(method, pitch_floor, maxncand, params.voicing_threshold,
-                                    params.octave_cost, win.dt_window, win.nsamp_window,
+    frame_params = PitchFrameParams(method, pitch_low, maxncand, setup.voicing_threshold,
+                                    setup.octave_cost, win.dt_window, win.nsamp_window,
                                     win.halfnsamp_window, maximum_lag, nsamp_period,
                                     nsamp_period ÷ 2 + 1, brent_ixmax, global_peak)
     buffer = pitch_buffer(method, win.nsamp_window)
@@ -524,9 +550,9 @@ function pitch_track(x::Vector{Float64}, fs::Float64, params::PitchParams)
     end
 
     # the best path through the candidates
-    pitch_path_finder!(candidates, intensity, dt, params.silence_threshold,
-                       params.voicing_threshold, params.octave_cost,
-                       params.octave_jump_cost, params.voiced_unvoiced_cost, pitch_ceiling)
+    pitch_path_finder!(candidates, intensity, dt, setup.silence_threshold,
+                       setup.voicing_threshold, setup.octave_cost,
+                       setup.octave_jump_cost, setup.voiced_unvoiced_cost, pitch_ceiling)
     frequency = Vector{Float64}(undef, nframes)
     strength = Vector{Float64}(undef, nframes)
     @inbounds for i in 1:nframes
@@ -534,7 +560,7 @@ function pitch_track(x::Vector{Float64}, fs::Float64, params::PitchParams)
         frequency[i] = is_voiced_frequency(c.frequency, pitch_ceiling) ? c.frequency : 0.0
         strength[i] = c.strength
     end
-    return PitchTrack(axis.xmin, axis.xmax, dt, t1, pitch_ceiling, maxncand, times,
+    return _PitchTrack(axis.xmin, axis.xmax, dt, t1, pitch_ceiling, maxncand, times,
                       frequency, strength, intensity, candidates)
 end
 
@@ -717,11 +743,17 @@ end
 # pitch_path_finder!(candidates, intensity, dt, ...): Praat's `Pitch_pathFinder`, the
 # Viterbi search for the cheapest path through the candidates; afterwards the candidate on
 # the path is swapped into the first place of each frame.
-function pitch_path_finder!(candidates::Vector{Vector{PitchCandidate{Float64}}},
-                            intensity::Vector{Float64}, dt::Float64,
-                            silence_threshold::Float64, voicing_threshold::Float64,
-                            octave_cost::Float64, octave_jump_cost::Float64,
-                            voiced_unvoiced_cost::Float64, ceiling::Float64)
+function pitch_path_finder!(
+    candidates::Vector{Vector{PitchCandidate{Float64}}},
+    intensity::Vector{Float64},
+    dt::Float64,
+    silence_threshold::T,
+    voicing_threshold::T,
+    octave_cost::T,
+    octave_jump_cost::T,
+    voiced_unvoiced_cost::T,
+    ceiling::Float64
+) where {T<:AbstractFloat}
     nframes = length(candidates)
     nframes == 0 && return candidates
     maxn = maximum(length, candidates)
@@ -871,6 +903,6 @@ function track_from_candidates(xmin::Float64, xmax::Float64, dt::Float64, t1::Fl
         frequency[i] = is_voiced_frequency(c.frequency, ceiling) ? c.frequency : 0.0
         strength[i] = c.strength
     end
-    return PitchTrack(xmin, xmax, dt, t1, ceiling, maxn, times, frequency, strength,
+    return _PitchTrack(xmin, xmax, dt, t1, ceiling, maxn, times, frequency, strength,
                       intensity, candidates)
 end
