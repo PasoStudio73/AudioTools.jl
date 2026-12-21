@@ -49,6 +49,7 @@ struct FeatureSetup{
     Sp<:Tuple # spectral descriptor types, as Tuple{Centroid,Spread,...}
 }
     sr::Int
+    use_spectrogram::Bool
     winsize::Int
     winstep::Int
     nfft::Int
@@ -63,19 +64,21 @@ struct FeatureSetup{
     top_db::T
     deltas::Int
     delta_length::Int
-    ncontrast::Int
+    use_spectrals::Bool
+    # ncontrast::Int
     vad::Bool
     vad_db::T
     min_frames::Int
     max_length::Int
+    use_prosodic::Bool
     pitch_algo::Type{<:AbstractPitchAlgo}
-    pitchrange::Tuple{Int,Int}
+    pitchrange::FreqRange
     pitch_kwargs::NamedTuple
     nformants::Int
-    voice_quality::Bool
 
     function FeatureSetup(
         sr::Int;
+        use_spectrogram::Bool=true,
         winsize::Int=512,
         winstep::Int=256,
         nfft::Int=nextpow(2, winsize),
@@ -103,28 +106,28 @@ struct FeatureSetup{
         deltas::Int=0,
         delta_length::Int=9,
         ## delta source TODO
-        ncontrast::Int=6,
+        use_spectrals::Bool=true,
         spectrals::AbstractVector=Type{<:AbstractSpectral}[],
         # vad
         vad::Bool=false,
         vad_db::Float64=30.0,
         min_frames::Int=10,
         max_length::Int=0,
+        # ncontrast::Int=6,
         # pitch
+        use_prosodic::Bool=true,
         pitch_algo::Type{<:AbstractPitchAlgo}=Rapt,
-        pitchrange::Tuple{Int,Int}=(50, 450),
+        pitchrange::FreqRange=(50, 450),
         pitch_kwargs::NamedTuple=(;),
         nformants::Int=0,
-
-        voice_quality::Bool=false,
         resolution::Type{T}=Float32
     ) where {T<:AbstractFloat,S<:AbstractSpectrogram}
 
         check_args(;
             sr, winsize, winstep, nfft, preemph, nbands, spectrogram, scale, domain,
             window, freqrange, ncoeffs,
-            first, lifter, dither, deltas, delta_length, ncontrast, spectrals,
-            nformants, vad_db, min_frames, max_length, pitchrange
+            first, lifter, dither, deltas, delta_length, # ncontrast,
+            spectrals, nformants, vad_db, min_frames, max_length, pitchrange
         )
 
         new{
@@ -141,6 +144,7 @@ struct FeatureSetup{
             Tuple{spectrals...}
         }(
             sr,
+            use_spectrogram,
             winsize,
             winstep,
             nfft,
@@ -155,16 +159,17 @@ struct FeatureSetup{
             top_db,
             deltas,
             delta_length,
-            ncontrast,
+            use_spectrals,
+            # ncontrast,
             vad,
             vad_db,
             min_frames,
             max_length,
+            use_prosodic,
             pitch_algo,
             pitchrange,
             pitch_kwargs,
-            nformants,
-            voice_quality
+            nformants
         )
     end
 end
@@ -233,7 +238,23 @@ fbank_kwargs(::Type{ErbSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
 @inline get_pitchrange(f::FeatureSetup) = f.pitchrange
 @inline get_pitch_kwargs(f::FeatureSetup) = f.pitch_kwargs
 @inline get_nformants(f::FeatureSetup) = f.nformants
-@inline get_voice_quality(f::FeatureSetup) = f.voice_quality
+
+# cepstral column names, prefixed by the cepstrum type, base coefficients first then each
+# delta order: mfcc1..mfccN, dmfcc1..dmfccN, ddmfcc1..ddmfccN, ... (gtcc1.. for Gtcc)
+@inline function get_cepstrum_names(f::FeatureSetup)
+    c = lowercase(string(nameof(get_cepstrum(f))))
+    String[repeat("d", k) * "$c$i" for k in 0:f.deltas for i in 1:f.ncoeffs]
+end
+
+# column name of a spectral descriptor: `AudioTools.Centroid` -> "centroid"
+@inline spectral_name(s::Type{<:AudioTools.AbstractSpectral}) = lowercase(string(nameof(s)))
+
+@inline get_spectral_names(f::FeatureSetup) = 
+    String[spectral_name(S) for S in get_spectrals(f)]
+
+@inline get_formant_names(f::FeatureSetup) = String["f$i" for i in 1:f.nformants]
+
+@inline get_voice_quality_names(::FeatureSetup) = copy(VOICE_QUALITY_NAMES)
 
 # ---------------------------------------------------------------------------------------- #
 #                                        base show                                        #
@@ -305,7 +326,7 @@ function check_args(;
     dither::Real,
     deltas::Int,
     delta_length::Int,
-    ncontrast::Int,
+    # ncontrast::Int,
     spectrals::AbstractVector,
     nformants::Int,
     vad_db::Real,
@@ -362,7 +383,7 @@ function check_args(;
     end
 
     # other descriptors
-    ncontrast ≥ 0 || throw(ArgumentError("ncontrast must be ≥ 0, got $ncontrast"))
+    # ncontrast ≥ 0 || throw(ArgumentError("ncontrast must be ≥ 0, got $ncontrast"))
     for s in spectrals
         s isa Type && s <: AbstractSpectral || throw(ArgumentError(
             "spectrals must contain spectral descriptor types (Centroid, BandwidthSpec, " *

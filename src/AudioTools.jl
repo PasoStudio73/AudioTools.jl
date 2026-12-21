@@ -142,16 +142,16 @@ export Chroma, ChromaFBank, chroma_fbank, hz_to_octs
 export Tonnetz, SpectralContrast, PolyFeatures
 include("features/chroma.jl")
 
-include("praat/utils/utils.jl")
-include("praat/utils/predictions.jl")
+# include("praat/utils/utils.jl")
+# include("praat/utils/predictions.jl")
 
-export Pitch, PitchAcHanning, PitchAcGauss, PitchFccNormal, PitchFccAccurate
-include("praat/pitch.jl")
-include("praat/utils/pointprocess.jl")
+# export Pitch, PitchAcHanning, PitchAcGauss, PitchFccNormal, PitchFccAccurate
+# include("praat/pitch.jl")
+# include("praat/utils/pointprocess.jl")
 
-export jitter, shimmer
-include("praat/jitter.jl")
-include("praat/shimmer.jl")
+# export jitter, shimmer
+# include("praat/jitter.jl")
+# include("praat/shimmer.jl")
 
 export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, SpecPeak
 export get_f0, get_voiced, get_amp
@@ -168,9 +168,6 @@ include("features/pitch/specpeak.jl")
 
 export speech_mask, syllables, rhythm
 include("features/rhythm.jl")
-
-export get_cepstrum_names, get_spectral_names, get_formant_names, get_voice_quality_names
-include("statistics/utils.jl")
 
 # voice quality statistics
 export hnr, formants
@@ -191,15 +188,14 @@ include("statistics/voice_quality.jl")
 # ---------------------------------------------------------------------------------------- #
 #                                 features extraction                                      #
 # ---------------------------------------------------------------------------------------- #
-export FeatureSetup
+export FeatureSetup, spectral_features
 export get_spectrogram, get_cepstrum, spectral_name, get_winsize, get_winstep, get_preemph
 export get_nbands, get_freqrange, get_ncoeffs, get_deltas
 export get_delta_length, get_ncontrast, get_spectrals, get_nformants, get_vad, get_vad_db
 export get_min_frames, get_max_length, get_pitch_algo, get_pitchrange, get_pitch_kwargs
 export get_voice_quality
+export get_cepstrum_names, get_spectral_names, get_formant_names, get_voice_quality_names
 include("feature_setup.jl")
-
-export spectral_features
 include("spectral_features.jl")
 
 # ---------------------------------------------------------------------------------------- #

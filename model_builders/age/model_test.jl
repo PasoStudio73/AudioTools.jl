@@ -167,13 +167,13 @@ audio_setup = AudioTools.FeatureSetup(
         AudioTools.Decrease, AudioTools.Flatness, AudioTools.Flux, AudioTools.Kurtosis,
         AudioTools.Rolloff, AudioTools.Slope, AudioTools.Spread
     ],
-    nformants=3,
     vad=true,
     pitch_algo=AudioTools.Rapt,
     pitchrange=(40, 450),
+    nformants=3,
     # jitter, shimmer, hnr, cpp (median and IQR each, see src/voice_quality.jl): voice
     # ageing measures, appended after the formants
-    voice_quality=true
+    voice_quality=true,
 )
 
 # spectrogram=[AudioTools.MelSpec, AudioTools.BarkSpec, AudioTools.ErbSpec]

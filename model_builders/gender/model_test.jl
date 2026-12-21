@@ -1,4 +1,3 @@
-using AudioStatistics
 using AudioTools
 
 using SoleDecisionTrees
@@ -10,6 +9,8 @@ using Random
 using CategoricalArrays
 using DataFrames
 using Serialization
+
+include("../experiment_setup.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                            directories and file locations                                #
@@ -46,20 +47,19 @@ audio_setup = FeatureSetup(
     winstep=512,
     freqrange=(0,4000),
     nbands=26,
-    filterbank=AudioTools.MelSpec,
+    spectrogram=AudioTools.MelSpec,
     ncoeffs=20,
     cepstrum=AudioTools.Mfcc,
     preemph=0.97,
     deltas=0,
-    energy_mode=:append,
     spectrals=[AudioTools.Crest, AudioTools.Flux],
-    nformants=3,
     vad=true,
     pitch_algo=AudioTools.Rapt,
-    pitchrange=(40, 450)
+    pitchrange=(40, 450),
+    nformants=3
 )
 
-# filterbank=[AudioTools.MelSpec, AudioTools.BarkSpec, AudioTools.ErbSpec]
+# spectrogram=[AudioTools.MelSpec, AudioTools.BarkSpec, AudioTools.ErbSpec]
 # cepstrum=[AudioTools.Mfcc, AudioTools.Gtcc]
 
 # spectrals=[
@@ -68,8 +68,8 @@ audio_setup = FeatureSetup(
     # AudioTools.Rolloff, AudioTools.Skewness, AudioTools.Slope, AudioTools.Spread
 # ],
 
-# filterbank: `MelSpec`, `BarkSpec`, `ErbSpec`
-# cepstrum:   `Mfcc` (any filterbank), `Gtcc` (only with `ErbSpec`)
+# spectrogram: `MelSpec`, `BarkSpec`, `ErbSpec`
+# cepstrum:   `Mfcc` (any spectrogram), `Gtcc` (only with `ErbSpec`)
 # pitch_algo: `Rapt`, `Pyin`, `Yin`, `Ncf`, `Hps`, `Lhs`, `Pef`, `SpecPeak`
 
 aggregations = [median, minimum, maximum]
@@ -88,10 +88,7 @@ fnames = vcat([string(nameof(agg), "_", name) for agg in aggregations
 # .wav files directly inside `dir`
 @inline list_wavs(dir::String) = filter!(f -> endswith(lowercase(f), ".wav"), readdir(dir))
 
-function load_wavs(
-    base_dir::String,
-    rng::AbstractRNG
-)
+function load_wavs(base_dir::String)
     subfolders = filter(d -> isdir(joinpath(base_dir, d)), readdir(base_dir))
 
     X = String[]
@@ -121,7 +118,7 @@ function speech_acquisition(
 ) where {T<:AbstractFloat}
     len = get_train_length(setup)
 
-    X, y = load_wavs(base_dir, rng)
+    X, y = load_wavs(base_dir)
 
     n = length(X)
     nfnames = length(fnames)

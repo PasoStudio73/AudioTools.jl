@@ -27,7 +27,7 @@ time-frequency front end of the pipeline.
 - `freq::R`: centre frequency of every bin in Hz, `length(freq) == size(spec, 2)`
 - `frames::Frames{T}`: the frames the transform was computed from (this keeps
   the source signal alive)
-- `info::StftSetup{T}`: sample rate, `nfft`, window size, hop, overlap,
+- `setup::StftSetup{T}`: sample rate, `nfft`, window size, hop, overlap,
   spectrum type, analysis window and time offset
 
 Build one with [`Stft(frames; nfft, spectrum)`](@ref Stft(::Frames)) or
@@ -41,7 +41,7 @@ struct Stft{T<:AbstractFloat,R<:AbstractRange{T}} <: AbstractSpectrogram{T}
     spec::Matrix{T}
     freq::R
     frames::Frames{T}
-    info::StftSetup{T}
+    setup::StftSetup{T}
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -98,7 +98,7 @@ function Stft(
     _stft!(spec, frames, nfft, spectrum, get_window(frames))
 
     freq = range(zero(T); step=T(sr / nfft), length=size(spec, 2))
-    info = StftSetup{T}(
+    setup = StftSetup{T}(
         sr,
         nfft,
         winsize,
@@ -109,7 +109,7 @@ function Stft(
         get_offset(frames)
     )
 
-    return Stft{T,typeof(freq)}(spec, freq, frames, info)
+    return Stft{T,typeof(freq)}(spec, freq, frames, setup)
 end
 
 # keyword names that belong to `Frames`, wrapped in a `Val` so that the names
@@ -174,27 +174,27 @@ element type (`8000 / 512` gives a step of 15.625 Hz).
 
 Parameters used to compute the STFT.
 """
-@inline get_setup(s::Stft) = s.info
+@inline get_setup(s::Stft) = s.setup
 
 """
     get_sr(s::Stft) -> Int
 
 Sample rate in Hz.
 """
-@inline get_sr(s::Stft) = s.info.sr
+@inline get_sr(s::Stft) = s.setup.sr
 
 """
     get_nfft(s::Stft) -> Int
 
 FFT size. The one-sided spectrum has `nfft ÷ 2 + 1` bins.
 """
-@inline get_nfft(s::Stft) = s.info.nfft
-@inline get_spectrum(s::Stft) = s.info.spectrum
-@inline get_winsize(s::Stft) = s.info.winsize
-@inline get_winstep(s::Stft) = s.info.winstep
-@inline get_overlap(s::Stft) = s.info.overlap
-@inline get_offset(s::Stft) = s.info.offset
-@inline get_window(s::Stft) = s.info.window
+@inline get_nfft(s::Stft) = s.setup.nfft
+@inline get_spectrum(s::Stft) = s.setup.spectrum
+@inline get_winsize(s::Stft) = s.setup.winsize
+@inline get_winstep(s::Stft) = s.setup.winstep
+@inline get_overlap(s::Stft) = s.setup.overlap
+@inline get_offset(s::Stft) = s.setup.offset
+@inline get_window(s::Stft) = s.setup.window
 @inline get_frames(s::Stft) = s.frames
 
 @inline get_energy(s::Stft) = get_energy(s.frames)
@@ -237,8 +237,8 @@ end
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}}
     nframes, nfreqs = size(get_spec(s))
-    print(io, "Stft{$T}($nframes frames × $nfreqs bins, sr=$(s.info.sr) Hz, " *
-        "spectrum=$(s.info.spectrum))")
+    print(io, "Stft{$T}($nframes frames × $nfreqs bins, sr=$(s.setup.sr) Hz, " *
+        "spectrum=$(s.setup.spectrum))")
 end
 
 function Base.show(
@@ -248,14 +248,14 @@ function Base.show(
 ) where {T<:AbstractFloat,R<:AbstractRange{T}}
     nframes, nfreqs = size(get_spec(s))
     println(io, "Stft{$T}")
-    println(io, "  Sample rate:   $(s.info.sr) Hz")
+    println(io, "  Sample rate:   $(s.setup.sr) Hz")
     println(io, "  Frames:        $nframes")
     println(io, "  Bins:          $nfreqs")
-    println(io, "  FFT size:      $(s.info.nfft)")
-    println(io, "  Window size:   $(s.info.winsize) samples")
-    println(io, "  Hop size:      $(s.info.winstep) samples")
-    println(io, "  Overlap:       $(s.info.overlap) samples")
-    print(io,   "  Spectrum type: $(s.info.spectrum)")
+    println(io, "  FFT size:      $(s.setup.nfft)")
+    println(io, "  Window size:   $(s.setup.winsize) samples")
+    println(io, "  Hop size:      $(s.setup.winstep) samples")
+    println(io, "  Overlap:       $(s.setup.overlap) samples")
+    print(io,   "  Spectrum type: $(s.setup.spectrum)")
 end
 
 # ---------------------------------------------------------------------------------------- #
