@@ -37,7 +37,7 @@ struct MfccSetup{
     T<:AbstractFloat,
     R<:AbstractRectifier,
     D<:AbstractDct
-} <: AbstractSetup
+} <: AbstractSetup{T}
     sr::Int
     ncoeffs::Int
     dither::T

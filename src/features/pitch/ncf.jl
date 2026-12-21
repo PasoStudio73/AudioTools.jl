@@ -5,7 +5,7 @@
 # ---------------------------------------------------------------------------------------- #
 #                                         setup                                            #
 # ---------------------------------------------------------------------------------------- #
-struct NcfSetup{T<:AbstractFloat} <: AbstractSetup
+struct NcfSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     pitchrange::Tuple{Int,Int}
     winstep::Int

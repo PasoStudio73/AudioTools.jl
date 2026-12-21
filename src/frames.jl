@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------------------- #
 #                                           info                                           #
 # ---------------------------------------------------------------------------------------- #
-struct FramesSetup{T<:AbstractFloat} <: AbstractSetup
+struct FramesSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     type::Type{<:AbstractWindow}
     winsize::Int

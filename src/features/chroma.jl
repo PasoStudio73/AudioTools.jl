@@ -9,7 +9,7 @@ Octave number of a frequency relative to `A440 / 16` (librosa `hz_to_octs`).
 hz_to_octs(f; tuning::Real=0, bins_per_octave::Int=12) =
     log2(f / (440 / 16 * 2.0^(tuning / bins_per_octave)))
 
-struct ChromaFBankSetup <: AbstractSetup
+struct ChromaFBankSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     nchroma::Int
     tuning::Float64
@@ -26,7 +26,7 @@ A `nchroma × nbins` chroma projection matrix built by [`chroma_fbank`](@ref).
 struct ChromaFBank{T<:AbstractFloat} <: AbstractFBank
     fbank::Matrix{T}
     freq::Vector{T}
-    setup::ChromaFBankSetup
+    setup::ChromaFBankSetup{T}
 end
 
 get_data(f::ChromaFBank)   = f.fbank
@@ -94,7 +94,7 @@ function chroma_fbank(
 
     base_c && (W = circshift(W, (-3 * (nchroma ÷ 12), 0)))
     return ChromaFBank{T}(Matrix{T}(W), Vector{T}(sfreq),
-                          ChromaFBankSetup(sr, nchroma, Float64(tuning), Float64(ctroct),
+                          ChromaFBankSetup{T}(sr, nchroma, Float64(tuning), Float64(ctroct),
                                            Float64(octwidth), base_c))
 end
 
@@ -103,7 +103,7 @@ chroma_fbank(s::AbstractSpectrogram; kwargs...) = chroma_fbank(get_sr(s); sfreq=
 # ---------------------------------------------------------------------------- #
 #                                    chroma                                    #
 # ---------------------------------------------------------------------------- #
-struct ChromaSetup <: AbstractSetup
+struct ChromaSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     norm::Float64
 end
@@ -118,7 +118,7 @@ struct Chroma{F,B,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec::Matrix{T}
     fbank::B
     parent::F
-    setup::ChromaSetup
+    setup::ChromaSetup{T}
 end
 
 Base.eltype(::Chroma{F,B,T}) where {F,B,T} = T
@@ -163,7 +163,7 @@ function Chroma(
     fb = eltype(fbank) === T ? get_data(fbank) : Matrix{T}(get_data(fbank))
     C  = fb * _bins_frames(s)
     isnothing(norm) || _normalize_columns!(C, norm)
-    return Chroma{typeof(s),typeof(fbank),T}(C, fbank, s, ChromaSetup(get_sr(s), isnothing(norm) ? nothing : Float64(norm)))
+    return Chroma{typeof(s),typeof(fbank),T}(C, fbank, s, ChromaSetup{T}(get_sr(s), isnothing(norm) ? nothing : Float64(norm)))
 end
 Chroma(s::AbstractSpectrogram; norm::Real=Inf, kwargs...) =
     Chroma(s, chroma_fbank(s; kwargs...); norm)
@@ -171,7 +171,7 @@ Chroma(s::AbstractSpectrogram; norm::Real=Inf, kwargs...) =
 # ---------------------------------------------------------------------------- #
 #                                   tonnetz                                    #
 # ---------------------------------------------------------------------------- #
-struct TonnetzSetup <: AbstractSetup
+struct TonnetzSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
 end
 
@@ -184,7 +184,7 @@ Tonal centroid features (Harte, Sandler & Gasser 2006; librosa `tonnetz`),
 struct Tonnetz{F,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     parent :: F
-    setup   :: TonnetzSetup
+    setup   :: TonnetzSetup{T}
 end
 
 Base.eltype(::Tonnetz{F,T}) where {F,T} = T
@@ -219,14 +219,14 @@ function Tonnetz(c::Chroma)
     end
     C = copy(get_spec(c))
     _normalize_columns!(C, 1)
-    return Tonnetz{typeof(c),T}(Φ * C, c, TonnetzSetup(get_sr(c)))
+    return Tonnetz{typeof(c),T}(Φ * C, c, TonnetzSetup{T}(get_sr(c)))
 end
 Tonnetz(s::AbstractSpectrogram; kwargs...) = Tonnetz(Chroma(s; kwargs...))
 
 # ---------------------------------------------------------------------------- #
 #                               spectral contrast                              #
 # ---------------------------------------------------------------------------- #
-struct SpectralContrastSetup <: AbstractSetup
+struct SpectralContrastSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     nbands::Int
     fmin::Float64
@@ -243,7 +243,7 @@ Octave-based spectral contrast (Jiang et al. 2002; librosa
 struct SpectralContrast{F,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     parent :: F
-    setup   :: SpectralContrastSetup
+    setup   :: SpectralContrastSetup{T}
 end
 
 Base.eltype(::SpectralContrast{F,T}) where {F,T} = T
@@ -298,13 +298,13 @@ function SpectralContrast(s::AbstractSpectrogram; nbands::Int=6, fmin::Real=200,
             out[k + 1, j] = linear ? peak - valley : log(peak + T(1e-6)) - log(valley + T(1e-6))
         end
     end
-    return SpectralContrast{typeof(s),T}(out, s, SpectralContrastSetup(sr, nbands, Float64(fmin), Float64(quantile), linear))
+    return SpectralContrast{typeof(s),T}(out, s, SpectralContrastSetup{T}(sr, nbands, Float64(fmin), Float64(quantile), linear))
 end
 
 # ---------------------------------------------------------------------------- #
 #                                 poly features                                #
 # ---------------------------------------------------------------------------- #
-struct PolySetup <: AbstractSetup
+struct PolySetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     order::Int
 end
@@ -319,7 +319,7 @@ first.
 struct PolyFeatures{F,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     parent :: F
-    setup   :: PolySetup
+    setup   :: PolySetup{T}
 end
 
 Base.eltype(::PolyFeatures{F,T}) where {F,T} = T
@@ -349,7 +349,7 @@ function PolyFeatures(s::AbstractSpectrogram; order::Int=1)
         V[i, d + 1] = x^(order - d)
     end
     coeffs = V \ S
-    return PolyFeatures{typeof(s),T}(Matrix{T}(coeffs), s, PolySetup(get_sr(s), order))
+    return PolyFeatures{typeof(s),T}(Matrix{T}(coeffs), s, PolySetup{T}(get_sr(s), order))
 end
 
 # these features already store (rows × frames), as the kernels expect: no transpose

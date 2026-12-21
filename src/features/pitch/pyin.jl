@@ -27,7 +27,7 @@
 # ---------------------------------------------------------------------------------------- #
 #                                         setup                                            #
 # ---------------------------------------------------------------------------------------- #
-struct PyinSetup{T<:AbstractFloat} <: AbstractSetup
+struct PyinSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     pitchrange::Tuple{Int,Int}
     winstep::Int

@@ -7,7 +7,7 @@
 # ---------------------------------------------------------------------------------------- #
 #                                         setup                                            #
 # ---------------------------------------------------------------------------------------- #
-struct SpecPeakSetup{T<:AbstractFloat} <: AbstractSetup
+struct SpecPeakSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     pitchrange::Tuple{Int,Int}
     winstep::Int

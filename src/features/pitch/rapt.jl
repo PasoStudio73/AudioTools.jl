@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------------------- #
 #                                         setup                                            #
 # ---------------------------------------------------------------------------------------- #
-struct RaptSetup{T<:AbstractFloat} <: AbstractSetup
+struct RaptSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     pitchrange::Tuple{Int,Int}
     winsize::Int

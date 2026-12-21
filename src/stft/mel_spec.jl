@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------- #
 #                                    setup                                     #
 # ---------------------------------------------------------------------------- #
-struct MelSpecSetup <: AbstractSetup
+struct MelSpecSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     win_norm::Bool
 end
@@ -45,7 +45,7 @@ struct MelSpec{T<:AbstractFloat,F,B} <: AbstractSpectrogram{T}
     spec::Matrix{T}
     fbank::B
     parent::F
-    setup::MelSpecSetup
+    setup::MelSpecSetup{T}
 end
 
 # ---------------------------------------------------------------------------- #
@@ -216,7 +216,7 @@ end
 # ---------------------------------------------------------------------------- #
 #                                   erb spec                                   #
 # ---------------------------------------------------------------------------- #
-struct ErbSpecSetup <: AbstractSetup
+struct ErbSpecSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr       :: Int
     win_norm :: Bool
 end
@@ -231,7 +231,7 @@ struct ErbSpec{T<:AbstractFloat,F,B} <: AbstractSpectrogram{T}
     spec   :: Matrix{T}
     fbank  :: B
     parent :: F
-    setup   :: ErbSpecSetup
+    setup   :: ErbSpecSetup{T}
 end
 
 """

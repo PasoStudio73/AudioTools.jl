@@ -34,7 +34,7 @@ struct SpecEnergy <: AbstractEnergySource end
 #                                       energy setup                                       #
 # ---------------------------------------------------------------------------------------- #
 """
-    EnergySetup{T,E} <: AbstractSetup
+    EnergySetup{T,E} <: AbstractSetup{T}
 
 Parameters an [`Energy`](@ref) was computed with, stored in its `setup` field.
 Every field and type parameter mirrors the keyword of the same name in
@@ -54,7 +54,7 @@ Every field and type parameter mirrors the keyword of the same name in
 Keyword constructor; the keywords and their defaults are those of
 [`Energy`](@ref Energy(::AbstractAudioSpectrum)).
 """
-struct EnergySetup{T<:AbstractFloat, E<:AbstractEnergySource} <: AbstractSetup
+struct EnergySetup{T<:AbstractFloat, E<:AbstractEnergySource} <: AbstractSetup{T}
     sr::Int
     floor::T
 

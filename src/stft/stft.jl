@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------------------- #
 #                                         setup                                            #
 # ---------------------------------------------------------------------------------------- #
-struct StftSetup{T<:AbstractFloat} <: AbstractSetup
+struct StftSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     nfft::Int
     winsize::Int

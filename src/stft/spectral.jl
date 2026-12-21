@@ -4,11 +4,11 @@
 # The audioFlux keywords of Flux, Entropy and
 # BandwidthSpec follow its flux_spectral.c (MIT licence, Copyright (c)
 # 2023 libAudioFlux).
-struct SpectralSetup <: AbstractSetup
+struct SpectralSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
 end
 
-struct SpectralFluxSetup <: AbstractSetup
+struct SpectralFluxSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     p::Float64
     step::Int
@@ -17,17 +17,17 @@ struct SpectralFluxSetup <: AbstractSetup
     mean::Bool
 end
 
-struct SpectralEntropySetup <: AbstractSetup
+struct SpectralEntropySetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     normalize::Bool
 end
 
-struct SpectralRolloffSetup <: AbstractSetup
+struct SpectralRolloffSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     threshold::Float64
 end
 
-struct SpectralBandwidthSetup <: AbstractSetup
+struct SpectralBandwidthSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     p::Float64
     normalize::Bool
@@ -237,49 +237,49 @@ macro descriptor(name, setup, doc)
 end
 
 @descriptor Centroid SpectralSetup """
-    Centroid(spec::AbstractSpectrogram) -> Centroid
+    Centroid(spec::{AbstractSpectrogram{T}}) -> Centroid
 
 Spectral centroid `Σ f·S / Σ S` of every frame, in Hz (MATLAB `spectralCentroid`).
 """
-Centroid(s::AbstractSpectrogram) =
-    Centroid{typeof(s),eltype(s)}(_centroid(_bins_frames(s), get_freq(s)), s, SpectralSetup(get_sr(s)))
+Centroid(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
+    Centroid{typeof(s),eltype(s)}(_centroid(_bins_frames(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Crest SpectralSetup """
-    Crest(spec::AbstractSpectrogram) -> Crest
+    Crest(spec::AbstractSpectrogram{T}) -> Crest
 
 Spectral crest `max(S) / mean(S)` of every frame (MATLAB `spectralCrest`).
 """
-Crest(s::AbstractSpectrogram) =
-    Crest{typeof(s),eltype(s)}(_crest(_bins_frames(s)), s, SpectralSetup(get_sr(s)))
+Crest(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
+    Crest{typeof(s),eltype(s)}(_crest(_bins_frames(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Decrease SpectralSetup """
-    Decrease(spec::AbstractSpectrogram) -> Decrease
+    Decrease(spec::AbstractSpectrogram{T}) -> Decrease
 
 Spectral decrease `Σ_{k≥2} (S_k - S_1)/(k-1) / Σ_{k≥2} S_k` (MATLAB `spectralDecrease`).
 """
-Decrease(s::AbstractSpectrogram) =
-    Decrease{typeof(s),eltype(s)}(_decrease(_bins_frames(s)), s, SpectralSetup(get_sr(s)))
+Decrease(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
+    Decrease{typeof(s),eltype(s)}(_decrease(_bins_frames(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Entropy SpectralEntropySetup """
-    Entropy(spec::AbstractSpectrogram; normalize=true) -> Entropy
+    Entropy(spec::AbstractSpectrogram{T}; normalize=true) -> Entropy
 
 Normalised spectral entropy `-Σ p log2 p / log2(nbins)` with `p = S/ΣS`
 (MATLAB `spectralEntropy`). `normalize=false` drops the division by
 `log2(nbins)` (audioFlux `entropy(is_norm=False)`). Empty frames give 0.
 """
-Entropy(s::AbstractSpectrogram; normalize::Bool=true) =
-    Entropy{typeof(s),eltype(s)}(_entropy(_bins_frames(s); normalize), s, SpectralEntropySetup(get_sr(s), normalize))
+Entropy(s::AbstractSpectrogram{T}; normalize::Bool=true) where {T<:AbstractFloat} =
+    Entropy{typeof(s),eltype(s)}(_entropy(_bins_frames(s); normalize), s, SpectralEntropySetup{T}(get_sr(s), normalize))
 
 @descriptor Flatness SpectralSetup """
-    Flatness(spec::AbstractSpectrogram) -> Flatness
+    Flatness(spec::AbstractSpectrogram{T}) -> Flatness
 
 Spectral flatness, geometric over arithmetic mean of the bins (MATLAB `spectralFlatness`).
 """
-Flatness(s::AbstractSpectrogram) =
-    Flatness{typeof(s),eltype(s)}(_flatness(_bins_frames(s)), s, SpectralSetup(get_sr(s)))
+Flatness(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
+    Flatness{typeof(s),eltype(s)}(_flatness(_bins_frames(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Flux SpectralFluxSetup """
-    Flux(spec::AbstractSpectrogram; p=2, step=1, positive=false, root=true, mean=false) -> Flux
+    Flux(spec::AbstractSpectrogram{T}; p=2, step=1, positive=false, root=true, mean=false) -> Flux
 
 Spectral flux, the `p`-norm of the difference between frame `t` and frame
 `t - step` (MATLAB `spectralFlux` with `NormType=p`); the first `step`
@@ -289,71 +289,71 @@ increases (half-wave rectification), `root=false` returns `Σ d^p` without
 the `1/p` power (audioFlux's default), `mean=true` divides the sum by the
 number of bins.
 """
-Flux(s::AbstractSpectrogram; p::Real=2, step::Int=1, positive::Bool=false,
-             root::Bool=true, mean::Bool=false) = begin
+Flux(s::AbstractSpectrogram{T}; p::Real=2, step::Int=1, positive::Bool=false,
+             root::Bool=true, mean::Bool=false) where {T<:AbstractFloat} = begin
     step ≥ 1 || throw(ArgumentError("step must be ≥ 1"))
     p > 0 || throw(ArgumentError("p must be positive"))
     Flux{typeof(s),eltype(s)}(_flux(_bins_frames(s), p; step, positive, root, mean), s,
-                                      SpectralFluxSetup(get_sr(s), Float64(p), step, positive, root, mean))
+                                      SpectralFluxSetup{T}(get_sr(s), Float64(p), step, positive, root, mean))
 end
 
 @descriptor Kurtosis SpectralSetup """
-    Kurtosis(spec::AbstractSpectrogram) -> Kurtosis
+    Kurtosis(spec::AbstractSpectrogram{T}) -> Kurtosis
 
 Spectral kurtosis, fourth standardised moment of the spectrum around its
 centroid (MATLAB `spectralKurtosis`).
 """
-Kurtosis(s::AbstractSpectrogram) =
-    Kurtosis{typeof(s),eltype(s)}(_kurtosis(_bins_frames(s), get_freq(s)), s, SpectralSetup(get_sr(s)))
+Kurtosis(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
+    Kurtosis{typeof(s),eltype(s)}(_kurtosis(_bins_frames(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Rolloff SpectralRolloffSetup """
-    Rolloff(spec::AbstractSpectrogram; threshold=0.95) -> Rolloff
+    Rolloff(spec::AbstractSpectrogram{T}; threshold=0.95) -> Rolloff
 
 Roll-off frequency: the bin below which `threshold` of the frame energy lies
 (MATLAB `spectralRolloffPoint`), in Hz.
 """
-Rolloff(s::AbstractSpectrogram; threshold::Real=0.95) =
+Rolloff(s::AbstractSpectrogram{T}; threshold::Real=0.95) where {T<:AbstractFloat} =
     Rolloff{typeof(s),eltype(s)}(_rolloff(_bins_frames(s), get_freq(s), threshold), s,
-                                         SpectralRolloffSetup(get_sr(s), Float64(threshold)))
+                                         SpectralRolloffSetup{T}(get_sr(s), Float64(threshold)))
 
 @descriptor Skewness SpectralSetup """
-    Skewness(spec::AbstractSpectrogram) -> Skewness
+    Skewness(spec::AbstractSpectrogram{T}) -> Skewness
 
 Spectral skewness, third standardised moment around the centroid (MATLAB `spectralSkewness`).
 """
-Skewness(s::AbstractSpectrogram) =
-    Skewness{typeof(s),eltype(s)}(_skewness(_bins_frames(s), get_freq(s)), s, SpectralSetup(get_sr(s)))
+Skewness(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
+    Skewness{typeof(s),eltype(s)}(_skewness(_bins_frames(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Slope SpectralSetup """
-    Slope(spec::AbstractSpectrogram) -> Slope
+    Slope(spec::AbstractSpectrogram{T}) -> Slope
 
 Spectral slope, the linear regression slope of the spectrum against
 frequency (MATLAB `spectralSlope`).
 """
-Slope(s::AbstractSpectrogram) =
-    Slope{typeof(s),eltype(s)}(_slope(_bins_frames(s), get_freq(s)), s, SpectralSetup(get_sr(s)))
+Slope(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
+    Slope{typeof(s),eltype(s)}(_slope(_bins_frames(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Spread SpectralSetup """
-    Spread(spec::AbstractSpectrogram) -> Spread
+    Spread(spec::AbstractSpectrogram{T}) -> Spread
 
 Spectral spread, standard deviation of the spectrum around its centroid in
 Hz (MATLAB `spectralSpread`).
 """
-function Spread(s::AbstractSpectrogram)
+function Spread(s::AbstractSpectrogram{T}) where {T<:AbstractFloat}
     S, f = _bins_frames(s), get_freq(s)
-    Spread{typeof(s),eltype(s)}(_spread(S, f, _centroid(S, f)), s, SpectralSetup(get_sr(s)))
+    Spread{typeof(s),eltype(s)}(_spread(S, f, _centroid(S, f)), s, SpectralSetup{T}(get_sr(s)))
 end
 
 @descriptor BandwidthSpec SpectralBandwidthSetup """
-    BandwidthSpec(spec::AbstractSpectrogram; p=2, normalize=true) -> BandwidthSpec
+    BandwidthSpec(spec::AbstractSpectrogram{T}; p=2, normalize=true) -> BandwidthSpec
 
 librosa's `spectral_bandwidth`: `(Σ p̃(k) |f(k) - centroid|^p)^(1/p)` with the
 spectrum normalised to unit sum. For `p=2` it equals [`Spread`](@ref).
 `normalize=false` weights by the spectrum itself (audioFlux `band_width`).
 """
-BandwidthSpec(s::AbstractSpectrogram; p::Real=2, normalize::Bool=true) =
+BandwidthSpec(s::AbstractSpectrogram{T}; p::Real=2, normalize::Bool=true) where {T<:AbstractFloat} =
     BandwidthSpec{typeof(s),eltype(s)}(_bandwidth(_bins_frames(s), get_freq(s), p; normalize), s,
-                                           SpectralBandwidthSetup(get_sr(s), Float64(p), normalize))
+                                           SpectralBandwidthSetup{T}(get_sr(s), Float64(p), normalize))
 
 # ---------------------------------------------------------------------------- #
 #                                    methods                                   #

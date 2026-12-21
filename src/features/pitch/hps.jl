@@ -6,7 +6,7 @@
 # ---------------------------------------------------------------------------------------- #
 #                                         setup                                            #
 # ---------------------------------------------------------------------------------------- #
-struct HpsSetup{T<:AbstractFloat} <: AbstractSetup
+struct HpsSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     pitchrange::Tuple{Int,Int}
     winstep::Int

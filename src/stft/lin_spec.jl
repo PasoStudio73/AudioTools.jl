@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------- #
 #                                   setup                                      #
 # ---------------------------------------------------------------------------- #
-struct LinSpecSetup <: AbstractSetup
+struct LinSpecSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     freqrange::FreqRange
     spectrum::Base.Callable
@@ -31,7 +31,7 @@ Build one with [`LinSpec(spec; freqrange, win_norm)`](@ref LinSpec(::AbstractSpe
 struct LinSpec{T<:AbstractFloat,S<:AbstractSpectrogram{T}} <: AbstractSpectrogram{T}
     spec::Matrix{T}
     freq::Vector{T}
-    info::LinSpecSetup
+    info::LinSpecSetup{T}
 end
 
 """

@@ -15,7 +15,9 @@ using mpg123_jll: libmpg123
 # ---------------------------------------------------------------------------------------- #
 #                                     abstract types                                       #
 # ---------------------------------------------------------------------------------------- #
-abstract type AbstractSetup end
+# abstract type AbstractSetup end
+abstract type AbstractSetup{T<:AbstractFloat} end
+abstract type AbstractResult{T<:AbstractFloat} end
 
 abstract type AbstractAudioFile end
 abstract type AbstractFrame end
@@ -41,6 +43,8 @@ abstract type AbstractDelta{T<:AbstractFloat} <: AbstractAudioSpectrum{T} end
 
 abstract type AbstractPitchAlgo end
 abstract type AbstractPitch{T<:AbstractFloat} end
+
+abstract type AbstractPitchMethod end
 
 # ---------------------------------------------------------------------------------------- #
 #                                         types                                            #

@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------- #
 #                                    info                                      #
 # ---------------------------------------------------------------------------- #
-struct DeltaSetup <: AbstractSetup
+struct DeltaSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr           :: Int64
     delta_length :: Int64
     source       :: Symbol
@@ -21,7 +21,7 @@ See [`Delta(x; delta_length)`](@ref Delta(::AbstractAudioSpectrum)).
 struct Delta{F,T<:AbstractFloat} <: AbstractDelta{T}
     spec   :: Matrix{T}
     parent :: F
-    info   :: DeltaSetup
+    info   :: DeltaSetup{T}
 end
 
 # causal FIR `y[:, j] = Σ b[i+1] x[:, j-i]` along the frame axis, zero initial state

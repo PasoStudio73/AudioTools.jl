@@ -39,7 +39,7 @@ Keyword constructor; the keywords and their defaults are those of
 becomes the type parameter `S`. The keywords are not validated here:
 [`auditory_fbank`](@ref) and [`gammatone_fbank`](@ref) check them.
 """
-struct FBankSetup{T<:AbstractFloat,S<:AbstractScale} <: AbstractSetup
+struct FBankSetup{T<:AbstractFloat,S<:AbstractScale} <: AbstractSetup{T}
     sr::Int
     nbands::Int
     norm::Type{<:AbstractNormalization}
