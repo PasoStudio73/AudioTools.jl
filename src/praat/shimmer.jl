@@ -73,7 +73,7 @@ Base.propertynames(::Shimmer) = (:local, :local_dB, :apq3, :apq5, :apq11, :dda)
 # Praat's Sound_getHannWindowedRms (mono).
 function _hann_windowed_rms(
     data::Vector{T},
-    a::SampledAxis{T},
+    a::BufferAxis{T},
     tmid::T,
     wl::T,
     wr::T
@@ -96,7 +96,7 @@ end
 function _amplitude_tier_period(
     pp::PointProcess,
     data::Vector{T},
-    a::SampledAxis{T},
+    a::BufferAxis{T},
     tmin::T,
     tmax::T,
     pmin::T,
@@ -190,7 +190,7 @@ function shimmer(
 ) where {T<:AbstractFloat}
     setup = ShimmerSetup{T}(sr; kwargs...)
     tmin, tmax = setup.tmin, setup.tmax
-    axis = SampledAxis(T, length(data), sr)
+    axis = BufferAxis(T, length(data), sr)
     tmin, tmax = _autowindow(pp, tmin, tmax)
     pmin = setup.shortest_period
     pmax = setup.longest_period

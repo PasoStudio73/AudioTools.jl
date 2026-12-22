@@ -73,7 +73,7 @@ _window_points(pp::PointProcess, tmin, tmax) = (_high_index(pp.t, tmin), _low_in
 # ---------------------------------------------------------------------------------------- #
 # Praat's Pitch_getVoicedIntervalAfter; `pv` holds pitch values with NaN for unvoiced frames.
 function _voiced_interval_after(
-    axis::SampledAxis{T},
+    axis::BufferAxis{T},
     pv::Vector{T},
     after::T
 ) where {T<:AbstractFloat}
@@ -135,7 +135,7 @@ end
 
 function _sound_find_extremum(
     data::Vector{T},
-    a::SampledAxis{T},
+    a::BufferAxis{T},
     tmin::T,
     tmax::T
 ) where {T<:AbstractFloat}
@@ -150,7 +150,7 @@ end
 # Praat's Sound_findMaximumCorrelation; returns (correlation, tout, peak).
 function _sound_find_maximum_correlation(
     data::Vector{T},
-    a::SampledAxis{T},
+    a::BufferAxis{T},
     t1::T,
     window_length::T,
     tmin2::T,
@@ -289,7 +289,7 @@ function to_pointprocess_cc(
     sr::Int,
     pitch::Pitch{T}
 ) where {T<:AbstractFloat}
-    axis = SampledAxis(T, length(data), sr)
+    axis = BufferAxis(T, length(data), sr)
     pa = _pitch_axis(pitch)
     pv = pitch_values(pitch)
     f0_at(t) = sampled_value_at(pv, pa, t)

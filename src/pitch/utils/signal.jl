@@ -65,11 +65,11 @@ const RESAMPLE_ANTI_TURN_AROUND = 1000
 
 # sound_upsample(x, axis) -> (y, new_axis): upsample by two with an FFT low-pass taper
 # over the top 5 % of the packed spectrum.
-function sound_upsample(x::AbstractVector{Float64}, a::SampledAxis)
+function sound_upsample(x::AbstractVector{Float64}, a::BufferAxis)
     anti = RESAMPLE_ANTI_TURN_AROUND
     nfft = nextpow2(a.nx + 2anti)
     new_dx = a.dx / 2
-    new_axis = SampledAxis(2a.nx, new_dx, a.x1 - 0.5 * (a.dx - new_dx), a.xmin, a.xmax)
+    new_axis = BufferAxis(2a.nx, new_dx, a.x1 - 0.5 * (a.dx - new_dx), a.xmin, a.xmax)
     data = zeros(nfft)
     data[anti+1:anti+a.nx] .= x
     spectrum = rfft(data)
@@ -93,7 +93,7 @@ end
 # sound_resample(x, axis, fs_new, precision) -> (y, new_axis): anti-alias filtering in the
 # frequency domain (when downsampling), then windowed-sinc interpolation of depth
 # `precision` (linear interpolation when `precision ≤ 1`).
-function sound_resample(x::AbstractVector{Float64}, a::SampledAxis, fs_new::Float64,
+function sound_resample(x::AbstractVector{Float64}, a::BufferAxis, fs_new::Float64,
                         precision::Int)
     upfactor = fs_new * a.dx
     abs(upfactor - 2.0) < 1e-6 && return sound_upsample(x, a)
@@ -102,7 +102,7 @@ function sound_resample(x::AbstractVector{Float64}, a::SampledAxis, fs_new::Floa
     n_new < 1 && throw(ArgumentError("the resampled sound would have no samples"))
     source = upfactor < 1.0 ? _antialias(x, a, upfactor) : x
     new_dx = 1 / fs_new
-    new_axis = SampledAxis(n_new, new_dx, 0.5 * (a.xmin + a.xmax - (n_new - 1) * new_dx),
+    new_axis = BufferAxis(n_new, new_dx, 0.5 * (a.xmin + a.xmax - (n_new - 1) * new_dx),
                            a.xmin, a.xmax)
     y = Vector{Float64}(undef, n_new)
     if precision ≤ 1
@@ -124,7 +124,7 @@ end
 
 # Low-pass filter for downsampling by `upfactor < 1`: zero the packed spectrum from index
 # `floor(upfactor nfft)` up, and the Nyquist bin.
-function _antialias(x::AbstractVector{Float64}, a::SampledAxis, upfactor::Float64)
+function _antialias(x::AbstractVector{Float64}, a::BufferAxis, upfactor::Float64)
     anti = RESAMPLE_ANTI_TURN_AROUND
     nfft = nextpow2(a.nx + 2anti)
     data = zeros(nfft)

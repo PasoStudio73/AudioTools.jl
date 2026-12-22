@@ -329,7 +329,7 @@ function pitch_track(
     sr::Int,
     setup::PitchSetup{T}
 ) where {T<:AbstractFloat}
-    axis = SampledAxis{T}(length(data), sr)
+    axis = BufferAxis{T}(length(data), sr)
     dx = axis.dx
     pitch_low = get_low(setup.pitchrange)
     pitch_hi = get_hi(setup.pitchrange)
@@ -427,7 +427,7 @@ _PitchTrack(p::Pitch) =
 
 # Axis of the frames of a pitch contour (Praat's `Sampled` of a `Pitch`).
 pitch_axis(p::Union{Pitch, _PitchTrack}) =
-    SampledAxis(length(p.time), p.dt, p.t1, p.xmin, p.xmax)
+    BufferAxis(length(p.time), p.dt, p.t1, p.xmin, p.xmax)
 
 # ---------------------------------------------------------------------------------------- #
 #                                     pitch queries                                        #
@@ -606,7 +606,7 @@ end
 
 # Normalized autocorrelation of the windowed frame into `y` (`r[lag] == y[lag + B + 1]`
 # for `|lag| ≤ B`), divided by the window's own autocorrelation.
-function correlate!(y::Vector{Float64}, buffer::AcBuffer, ::Vector{T}, ::SampledAxis,
+function correlate!(y::Vector{Float64}, buffer::AcBuffer, ::Vector{T}, ::BufferAxis,
                     ::Float64, ::Float64, fp::PitchFrameParams) where {T<:Float64}
     mul!(buffer.spectrum, buffer.forward, buffer.frame)
     @inbounds for k in eachindex(buffer.spectrum)
@@ -626,7 +626,7 @@ end
 
 # Forward cross-correlation of the window with the stretch `lag` samples later,
 # normalized by both energies (running sum for the lagged one), into `y` as above.
-function correlate!(y::Vector{Float64}, ::CcBuffer, x::Vector{T}, axis::SampledAxis,
+function correlate!(y::Vector{Float64}, ::CcBuffer, x::Vector{T}, axis::BufferAxis,
                     t::Float64, local_mean::Float64, fp::PitchFrameParams) where {T<:Float64}
     nsamp_window = fp.nsamp_window
     B = fp.brent_ixmax
@@ -663,7 +663,7 @@ end
 # pitch_frame(x, axis, t, fp, buffer, y, imax) -> (candidates, intensity): Praat's
 # `Sound_into_PitchFrame`, the candidates of the frame centred at `t` (the unvoiced one
 # first) and its relative local peak.
-function pitch_frame(x::Vector{T}, axis::SampledAxis, t::Float64,
+function pitch_frame(x::Vector{T}, axis::BufferAxis, t::Float64,
                      fp::PitchFrameParams, buffer, y::Vector{Float64}, imax::Vector{Int}) where {T<:Float64}
     nx = axis.nx
     dx = axis.dx

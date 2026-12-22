@@ -8,14 +8,14 @@
 # ---------------------------------------------------------------------------------------- #
 # Internal description of a regularly sampled axis, equivalent to Praat's `Sampled`
 # (number of samples, step, centre of first sample, domain).
-struct SampledAxis{T<:AbstractFloat}
+struct BufferAxis{T<:AbstractFloat}
     nx::Int
     dx::T
     x1::T
     xmin::T
     xmax::T
 
-    @inline SampledAxis(
+    @inline BufferAxis(
         ::Type{T},
         nx::Int,
         dx::Real,
@@ -26,19 +26,19 @@ struct SampledAxis{T<:AbstractFloat}
 
     # Axis of a sound of `n` samples at sampling frequency `sr`,
     # starting at time 0 (Praat convention).
-    @inline SampledAxis(::Type{T}, n::Int, sr::Int) where {T<:AbstractFloat} =
+    @inline BufferAxis(::Type{T}, n::Int, sr::Int) where {T<:AbstractFloat} =
         new{T}(n, 1 / sr, 0.5 / sr, 0, n / sr)
 end
 
-@inline index_to_x(a::SampledAxis{T}, i::Int) where{T<:AbstractFloat} =
+@inline index_to_x(a::BufferAxis{T}, i::Int) where{T<:AbstractFloat} =
     a.x1 + (i - 1) * a.dx
-@inline x_to_index(a::SampledAxis{T}, x::T) where {T<:AbstractFloat} =
+@inline x_to_index(a::BufferAxis{T}, x::T) where {T<:AbstractFloat} =
     (x - a.x1) / a.dx + 1
-@inline x_to_low_index(a::SampledAxis{T}, x::T) where {T<:AbstractFloat} =
+@inline x_to_low_index(a::BufferAxis{T}, x::T) where {T<:AbstractFloat} =
     floor(Int, x_to_index(a, x))
-@inline x_to_high_index(a::SampledAxis{T}, x::T) where {T<:AbstractFloat} =
+@inline x_to_high_index(a::BufferAxis{T}, x::T) where {T<:AbstractFloat} =
     ceil(Int, x_to_index(a, x))
-@inline x_to_nearest_index(a::SampledAxis{T}, x::T) where {T<:AbstractFloat} =
+@inline x_to_nearest_index(a::BufferAxis{T}, x::T) where {T<:AbstractFloat} =
     round_tie_up(x_to_index(a, x))
 
 "Praat's `Melder_iround`: round half up."
@@ -49,7 +49,7 @@ end
 # Praat's `Sampled_shortTermAnalysis`: fit as many analysis frames as possible symmetrically
 # in the total duration.
 function short_term_analysis(
-    a::SampledAxis{T},
+    a::BufferAxis{T},
     window_duration::T,
     time_step::T
 )::Tuple{Int,T}  where {T<:AbstractFloat}
@@ -73,7 +73,7 @@ end
 Praat's `Sampled_getWindowSamples`: indices of the samples whose centres lie within
 `[xmin, xmax]`, clipped to the axis.
 """
-@inline function window_samples(a::SampledAxis{T}, xmin, xmax) where {T<:AbstractFloat}
+@inline function window_samples(a::BufferAxis{T}, xmin, xmax) where {T<:AbstractFloat}
     imin = max(1, ceil(Int, x_to_index(a, xmin)))
     imax = min(a.nx, floor(Int, x_to_index(a, xmax)))
     return imin, imax, imax - imin + 1

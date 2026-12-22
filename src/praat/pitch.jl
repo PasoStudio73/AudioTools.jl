@@ -121,7 +121,7 @@ end
 # ---------------------------------------------------------------------------------------- #
 # Per-analysis constants and scratch buffers.
 struct PitchWorkspace{T<:AbstractFloat,P1<:rFFTWPlan{T},P2<:ScaledPlan{Complex{T}}}
-    axis::SampledAxis{T}
+    axis::BufferAxis{T}
     dt_window::T
     nsamp_window::Int
     halfnsamp_window::Int
@@ -145,7 +145,7 @@ struct PitchWorkspace{T<:AbstractFloat,P1<:rFFTWPlan{T},P2<:ScaledPlan{Complex{T
         data::AbstractVector{T},
         setup::PitchSetup{T}
     ) where {T<:AbstractFloat}
-        axis = SampledAxis(T, length(data), setup.sr)
+        axis = BufferAxis(T, length(data), setup.sr)
         dx = axis.dx
         duration = dx * axis.nx
 
@@ -437,7 +437,7 @@ Selected F0 per frame with `NaN` for unvoiced frames.
 pitch_values(p::Pitch{T}) where {T<:AbstractFloat} =
     [is_voiced_frequency(f, p.hi_freq) ? f : T(NaN) for f in p.frequency]
 
-_pitch_axis(p::Pitch{T}) where T = SampledAxis(T, length(p.times), p.time_step, p.t1, p.xmin, p.xmax)
+_pitch_axis(p::Pitch{T}) where T = BufferAxis(T, length(p.times), p.time_step, p.t1, p.xmin, p.xmax)
 
 """
     pitch_at(p::Pitch, time; interpolate=true) -> Float64

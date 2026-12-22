@@ -5,7 +5,7 @@
 # are `NaN`, linearly interpolated from the nearest sample towards its neighbour.
 function sampled_value_at(
     values::AbstractVector{T},
-    axis::SampledAxis{T},
+    axis::BufferAxis{T},
     x::T;
     interpolate::Bool=true
 ) where {T<:AbstractFloat}

@@ -109,7 +109,7 @@ end
 # ---------------------------------------------------------------------------------------- #
 
 # Approximate mean of the samples between two times (Sound_approximateLocalSampleMean).
-function local_sample_mean(x::Vector{Float64}, a::SampledAxis, t1::Float64, t2::Float64)
+function local_sample_mean(x::Vector{Float64}, a::BufferAxis, t1::Float64, t2::Float64)
     n1 = max(1, x_to_nearest_index(a, t1))
     n2 = min(x_to_nearest_index(a, t2), a.nx)
     n1 > n2 && return NaN
@@ -121,7 +121,7 @@ function local_sample_mean(x::Vector{Float64}, a::SampledAxis, t1::Float64, t2::
 end
 
 # Largest absolute deviation from `reference` between two times (Sound_localPeak).
-function local_peak(x::Vector{Float64}, a::SampledAxis, t1::Float64, t2::Float64,
+function local_peak(x::Vector{Float64}, a::BufferAxis, t1::Float64, t2::Float64,
                     reference::Float64)
     peak = -1e308
     t1 ≤ t2 || return peak
@@ -136,7 +136,7 @@ end
 
 # Pearson correlation of two stretches of `duration` s of the signal starting at `tx` and
 # `ty` (Sound_correlateParts), both clipped to the signal by the same amount.
-function correlate_parts(x::Vector{Float64}, a::SampledAxis, tx::Float64, ty::Float64,
+function correlate_parts(x::Vector{Float64}, a::BufferAxis, tx::Float64, ty::Float64,
                          duration::Float64)
     ty < tx && ((tx, ty) = (ty, tx))
     nbx = x_to_nearest_index(a, tx)

@@ -8,10 +8,10 @@
 # duration can land on the other side of an integer and change the number of frames or
 # window samples. Only the signal processing runs in `T`.
 
-# SampledAxis(nx, dx, x1, xmin, xmax): a regularly sampled axis, Praat's `Sampled`.
+# BufferAxis(nx, dx, x1, xmin, xmax): a regularly sampled axis, Praat's `Sampled`.
 # - `nx`: number of samples; `dx`: step; `x1`: centre of the first sample.
 # - `xmin`, `xmax`: the domain. Sample `i` is centred at `x1 + (i - 1) dx`.
-struct SampledAxis{T<:AbstractFloat}
+struct BufferAxis{T<:AbstractFloat}
     nx::Int
     dx::T
     x1::T
@@ -20,7 +20,7 @@ struct SampledAxis{T<:AbstractFloat}
 
     # Axis of a sound of `n` samples at `fs` Hz that starts at time 0
     # (Praat's convention: sample `i` is centred at `(i - 0.5) / fs`).
-    function SampledAxis{T}(n::Int, sr::Int) where {T<:AbstractFloat}
+    function BufferAxis{T}(n::Int, sr::Int) where {T<:AbstractFloat}
         new{T}(n, 1 / sr, 0.5 / sr, 0.0, n / sr)
     end
 end
@@ -28,11 +28,11 @@ end
 # ---------------------------------------------------------------------------------------- #
 #                                         methods                                          #
 # ---------------------------------------------------------------------------------------- #
-@inline index_to_x(a::SampledAxis, i) = a.x1 + (i - 1) * a.dx
-@inline x_to_index(a::SampledAxis, x) = (x - a.x1) / a.dx + 1.0
-@inline x_to_low_index(a::SampledAxis, x) = floor(Int, x_to_index(a, x))
-@inline x_to_high_index(a::SampledAxis, x) = ceil(Int, x_to_index(a, x))
-@inline x_to_nearest_index(a::SampledAxis, x) = round_tie_up(x_to_index(a, x))
+@inline index_to_x(a::BufferAxis, i) = a.x1 + (i - 1) * a.dx
+@inline x_to_index(a::BufferAxis, x) = (x - a.x1) / a.dx + 1.0
+@inline x_to_low_index(a::BufferAxis, x) = floor(Int, x_to_index(a, x))
+@inline x_to_high_index(a::BufferAxis, x) = ceil(Int, x_to_index(a, x))
+@inline x_to_nearest_index(a::BufferAxis, x) = round_tie_up(x_to_index(a, x))
 
 # Praat's `Melder_iround`: round half up.
 @inline round_tie_up(x::Real) = floor(Int, x + 0.5)
@@ -41,7 +41,7 @@ end
 
 # window_samples(axis, xmin, xmax) -> (imin, imax, n): Praat's `Sampled_getWindowSamples`,
 # the indices of the samples whose centres lie in `[xmin, xmax]`, clipped to the axis.
-@inline function window_samples(a::SampledAxis, xmin, xmax)
+@inline function window_samples(a::BufferAxis, xmin, xmax)
     imin = max(1, x_to_high_index(a, xmin))
     imax = min(a.nx, x_to_low_index(a, xmax))
     return imin, imax, imax - imin + 1
@@ -50,7 +50,7 @@ end
 # short_term_analysis(axis, window_duration, time_step) -> (nframes, t1): Praat's
 # `Sampled_shortTermAnalysis`, as many frames as fit, centred in the total duration.
 # Callers check beforehand that the window fits in the sound (`check_duration`).
-function short_term_analysis(a::SampledAxis, window_duration::Real, time_step::Real)
+function short_term_analysis(a::BufferAxis, window_duration::Real, time_step::Real)
     duration = a.dx * a.nx
     nframes = floor(Int, (duration - window_duration) / time_step) + 1
     mid = a.x1 - 0.5 * a.dx + 0.5 * duration
@@ -69,7 +69,7 @@ frame_times(::Type{T}, n::Integer, dt::Real, t1::Real) where {T<:AbstractFloat} 
 # sampled_value_at(values, axis, x, interpolate) -> T: Praat's `Sampled_getValueAtX`, the
 # value at `x` of a sampled function whose undefined samples are NaN, linearly interpolated
 # from the nearest sample towards its neighbour (or the nearest sample alone).
-function sampled_value_at(values::AbstractVector{T}, a::SampledAxis, x::Real,
+function sampled_value_at(values::AbstractVector{T}, a::BufferAxis, x::Real,
                           interpolate::Bool) where {T<:AbstractFloat}
     (x < a.xmin || x > a.xmax) && return T(NaN)
     n = a.nx
@@ -100,7 +100,7 @@ end
 # as constant over its step; partially covered samples count by the covered fraction.
 # `range` is the covered length in samples. NaN samples are skipped; `xmin ≥ xmax` selects
 # the whole domain.
-function sampled_sum(value::F, ::Type{T}, a::SampledAxis, xmin::Real,
+function sampled_sum(value::F, ::Type{T}, a::BufferAxis, xmin::Real,
                      xmax::Real) where {F, T<:AbstractFloat}
     if xmin ≥ xmax
         xmin, xmax = a.xmin, a.xmax

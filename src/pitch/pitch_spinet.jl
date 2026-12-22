@@ -161,7 +161,7 @@ function spinet_track(x::Vector{Float64}, fs::Float64, setup::PitchSpinetSetup)
     filtered = Vector{Float64}(undef, nfft)
     iplan = plan_irfft(filter_spectrum, nfft)
     # the domain of Praat's Sounds_convolve
-    faxis = SampledAxis(n3, dx, 2 * axis.x1, 0.0, axis.xmax + 0.1)
+    faxis = BufferAxis(n3, dx, 2 * axis.x1, 0.0, axis.xmax + 0.1)
     y = zeros(nfilters, nframes)
     for i in 1:nfilters
         fi = f[i]
