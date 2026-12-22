@@ -260,7 +260,7 @@ function shs_track(x::Vector{Float64}, fs::Float64, setup::PitchShsSetup)
     nfreq = shs_nfreq(pitch_floor, setup.maximum_frequency_component, ppo)
     dfl2 = (fmaxl2 - fminl2) / (nfreq - 1)
 
-    s, a = sound_resample(x, original, new_fs, 50)
+    # s, a = sound_resample(x, original, new_fs, 50)
     nframes, t1 = short_term_analysis(a, window_duration, time_step)
     times = frame_times(Float64, nframes, time_step, t1)
 

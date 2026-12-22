@@ -17,6 +17,7 @@ using mpg123_jll: libmpg123
 # ---------------------------------------------------------------------------------------- #
 # abstract type AbstractSetup end
 abstract type AbstractSetup{T<:AbstractFloat} end
+abstract type AbstractBuffer{T<:AbstractFloat} end
 abstract type AbstractResult{T<:AbstractFloat} end
 
 abstract type AbstractAudioFile end
@@ -100,8 +101,6 @@ include("audio/audiofile.jl")
 
 export Rect, Hanning, Hamming, Cosine, Lanczos, Triang, Bartlett, BartlettHann
 export Blackman, Povey, Point, Bohman, Kaiser, Gauss
-export Frames, make_window
-export get_size, get_step
 include("windows.jl")
 include("frames.jl")
 
@@ -147,7 +146,7 @@ export Chroma, ChromaFBank, chroma_fbank, hz_to_octs
 export Tonnetz, SpectralContrast, PolyFeatures
 include("features/chroma.jl")
 
-include("pitch/utils/sampled.jl")
+include("pitch/utils/buffer.jl")
 include("pitch/utils/signal.jl")
 include("pitch/utils/numerics.jl")
 
