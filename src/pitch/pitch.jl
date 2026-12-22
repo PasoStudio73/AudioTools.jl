@@ -329,7 +329,7 @@ function pitch_track(
     sr::Int,
     setup::PitchSetup{T}
 ) where {T<:AbstractFloat}
-    axis = sound_axis(length(data), sr)
+    axis = SampledAxis{T}(length(data), sr)
     dx = axis.dx
     pitch_low = get_low(setup.pitchrange)
     pitch_hi = get_hi(setup.pitchrange)

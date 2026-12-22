@@ -11,18 +11,23 @@
 # SampledAxis(nx, dx, x1, xmin, xmax): a regularly sampled axis, Praat's `Sampled`.
 # - `nx`: number of samples; `dx`: step; `x1`: centre of the first sample.
 # - `xmin`, `xmax`: the domain. Sample `i` is centred at `x1 + (i - 1) dx`.
-struct SampledAxis
+struct SampledAxis{T<:AbstractFloat}
     nx::Int
-    dx::Float64
-    x1::Float64
-    xmin::Float64
-    xmax::Float64
+    dx::T
+    x1::T
+    xmin::T
+    xmax::T
+
+    # Axis of a sound of `n` samples at `fs` Hz that starts at time 0
+    # (Praat's convention: sample `i` is centred at `(i - 0.5) / fs`).
+    function SampledAxis{T}(n::Int, sr::Int) where {T<:AbstractFloat}
+        new{T}(n, 1 / sr, 0.5 / sr, 0.0, n / sr)
+    end
 end
 
-# Axis of a sound of `n` samples at `fs` Hz that starts at time 0 (Praat's convention:
-# sample `i` is centred at `(i - 0.5) / fs`).
-sound_axis(n::Integer, fs::Real) = SampledAxis(n, 1 / fs, 0.5 / fs, 0.0, n / fs)
-
+# ---------------------------------------------------------------------------------------- #
+#                                         methods                                          #
+# ---------------------------------------------------------------------------------------- #
 @inline index_to_x(a::SampledAxis, i) = a.x1 + (i - 1) * a.dx
 @inline x_to_index(a::SampledAxis, x) = (x - a.x1) / a.dx + 1.0
 @inline x_to_low_index(a::SampledAxis, x) = floor(Int, x_to_index(a, x))
