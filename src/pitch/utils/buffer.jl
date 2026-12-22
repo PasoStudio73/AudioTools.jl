@@ -1,4 +1,20 @@
 # ---------------------------------------------------------------------------------------- #
+#                                         results                                          #
+# ---------------------------------------------------------------------------------------- #
+"""
+    PitchCandidate{T}(frequency, strength)
+
+One pitch candidate of an analysis frame: `frequency` in Hz (`0` for the unvoiced
+candidate) and `strength`, its periodicity (0–1). Read its fields directly.
+
+See also [`Pitch`](@ref), [`get_candidates`](@ref).
+"""
+struct PitchCandidate{T<:AbstractFloat}
+    frequency::T
+    strength::T
+end
+
+# ---------------------------------------------------------------------------------------- #
 #                                       pitch buffer                                       #
 # ---------------------------------------------------------------------------------------- #
 struct PitchBuffer{
@@ -156,7 +172,7 @@ function short_term_analysis(
     sr::Int,
     framing::T,
     time_step::T
-) where {T<:AbstractFloat,M<:AbstractPitchMethod}
+) where {T<:AbstractFloat}
     duration = n / sr
     nframes = floor(Int, (duration - framing) / time_step) + 1
     mid = 0.5 * duration

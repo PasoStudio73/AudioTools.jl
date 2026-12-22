@@ -154,6 +154,7 @@ include("pitch/utils/numerics.jl")
 
 export Pitch
 include("pitch/pitch.jl")
+include("pitch/utils/frames.jl")
 # include("praat/utils/pointprocess.jl")
 
 # export jitter, shimmer
