@@ -320,17 +320,13 @@ function pitch_track(
     setup::PitchSetup{T},
     data::Vector{T}
 ) where {T<:AbstractFloat}
-    sr = setup.sr
     axis = PitchBuffer(setup, data)
-
     pitch_low = get_low(setup.pitchrange)
 
     # the automatic time step uses the nominal window, before the Gaussian doubling
     dt = setup.time_step > 0 ? setup.time_step : setup.periods_per_window / pitch_low / 4.0
 
-    win = PitchWindow(setup)
-
-    nframes, t1 = short_term_analysis(axis, win.framing, dt)
+    nframes, t1 = short_term_analysis(axis, axis.framing, dt)
     times = frame_times(nframes, dt, t1)
 
     if axis.global_peak == 0.0
@@ -347,7 +343,7 @@ function pitch_track(
         )
     end
 
-    buffer = pitch_buffer(get_method(setup), win.nsamp_window)
+    buffer = pitch_buffer(get_method(setup), axis.nsamp_window)
     y = zeros(2 * axis.brent_ixmax + 1)
     imax = zeros(Int, setup.max_candidates)
 
@@ -451,29 +447,6 @@ voiced_values(frequency::Vector{T}, ceiling::Real) where {T} =
 # ---------------------------------------------------------------------------------------- #
 #                                   periodicity analysis                                   #
 # ---------------------------------------------------------------------------------------- #
-
-# Window geometry of a periodicity analysis at sampling period `1 / sr`.
-# - `dt_window`: window duration (s); `nsamp_window = 2 halfnsamp_window` its number of
-#   samples, where Praat takes `halfnsamp_window` one sample short of half the window.
-# - `framing`: duration of sound each frame needs (s).
-struct PitchWindow
-    periods_per_window::Float64
-    dt_window::Float64
-    nsamp_window::Int
-    halfnsamp_window::Int
-    framing::Float64
-end
-
-function PitchWindow(setup::PitchSetup)
-    method = get_method(setup)
-    pitch_low = get_low(setup.pitchrange)
-    periods = setup.periods_per_window * window_factor(method)
-    dt_window = periods / pitch_low
-    halfnsamp_window = floor(Int, dt_window * setup.sr) ÷ 2 - 1
-    framing = framing_duration(method, pitch_low, dt_window)
-    return PitchWindow(periods, dt_window, 2halfnsamp_window, halfnsamp_window, framing)
-end
-
 # Scratch memory of the autocorrelation methods, shared by every frame.
 # - `window::Vector{Float64}`: the analysis window, length `nsamp_window`.
 # - `window_r::Vector{Float64}`: normalized autocorrelation of the window, indexed by lag

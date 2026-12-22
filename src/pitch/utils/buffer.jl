@@ -6,6 +6,7 @@ struct PitchBuffer{T<:AbstractFloat,S<:AbstractSetup{T}} <: AbstractBuffer{T}
     nx::Int
     nsamp_window::Int
     nsamp_period::Int
+    framing::T
     brent_ixmax::Int
     global_peak::T
     maximum_lag::Int
@@ -16,8 +17,9 @@ struct PitchBuffer{T<:AbstractFloat,S<:AbstractSetup{T}} <: AbstractBuffer{T}
     ) where {T<:AbstractFloat,S<:AbstractSetup{T}}
         n, sr = length(data), setup.sr
         method = get_method(setup)
+        pitch_low = get_low(setup.pitchrange)
         periods = setup.periods_per_window * window_factor(method)
-        dt_window = periods / get_low(setup.pitchrange)
+        dt_window = periods / pitch_low
         nsamp_window = (floor(Int, dt_window * sr) & -2) - 2
         nsamp_period = floor(Int, sr / setup.pitchrange[1])
 
@@ -34,12 +36,30 @@ struct PitchBuffer{T<:AbstractFloat,S<:AbstractSetup{T}} <: AbstractBuffer{T}
             n,
             nsamp_window,
             nsamp_period,
+            framing_duration(method, pitch_low, dt_window),
             floor(Int, nsamp_window * interpolation_depth(method)),
             global_peak,
             maximum_lag
         )  
     end
 end
+
+#     periods_per_window::Float64
+#     dt_window::Float64
+#     nsamp_window::Int
+#     halfnsamp_window::Int
+#     framing::Float64
+# end
+
+# function PitchWindow(setup::PitchSetup)
+#     method = get_method(setup)
+#     pitch_low = get_low(setup.pitchrange)
+#     periods = setup.periods_per_window * window_factor(method)
+#     dt_window = periods / pitch_low
+#     halfnsamp_window = floor(Int, dt_window * setup.sr) ÷ 2 - 1
+#     framing = framing_duration(method, pitch_low, dt_window)
+#     return PitchWindow(periods, dt_window, 2halfnsamp_window, halfnsamp_window, framing)
+# end
 
 # ---------------------------------------------------------------------------------------- #
 #                                         methods                                          #
