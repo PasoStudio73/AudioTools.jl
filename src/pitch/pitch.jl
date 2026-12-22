@@ -262,13 +262,15 @@ function pitch_track(
         )
     end
 
-    # buffer = pitch_buffer(get_method(setup), buffer.nsamp_window)
     y = zeros(T, 2 * buffer.brent_ixmax + 1)
     imax = zeros(Int, setup.max_candidates)
 
     # candidates of every frame; each frame's candidate list is part of the output
-    candidates = Vector{Vector{PitchCandidate{Float64}}}(undef, nframes)
-    intensity = Vector{Float64}(undef, nframes)
+    frequency = Vector{T}(undef, nframes)
+    strength = Vector{T}(undef, nframes)
+    intensity = Vector{T}(undef, nframes)
+    candidates = Vector{Vector{PitchCandidate{T}}}(undef, nframes)
+
     for iframe in 1:nframes
         candidates[iframe], intensity[iframe] =
             pitch_frame(setup, data, buffer, times[iframe], y, imax)
@@ -286,8 +288,7 @@ function pitch_track(
         setup.voiced_unvoiced_cost,
         setup.pitchrange[2]
     )
-    frequency = Vector{Float64}(undef, nframes)
-    strength = Vector{Float64}(undef, nframes)
+
     @inbounds for i in 1:nframes
         c = candidates[i][1]
         frequency[i] = is_voiced_frequency(c.frequency, setup.pitchrange[2]) ? c.frequency : 0.0
@@ -491,12 +492,6 @@ voiced_values(frequency::Vector{T}, ceiling::Real) where {T} =
 # struct CcBuffer
 #     frame::Vector{Float64}
 # end
-
-# @inline pitch_buffer(method::Union{Type{AcHanning},Type{AcGaussian}}, nsamp_window::Int) =
-#     AcBuffer(method, nsamp_window)
-# @inline pitch_buffer(::Union{Type{CcNormal},Type{CcAccurate}}, nsamp_window::Int) =
-#     CcBuffer(zeros(nsamp_window))
-
 
 # pitch_frame(x, buffer, t, fp, y, imax) -> (candidates, intensity): Praat's
 # `Sound_into_PitchFrame`, the candidates of the frame centred at `t` (the unvoiced one
