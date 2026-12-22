@@ -318,6 +318,83 @@ function Base.show(io::IO, ::MIME"text/plain", p::Pitch{T}) where {T}
     end
 end
 
+# ---------------------------------------------------------------------------------------- #
+#                                     pitch track core                                     #
+# ---------------------------------------------------------------------------------------- #
+# pitch_track(x, sr, params) -> _PitchTrack: Praat's `Sound_to_Pitch_any`, the candidates
+# of every frame and the Viterbi path through them. The caller has checked the duration
+# (`check_pitch_duration`).
+function pitch_track(
+    data::Vector{T},
+    sr::Int,
+    setup::PitchSetup{T}
+) where {T<:AbstractFloat}
+    axis = sound_axis(length(data), sr)
+    dx = axis.dx
+    pitch_low = get_low(setup.pitchrange)
+    pitch_hi = get_hi(setup.pitchrange)
+
+    maxncand = setup.max_candidates
+    if maxncand < pitch_hi / pitch_low
+        maxncand = floor(Int, pitch_hi / pitch_low)
+    end
+
+    # the automatic time step uses the nominal window, before the Gaussian doubling
+    dt = setup.time_step > 0 ? setup.time_step :
+         setup.periods_per_window / pitch_low / 4.0
+    win = PitchWindow(setup, dx)
+    nsamp_period = floor(Int, 1.0 / dx / pitch_low)
+    pitch_ceiling = min(pitch_hi, 0.5 / dx)
+    maximum_lag = min(floor(Int, win.nsamp_window / win.periods_per_window) + 2,
+                      win.nsamp_window)
+    nframes, t1 = short_term_analysis(axis, win.framing, dt)
+    times = frame_times(Float64, nframes, dt, t1)
+
+    # largest deviation from the mean, the reference of the silence decision
+    mean_x = sum(data) / length(data)
+    global_peak = 0.0
+    @inbounds for v in data
+        global_peak = max(global_peak, abs(v - mean_x))
+    end
+    if global_peak == 0.0
+        candidates = [[PitchCandidate(0.0, 0.0)] for _ in 1:nframes]
+        return _PitchTrack(axis.xmin, axis.xmax, dt, t1, pitch_ceiling, maxncand, times,
+                          zeros(nframes), zeros(nframes), zeros(nframes), candidates)
+    end
+
+    method = get_method(setup)
+    brent_ixmax = floor(Int, win.nsamp_window * interpolation_depth(method))
+    frame_params = PitchFrameParams(method, pitch_low, maxncand, setup.voicing_threshold,
+                                    setup.octave_cost, win.dt_window, win.nsamp_window,
+                                    win.halfnsamp_window, maximum_lag, nsamp_period,
+                                    nsamp_period ÷ 2 + 1, brent_ixmax, global_peak)
+    buffer = pitch_buffer(method, win.nsamp_window)
+    y = zeros(2brent_ixmax + 1)
+    imax = zeros(Int, maxncand)
+
+    # candidates of every frame; each frame's candidate list is part of the output
+    candidates = Vector{Vector{PitchCandidate{Float64}}}(undef, nframes)
+    intensity = Vector{Float64}(undef, nframes)
+    for iframe in 1:nframes
+        candidates[iframe], intensity[iframe] =
+            pitch_frame(data, axis, times[iframe], frame_params, buffer, y, imax)
+    end
+
+    # the best path through the candidates
+    pitch_path_finder!(candidates, intensity, dt, setup.silence_threshold,
+                       setup.voicing_threshold, setup.octave_cost,
+                       setup.octave_jump_cost, setup.voiced_unvoiced_cost, pitch_ceiling)
+    frequency = Vector{Float64}(undef, nframes)
+    strength = Vector{Float64}(undef, nframes)
+    @inbounds for i in 1:nframes
+        c = candidates[i][1]
+        frequency[i] = is_voiced_frequency(c.frequency, pitch_ceiling) ? c.frequency : 0.0
+        strength[i] = c.strength
+    end
+    return _PitchTrack(axis.xmin, axis.xmax, dt, t1, pitch_ceiling, maxncand, times,
+                      frequency, strength, intensity, candidates)
+end
+
 # The Float64 output of one periodicity analysis, before conversion to the setup's type.
 # Fields as in `Pitch`; `candidates[i][1]` is the candidate the path finder selected.
 struct _PitchTrack
@@ -500,87 +577,15 @@ end
 @inline pitch_buffer(::Union{Type{CcNormal},Type{CcAccurate}}, nsamp_window::Int) =
     CcBuffer(zeros(nsamp_window))
 
-# pitch_track(x, sr, params) -> _PitchTrack: Praat's `Sound_to_Pitch_any`, the candidates
-# of every frame and the Viterbi path through them. The caller has checked the duration
-# (`check_pitch_duration`).
-function pitch_track(
-    x::Vector{T},
-    sr::Int,
-    setup::PitchSetup{T}
-) where {T<:Float64}
-    axis = sound_axis(length(x), sr)
-    dx = axis.dx
-    pitch_low = get_low(setup.pitchrange)
-    pitch_hi = get_hi(setup.pitchrange)
-    maxncand = setup.max_candidates
-    if maxncand < pitch_hi / pitch_low
-        maxncand = floor(Int, pitch_hi / pitch_low)
-    end
-    # the automatic time step uses the nominal window, before the Gaussian doubling
-    dt = setup.time_step > 0 ? setup.time_step :
-         setup.periods_per_window / pitch_low / 4.0
-    win = PitchWindow(setup, dx)
-    nsamp_period = floor(Int, 1.0 / dx / pitch_low)
-    pitch_ceiling = min(pitch_hi, 0.5 / dx)
-    maximum_lag = min(floor(Int, win.nsamp_window / win.periods_per_window) + 2,
-                      win.nsamp_window)
-    nframes, t1 = short_term_analysis(axis, win.framing, dt)
-    times = frame_times(Float64, nframes, dt, t1)
-
-    # largest deviation from the mean, the reference of the silence decision
-    mean_x = sum(x) / length(x)
-    global_peak = 0.0
-    @inbounds for v in x
-        global_peak = max(global_peak, abs(v - mean_x))
-    end
-    if global_peak == 0.0
-        candidates = [[PitchCandidate(0.0, 0.0)] for _ in 1:nframes]
-        return _PitchTrack(axis.xmin, axis.xmax, dt, t1, pitch_ceiling, maxncand, times,
-                          zeros(nframes), zeros(nframes), zeros(nframes), candidates)
-    end
-
-    method = get_method(setup)
-    brent_ixmax = floor(Int, win.nsamp_window * interpolation_depth(method))
-    frame_params = PitchFrameParams(method, pitch_low, maxncand, setup.voicing_threshold,
-                                    setup.octave_cost, win.dt_window, win.nsamp_window,
-                                    win.halfnsamp_window, maximum_lag, nsamp_period,
-                                    nsamp_period ÷ 2 + 1, brent_ixmax, global_peak)
-    buffer = pitch_buffer(method, win.nsamp_window)
-    y = zeros(2brent_ixmax + 1)
-    imax = zeros(Int, maxncand)
-
-    # candidates of every frame; each frame's candidate list is part of the output
-    candidates = Vector{Vector{PitchCandidate{Float64}}}(undef, nframes)
-    intensity = Vector{Float64}(undef, nframes)
-    for iframe in 1:nframes
-        candidates[iframe], intensity[iframe] =
-            pitch_frame(x, axis, times[iframe], frame_params, buffer, y, imax)
-    end
-
-    # the best path through the candidates
-    pitch_path_finder!(candidates, intensity, dt, setup.silence_threshold,
-                       setup.voicing_threshold, setup.octave_cost,
-                       setup.octave_jump_cost, setup.voiced_unvoiced_cost, pitch_ceiling)
-    frequency = Vector{Float64}(undef, nframes)
-    strength = Vector{Float64}(undef, nframes)
-    @inbounds for i in 1:nframes
-        c = candidates[i][1]
-        frequency[i] = is_voiced_frequency(c.frequency, pitch_ceiling) ? c.frequency : 0.0
-        strength[i] = c.strength
-    end
-    return _PitchTrack(axis.xmin, axis.xmax, dt, t1, pitch_ceiling, maxncand, times,
-                      frequency, strength, intensity, candidates)
-end
-
 # Copy the frame centred at `right_sample` into the buffer, minus the local mean; the
 # autocorrelation methods also apply the window and zero-pad to the FFT length.
-function fill_frame!(buffer::AcBuffer, x::Vector{T}, start_sample::Int,
+function fill_frame!(buffer::AcBuffer, data::Vector{T}, start_sample::Int,
                      local_mean::Float64, nsamp_window::Int) where {T<:Float64}
     frame = buffer.frame
-    nx = length(x)
+    nx = length(data)
     @inbounds for j in 1:nsamp_window
         i = start_sample + j - 1
-        frame[j] = (1 ≤ i ≤ nx ? x[i] - local_mean : 0.0) * buffer.window[j]
+        frame[j] = (1 ≤ i ≤ nx ? data[i] - local_mean : 0.0) * buffer.window[j]
     end
     @inbounds for j in nsamp_window+1:length(frame)
         frame[j] = 0.0

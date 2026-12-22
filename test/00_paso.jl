@@ -42,3 +42,11 @@ new_pitch = Pitch(data, sr)
 # 70.219 ms (8031 allocations: 1.45 MiB) # Float64
 # 70.960 ms (12360 allocations: 4.21 MiB) # Float32
 # 70.377 ms (8034 allocations: 6.39 MiB)
+
+# Pitch{AcHanning,Float64}
+#   Frames:      2155
+#   Voiced:      1048
+#   Time range:  0.0 - 40.474 s
+#   Time step:   0.0188 s
+#   Ceiling:     450.0 Hz
+#   F0 range:    48.5 - 330.7 Hz
