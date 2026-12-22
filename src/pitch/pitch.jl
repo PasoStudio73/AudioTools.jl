@@ -96,8 +96,6 @@ Parameters of the autocorrelation and cross-correlation pitch analyses (Praat's
   quarter window (0.75/`pitch_floor` for the ac methods, 0.25/`pitch_floor` for cc).
   Must be finite and ≥ 0.
 - `pitch_floor::Real=75.0`: lowest pitch in Hz; sets the window length. Must be > 0.
-- `pitch_ceiling::Real=600.0`: highest pitch in Hz; must exceed `pitch_floor`.
-  Candidates at or above it count as unvoiced. It is lowered to the Nyquist frequency.
 - `max_candidates::Integer=15`: candidates kept per frame; must be ≥ 2. It is raised to
   `pitch_ceiling / pitch_floor` when that is larger.
 - `silence_threshold::Real=0.03`, `voicing_threshold::Real=0.45`,
@@ -157,7 +155,7 @@ struct PitchSetup{T<:AbstractFloat,M<:AbstractPitchMethod} <: AbstractSetup{T}
             sr,
             periods_per_window(method),
             time_step,
-            pitchrange,
+            (pitchrange[1], min(pitchrange[2], 0.5 * sr)),
             max_candidates,
             silence_threshold,
             voicing_threshold,
@@ -229,7 +227,6 @@ struct Pitch{T<:AbstractFloat,S<:AbstractSetup{T}} <: AbstractResult{T}
     setup::S
     dt::T
     t1::T
-    ceiling::T
     time::Vector{T}
     frequency::Vector{T}
     strength::Vector{T}
@@ -240,7 +237,6 @@ struct Pitch{T<:AbstractFloat,S<:AbstractSetup{T}} <: AbstractResult{T}
         setup::S,
         dt::T,
         t1::T,
-        ceiling::T,
         time::Vector{T},
         frequency::Vector{T},
         strength::Vector{T},
@@ -251,7 +247,6 @@ struct Pitch{T<:AbstractFloat,S<:AbstractSetup{T}} <: AbstractResult{T}
             setup,
             dt,
             t1,
-            ceiling,
             time,
             frequency,
             strength,
@@ -306,7 +301,6 @@ function Base.show(io::IO, ::MIME"text/plain", p::Pitch{T}) where {T}
     println(io, "  Frames:      $nframes")
     println(io, "  Voiced:      $(length(voiced))")
     println(io, "  Time step:   $(round(p.dt, digits=4)) s")
-    println(io, "  Ceiling:     $(round(p.ceiling, digits=1)) Hz")
     if isempty(voiced)
         print(io, "  F0 range:    -")
     else
@@ -330,18 +324,11 @@ function pitch_track(
     axis = PitchBuffer(setup, data)
 
     pitch_low = get_low(setup.pitchrange)
-    pitch_hi = get_hi(setup.pitchrange)
-
-    max_candidates = setup.max_candidates
 
     # the automatic time step uses the nominal window, before the Gaussian doubling
     dt = setup.time_step > 0 ? setup.time_step : setup.periods_per_window / pitch_low / 4.0
 
     win = PitchWindow(setup)
-
-    pitch_ceiling = min(pitch_hi, 0.5 * sr)
-
-    periods = setup.periods_per_window * window_factor(get_method(setup))
 
     nframes, t1 = short_term_analysis(axis, win.framing, dt)
     times = frame_times(nframes, dt, t1)
@@ -352,7 +339,6 @@ function pitch_track(
             setup,
             dt,
             t1,
-            pitch_ceiling,
             times,
             zeros(nframes),
             zeros(nframes),
@@ -374,21 +360,28 @@ function pitch_track(
     end
 
     # the best path through the candidates
-    pitch_path_finder!(candidates, intensity, dt, setup.silence_threshold,
-                       setup.voicing_threshold, setup.octave_cost,
-                       setup.octave_jump_cost, setup.voiced_unvoiced_cost, pitch_ceiling)
+    pitch_path_finder!(
+        candidates,
+        intensity,
+        dt,
+        setup.silence_threshold,
+        setup.voicing_threshold,
+        setup.octave_cost,
+        setup.octave_jump_cost,
+        setup.voiced_unvoiced_cost,
+        setup.pitchrange[2]
+    )
     frequency = Vector{Float64}(undef, nframes)
     strength = Vector{Float64}(undef, nframes)
     @inbounds for i in 1:nframes
         c = candidates[i][1]
-        frequency[i] = is_voiced_frequency(c.frequency, pitch_ceiling) ? c.frequency : 0.0
+        frequency[i] = is_voiced_frequency(c.frequency, setup.pitchrange[2]) ? c.frequency : 0.0
         strength[i] = c.strength
     end
     return Pitch(
         setup,
         dt,
         t1,
-        pitch_ceiling,
         times,
         frequency,
         strength,
@@ -748,7 +741,7 @@ function pitch_path_finder!(
     octave_cost::T,
     octave_jump_cost::T,
     voiced_unvoiced_cost::T,
-    ceiling::Float64
+    pitch_hi::Int
 ) where {T<:Float64}
     nframes = length(candidates)
     nframes == 0 && return candidates
@@ -766,9 +759,9 @@ function pitch_path_finder!(
             2.0 - intensity[iframe] / (silence_threshold / (1.0 + voicing_threshold))
         unvoiced_strength = voicing_threshold + max(0.0, unvoiced_strength)
         for (icand, c) in enumerate(candidates[iframe])
-            voiceless = !is_voiced_frequency(c.frequency, ceiling)
+            voiceless = !is_voiced_frequency(c.frequency, pitch_hi)
             delta[icand, iframe] = voiceless ? unvoiced_strength :
-                c.strength - octave_cost * log2(ceiling / c.frequency)
+                c.strength - octave_cost * log2(pitch_hi / c.frequency)
         end
     end
     # forward pass: best predecessor of every candidate
@@ -777,12 +770,12 @@ function pitch_path_finder!(
         cur = candidates[iframe]
         for icand2 in eachindex(cur)
             f2 = cur[icand2].frequency
-            current_voiceless = !is_voiced_frequency(f2, ceiling)
+            current_voiceless = !is_voiced_frequency(f2, pitch_hi)
             best = -1e30
             place = 0
             for icand1 in eachindex(prev)
                 f1 = prev[icand1].frequency
-                previous_voiceless = !is_voiced_frequency(f1, ceiling)
+                previous_voiceless = !is_voiced_frequency(f1, pitch_hi)
                 transition_cost = if current_voiceless
                     previous_voiceless ? 0.0 : voiced_unvoiced_cost
                 else
