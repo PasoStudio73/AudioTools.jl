@@ -4,14 +4,13 @@
 struct PitchBuffer{
     T<:AbstractFloat,
     M<:AbstractPitchMethod,
-    S<:AbstractSetup{T},
-    P1<:Union{Nothing,rFFTWPlan{T}},
-    P2<:Union{Nothing,ScaledPlan{Complex{T}}}
+    S<:AbstractSetup{T}
 } <: AbstractBuffer{T}
     sr::Int
     nx::Int
     nsamp_window::Int
     nsamp_period::Int
+    nframes::Int
     framing::T
     dt_window::T
     brent_ixmax::Int
@@ -22,8 +21,18 @@ struct PitchBuffer{
     window_r::Vector{T}
     spectrum::Vector{Complex{T}}
     ac::Vector{T}
-    forward::P1
-    backward::P2
+    forward::rFFTWPlan{T}
+    backward::rFFTWPlan{Complex{T}}
+    y::Vector{T}
+    imax::Vector{Int}
+    dt::T
+    t1::T
+    times::Vector{T}
+    # candidates of every frame; each frame's candidate list is part of the output
+    frequency::Vector{T}
+    strength::Vector{T}
+    intensity::Vector{T}
+    candidates::Vector{Vector{PitchCandidate{T}}}
 
     function PitchBuffer(
         setup::S,
@@ -37,27 +46,42 @@ struct PitchBuffer{
         nsamp_window = (floor(Int, dt_window * sr) & -2) - 2
         nsamp_period = floor(Int, sr / setup.pitchrange[1])
 
+        # the automatic time step uses the nominal window, before the Gaussian doubling
+        time_step = setup.time_step
+        dt = time_step > 0 ? time_step : setup.periods_per_window / pitch_low / T(4.0)
+        framing = framing_duration(method, pitch_low, dt_window)
+        nframes, t1 = short_term_analysis(n, sr, framing, dt)
+        times = frame_times(nframes, dt, t1)
+
         # largest deviation from the mean, the reference of the silence decision
-        mean_data = sum(data) / length(data)
-        global_peak = zero(T)
-        @inbounds for d in data
-            global_peak = max(global_peak, abs(d - mean_data))
-        end
+        mean_data = sum(data) / n
+        brent_ixmax = floor(Int, nsamp_window * interpolation_depth(method))
+        global_peak = maximum(d -> abs(d - mean_data), data)
         maximum_lag = min(floor(Int, nsamp_window / periods) + 2, nsamp_window)
 
         set = buffer_setup(T, method, nsamp_window)
 
-        new{T,method,S,typeof(set[6]),typeof(set[7])}(
+        new{T,method,S}(
             sr,
             n,
             nsamp_window,
             nsamp_period,
-            framing_duration(method, pitch_low, dt_window),
+            nframes,
+            framing,
             dt_window,
-            floor(Int, nsamp_window * interpolation_depth(method)),
+            brent_ixmax,
             global_peak,
             maximum_lag,
-            set...
+            set...,
+            zeros(T, 2 * brent_ixmax + 1),
+            zeros(Int, setup.max_candidates),
+            dt,
+            t1,
+            times,
+            Vector{T}(undef, nframes),
+            Vector{T}(undef, nframes),
+            Vector{T}(undef, nframes),
+            Vector{Vector{PitchCandidate{T}}}(undef, nframes)
         )
     end
 end
@@ -73,24 +97,29 @@ function buffer_setup(
     # the FFT must hold the window plus the interpolated part of the correlation
     nsamp_fft = nextpow(2, nsamp_window * (1 + interpolation_depth(method)))
     
-    window = analysis_window(T, method, nsamp_window)
     frame = zeros(T, nsamp_fft)
+    window = analysis_window(T, method, nsamp_window)
     spectrum = zeros(Complex{T}, nsamp_fft ÷ 2 + 1)
     forward = plan_rfft(frame)
-    backward = plan_irfft(spectrum, nsamp_fft)
+    backward = plan_brfft(spectrum, nsamp_fft)
+
     # normalized autocorrelation of the window, which the frame's is divided by
     frame[1:nsamp_window] .= window
     mul!(spectrum, forward, frame)
-    @inbounds for k in eachindex(spectrum)
-        spectrum[k] = abs2(spectrum[k])
+
+    @inbounds for i in eachindex(spectrum)
+        spectrum[i] = abs2(spectrum[i])
     end
+
     window_r = backward * spectrum
     w1 = window_r[1]
+
     @inbounds for i in 2:nsamp_window
         window_r[i] /= w1
     end
+
     window_r[1] = one(T)
-    fill!(frame, zero(T))
+
     return (frame, window, window_r, spectrum, zeros(T, nsamp_fft), forward, backward)
 end
 
@@ -100,7 +129,15 @@ function buffer_setup(
     ::Union{Type{CcNormal},Type{CcAccurate}},
     nsamp_window::Int
 ) where {T<:AbstractFloat}
-    return (zeros(T, nsamp_window), T[], T[], Complex{T}[], T[], nothing, nothing)
+    return (
+        zeros(T, nsamp_window),
+        T[],
+        T[],
+        Complex{T}[],
+        T[],
+        plan_rfft([zero(T)]),
+        plan_brfft([zero(Complex{T})],1)
+    )
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -115,11 +152,13 @@ end
 # `Sampled_shortTermAnalysis`, as many frames as fit, centred in the total duration.
 # Callers check beforehand that the window fits in the sound (`check_duration`).
 function short_term_analysis(
-    buffer::PitchBuffer{T,M},
+    n::Int,
+    sr::Int,
+    framing::T,
     time_step::T
 ) where {T<:AbstractFloat,M<:AbstractPitchMethod}
-    duration = buffer.nx / buffer.sr
-    nframes = floor(Int, (duration - buffer.framing) / time_step) + 1
+    duration = n / sr
+    nframes = floor(Int, (duration - framing) / time_step) + 1
     mid = 0.5 * duration
     t1 = mid - 0.5 * (nframes * time_step) + 0.5 * time_step
     return nframes, t1
@@ -134,17 +173,24 @@ end
 # ---------------------------------------------------------------------------------------- #
 # Copy the frame centred at `right_sample` into the buffer, minus the local mean; the
 # autocorrelation methods also apply the window and zero-pad to the FFT length.
-function fill_frame!(buffer::PitchBuffer{T,M}, data::Vector{T}, start_sample::Int,
-                     local_mean::Float64, nsamp_window::Int) where {T<:AbstractFloat,M<:Union{AcHanning,AcGaussian}}
+function fill_frame!(
+    buffer::PitchBuffer{T,M},
+    data::Vector{T},
+    start_sample::Int,
+    local_mean::T,
+    nsamp_window::Int
+) where {T<:AbstractFloat,M<:Union{AcHanning,AcGaussian}}
     frame = buffer.frame
-    nx = length(data)
+    n = length(data)
+
     @inbounds for j in 1:nsamp_window
         i = start_sample + j - 1
-        frame[j] = (1 ≤ i ≤ nx ? data[i] - local_mean : 0.0) * buffer.window[j]
+        frame[j] = (1 ≤ i ≤ n ? data[i] - local_mean : zero(T)) * buffer.window[j]
     end
     @inbounds for j in nsamp_window+1:length(frame)
-        frame[j] = 0.0
+        frame[j] = zero(T)
     end
+
     return frame
 end
 

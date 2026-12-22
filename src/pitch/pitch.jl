@@ -242,45 +242,37 @@ function pitch_track(
     buffer = PitchBuffer(setup, data)
     pitch_low = get_low(setup.pitchrange)
 
-    # the automatic time step uses the nominal window, before the Gaussian doubling
-    dt = setup.time_step > 0 ? setup.time_step : setup.periods_per_window / pitch_low / 4.0
+    # # the automatic time step uses the nominal window, before the Gaussian doubling
+    # dt = setup.time_step > 0 ? setup.time_step : setup.periods_per_window / pitch_low / 4.0
 
-    nframes, t1 = short_term_analysis(buffer, dt)
-    times = frame_times(nframes, dt, t1)
+    # nframes, t1 = short_term_analysis(buffer, dt)
+    # times = frame_times(nframes, dt, t1)
+    nframes = buffer.nframes
 
     if buffer.global_peak == 0.0
         candidates = [[PitchCandidate(0.0, 0.0)] for _ in 1:nframes]
         return Pitch(
             setup,
-            dt,
-            t1,
-            times,
+            buffer.dt,
+            buffer.t1,
+            buffer.times,
             zeros(nframes),
             zeros(nframes),
             zeros(nframes),
-            candidates
+            buffer.candidates
         )
     end
 
-    y = zeros(T, 2 * buffer.brent_ixmax + 1)
-    imax = zeros(Int, setup.max_candidates)
-
-    # candidates of every frame; each frame's candidate list is part of the output
-    frequency = Vector{T}(undef, nframes)
-    strength = Vector{T}(undef, nframes)
-    intensity = Vector{T}(undef, nframes)
-    candidates = Vector{Vector{PitchCandidate{T}}}(undef, nframes)
-
     for iframe in 1:nframes
-        candidates[iframe], intensity[iframe] =
-            pitch_frame(setup, data, buffer, times[iframe], y, imax)
+        buffer.candidates[iframe], buffer.intensity[iframe] =
+            pitch_frame(setup, data, buffer, buffer.times[iframe], buffer.y, buffer.imax)
     end
 
     # the best path through the candidates
     pitch_path_finder!(
-        candidates,
-        intensity,
-        dt,
+        buffer.candidates,
+        buffer.intensity,
+        buffer.dt,
         setup.silence_threshold,
         setup.voicing_threshold,
         setup.octave_cost,
@@ -290,19 +282,19 @@ function pitch_track(
     )
 
     @inbounds for i in 1:nframes
-        c = candidates[i][1]
-        frequency[i] = is_voiced_frequency(c.frequency, setup.pitchrange[2]) ? c.frequency : 0.0
-        strength[i] = c.strength
+        c = buffer.candidates[i][1]
+        buffer.frequency[i] = is_voiced_frequency(c.frequency, setup.pitchrange[2]) ? c.frequency : 0.0
+        buffer.strength[i] = c.strength
     end
     return Pitch(
         setup,
-        dt,
-        t1,
-        times,
-        frequency,
-        strength,
-        intensity,
-        candidates
+        buffer.dt,
+        buffer.t1,
+        buffer.times,
+        buffer.frequency,
+        buffer.strength,
+        buffer.intensity,
+        buffer.candidates
     )
 end
 
