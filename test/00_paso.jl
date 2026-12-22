@@ -45,6 +45,7 @@ new_pitch = Pitch(data, sr)
 # 70.191 ms (8031 allocations: 1.45 MiB)
 # 70.022 ms (8031 allocations: 1.45 MiB)
 # 68.891 ms (8046 allocations: 1.45 MiB)
+# 67.788 ms (8050 allocations: 1.46 MiB)
 
 # Pitch{AcHanning,Float64}
 #   Frames:      2155
@@ -62,20 +63,4 @@ win = AudioTools.PitchWindow(setup, axis.dx)
 
 w = AudioTools.make_window(Float64, Hanning, 10, false)
 
-struct PitchWindow
-    periods_per_window::Float64
-    dt_window::Float64
-    nsamp_window::Int
-    halfnsamp_window::Int
-    framing::Float64
-end
-
-function PitchWindow(setup::PitchSetup, dx::Float64)
-    method = get_method(setup)
-    pitch_low = get_low(setup.pitchrange)
-    periods = setup.periods_per_window * window_factor(method)
-    dt_window = periods / pitch_low
-    halfnsamp_window = floor(Int, dt_window / dx) ÷ 2 - 1
-    framing = framing_duration(method, pitch_low, dt_window)
-    return PitchWindow(periods, dt_window, 2halfnsamp_window, halfnsamp_window, framing)
-end
+win = AudioTools.hanning_window(Float64, 10)

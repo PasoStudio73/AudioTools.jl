@@ -1,84 +1,3 @@
-# Pitch analysis: translation of Praat's Sound_to_Pitch.cpp (autocorrelation and
-# cross-correlation methods) and Pitch.cpp (Viterbi path finder).
-#
-# Reference: P. Boersma (1993): "Accurate short-term analysis of the fundamental frequency
-# and the harmonics-to-noise ratio of a sampled sound." Proc. Institute of Phonetic
-# Sciences 17: 97–110.
-#
-# The analysis computes in Float64 whatever the setup's float type: the candidates are
-# maxima of a sinc-interpolated correlation, located by Brent's method, whose tolerance
-# is `sqrt(eps(T))` times the index into the lag buffer (lag + half its length), about
-# 0.2% of the period in Float32, as large as the jitter it feeds. The outputs are
-# converted to `T` at the end.
-
-# ---------------------------------------------------------------------------------------- #
-#                                   periodicity methods                                    #
-# ---------------------------------------------------------------------------------------- #
-"""
-    AcHanning <: AbstractPitchMethod
-
-Autocorrelation with a Hanning window of 3 periods of the pitch floor, Praat's
-`To Pitch (ac)` (the default of [`PitchSetup`](@ref)).
-
-See also [`AcGaussian`](@ref), [`CcNormal`](@ref), [`CcAccurate`](@ref).
-"""
-struct AcHanning <: AbstractPitchMethod end
-
-"""
-    AcGaussian <: AbstractPitchMethod
-
-Autocorrelation with a Gaussian window of 6 periods of the pitch floor, Praat's
-`To Pitch (ac)` with "very accurate" on, and the method of `To Harmonicity (ac)`.
-
-See also [`AcHanning`](@ref), [`CcNormal`](@ref), [`CcAccurate`](@ref).
-"""
-struct AcGaussian <: AbstractPitchMethod end
-
-"""
-    CcNormal <: AbstractPitchMethod
-
-Forward cross-correlation over 1 period of the pitch floor, Praat's `To Pitch (cc)`.
-
-See also [`CcAccurate`](@ref), [`AcHanning`](@ref), [`AcGaussian`](@ref).
-"""
-struct CcNormal <: AbstractPitchMethod end
-
-"""
-    CcAccurate <: AbstractPitchMethod
-
-Forward cross-correlation with a deeper sinc interpolation of the peaks, Praat's
-`To Pitch (cc)` with "very accurate" on, and the method of `To Harmonicity (cc)`.
-
-See also [`CcNormal`](@ref), [`AcHanning`](@ref), [`AcGaussian`](@ref).
-"""
-struct CcAccurate <: AbstractPitchMethod end
-
-# periods of the pitch floor in the nominal analysis window
-@inline periods_per_window(::Union{Type{AcHanning},Type{AcGaussian}}) = 3
-@inline periods_per_window(::Union{Type{CcNormal},Type{CcAccurate}}) = 1
-# the Gaussian window is physically twice as long as the nominal window
-@inline window_factor(::Type{AcGaussian}) = 2
-@inline window_factor(::Type{M}) where {M<:AbstractPitchMethod} = 1
-# peak refinement of the candidates
-@inline brent_peak(::Union{Type{AcHanning},Type{CcNormal}}) = SincPeak{70}()
-@inline brent_peak(::Union{Type{AcGaussian},Type{CcAccurate}}) = SincPeak{700}()
-# part of the window over which the correlation is computed and interpolated
-@inline interpolation_depth(::Type{AcHanning}) = 0.5
-@inline interpolation_depth(::Type{AcGaussian}) = 0.25
-@inline interpolation_depth(::Union{Type{CcNormal},Type{CcAccurate}}) = 1.0
-# duration of the sound needed per frame: the cross-correlation reaches one longest period
-# beyond the window
-@inline framing_duration(
-    ::Union{Type{AcHanning},Type{AcGaussian}}, ::Int, dt_window::Float64
-) = dt_window
-@inline framing_duration(
-    ::Union{Type{CcNormal},Type{CcAccurate}}, pitch_low::Int, dt_window::Float64
-) = 1.0 / pitch_low + dt_window
-# Praat refines only the voiced candidates of the Hanning method; for the others every
-# candidate after the first (the unvoiced one) is refined
-@inline refine_candidate(::Type{AcHanning}, frequency::Float64) = frequency > 0.0
-@inline refine_candidate(::Type{M}, ::Float64) where {M<:AbstractPitchMethod} = true
-
 # ---------------------------------------------------------------------------------------- #
 #                                          setup                                           #
 # ---------------------------------------------------------------------------------------- #
@@ -320,16 +239,16 @@ function pitch_track(
     setup::PitchSetup{T},
     data::Vector{T}
 ) where {T<:AbstractFloat}
-    axis = PitchBuffer(setup, data)
+    buffer = PitchBuffer(setup, data)
     pitch_low = get_low(setup.pitchrange)
 
     # the automatic time step uses the nominal window, before the Gaussian doubling
     dt = setup.time_step > 0 ? setup.time_step : setup.periods_per_window / pitch_low / 4.0
 
-    nframes, t1 = short_term_analysis(axis, axis.framing, dt)
+    nframes, t1 = short_term_analysis(buffer, dt)
     times = frame_times(nframes, dt, t1)
 
-    if axis.global_peak == 0.0
+    if buffer.global_peak == 0.0
         candidates = [[PitchCandidate(0.0, 0.0)] for _ in 1:nframes]
         return Pitch(
             setup,
@@ -343,8 +262,8 @@ function pitch_track(
         )
     end
 
-    buffer = pitch_buffer(get_method(setup), axis.nsamp_window)
-    y = zeros(2 * axis.brent_ixmax + 1)
+    # buffer = pitch_buffer(get_method(setup), buffer.nsamp_window)
+    y = zeros(T, 2 * buffer.brent_ixmax + 1)
     imax = zeros(Int, setup.max_candidates)
 
     # candidates of every frame; each frame's candidate list is part of the output
@@ -352,7 +271,7 @@ function pitch_track(
     intensity = Vector{Float64}(undef, nframes)
     for iframe in 1:nframes
         candidates[iframe], intensity[iframe] =
-            pitch_frame(setup, data, axis, times[iframe], buffer, y, imax)
+            pitch_frame(setup, data, buffer, times[iframe], y, imax)
     end
 
     # the best path through the candidates
@@ -384,6 +303,77 @@ function pitch_track(
         intensity,
         candidates
     )
+end
+
+# ---------------------------------------------------------------------------------------- #
+#                                        correlate                                        #
+# ---------------------------------------------------------------------------------------- #
+# Normalized autocorrelation of the windowed frame into `y` (`r[lag] == y[lag + B + 1]`
+# for `|lag| ≤ B`), divided by the window's own autocorrelation.
+function correlate!(
+    ::PitchSetup{T,M},
+    y::Vector{T},
+    ::Vector{T},
+    buffer::PitchBuffer{T,M},
+    ::T,
+    ::T
+) where {T,M<:Union{AcHanning,AcGaussian}}
+    mul!(buffer.spectrum, buffer.forward, buffer.frame)
+    @inbounds for k in eachindex(buffer.spectrum)
+        buffer.spectrum[k] = abs2(buffer.spectrum[k])
+    end
+    mul!(buffer.ac, buffer.backward, buffer.spectrum)
+    ac = buffer.ac
+    B = buffer.brent_ixmax
+    y[B+1] = 1.0
+    @inbounds for i in 1:B
+        r = ac[i+1] / (ac[1] * buffer.window_r[i+1])
+        y[B+1+i] = r
+        y[B+1-i] = r
+    end
+    return y
+end
+
+# Forward cross-correlation of the window with the stretch `lag` samples later,
+# normalized by both energies (running sum for the lagged one), into `y` as above.
+function correlate!(
+    setup::PitchSetup{T,M},
+    y::Vector{T},
+    x::Vector{T},
+    buffer::PitchBuffer{T,M},
+    t::T,
+    local_mean::T,
+) where {T,M<:Union{CcNormal,CcAccurate}}
+    nsamp_window = buffer.nsamp_window
+    B = buffer.brent_ixmax
+    start_time = t - 0.5 * (1.0 / setup.pitchrange[1] + buffer.dt_window)
+    first_sample = max(1, x_to_low_index(buffer, start_time))
+    local_span = min(buffer.maximum_lag + nsamp_window, buffer.nx + 1 - first_sample)
+    local_maximum_lag = local_span - nsamp_window
+    offset = first_sample - 1
+    sumx2 = 0.0
+    @inbounds for i in 1:nsamp_window
+        v = x[offset+i] - local_mean
+        sumx2 += v * v
+    end
+    sumy2 = sumx2
+    y[B+1] = 1.0
+    @inbounds for i in 1:local_maximum_lag
+        y0 = x[offset+i] - local_mean
+        yz = x[offset+i+nsamp_window] - local_mean
+        sumy2 += yz * yz - y0 * y0
+        product = 0.0
+        for j in 1:nsamp_window
+            product += (x[offset+j] - local_mean) * (x[offset+i+j] - local_mean)
+        end
+        # the running sum `sumy2` can drift just below zero by cancellation over
+        # (near-)silent stretches; C's sqrt would give NaN there, Julia's throws
+        denom = sumx2 * sumy2
+        r = denom > 0.0 ? product / sqrt(denom) : 0.0
+        y[B+1+i] = r
+        y[B+1-i] = r
+    end
+    return y
 end
 
 # The fields of a `Pitch{T}` (after the setup) from a track; no copies when `T` is Float64.
@@ -456,178 +446,87 @@ voiced_values(frequency::Vector{T}, ceiling::Real) where {T} =
 #   + 1` bins).
 # - `ac::Vector{Float64}`: the frame's autocorrelation, indexed by lag + 1 (`nsamp_fft`).
 # - `forward`, `backward`: FFTW plans between `frame` and `spectrum`.
-struct AcBuffer{P1, P2}
-    window::Vector{Float64}
-    window_r::Vector{Float64}
-    frame::Vector{Float64}
-    spectrum::Vector{ComplexF64}
-    ac::Vector{Float64}
-    forward::P1
-    backward::P2
-end
+# struct AcBuffer{P1, P2}
+#     window::Vector{Float64}
+#     window_r::Vector{Float64}
+#     frame::Vector{Float64}
+#     spectrum::Vector{ComplexF64}
+#     ac::Vector{Float64}
+#     forward::P1
+#     backward::P2
+# end
 
-function AcBuffer(method::Union{Type{AcHanning},Type{AcGaussian}}, nsamp_window::Int)
-    # the FFT must hold the window plus the interpolated part of the correlation
-    nsamp_fft = 1
-    while nsamp_fft < nsamp_window * (1 + interpolation_depth(method))
-        nsamp_fft *= 2
-    end
-    window = analysis_window(method, nsamp_window)
-    frame = zeros(nsamp_fft)
-    spectrum = zeros(ComplexF64, nsamp_fft ÷ 2 + 1)
-    forward = plan_rfft(frame)
-    backward = plan_irfft(spectrum, nsamp_fft)
-    # normalized autocorrelation of the window, which the frame's is divided by
-    frame[1:nsamp_window] .= window
-    mul!(spectrum, forward, frame)
-    @inbounds for k in eachindex(spectrum)
-        spectrum[k] = abs2(spectrum[k])
-    end
-    window_r = backward * spectrum
-    w1 = window_r[1]
-    @inbounds for i in 2:nsamp_window
-        window_r[i] /= w1
-    end
-    window_r[1] = 1.0
-    fill!(frame, 0.0)
-    return AcBuffer(window, window_r, frame, spectrum, zeros(nsamp_fft), forward, backward)
-end
+# function AcBuffer(method::Union{Type{AcHanning},Type{AcGaussian}}, nsamp_window::Int)
+#     # the FFT must hold the window plus the interpolated part of the correlation
+#     nsamp_fft = 1
+#     while nsamp_fft < nsamp_window * (1 + interpolation_depth(method))
+#         nsamp_fft *= 2
+#     end
+#     window = analysis_window(method, nsamp_window)
+#     frame = zeros(nsamp_fft)
+#     spectrum = zeros(ComplexF64, nsamp_fft ÷ 2 + 1)
+#     forward = plan_rfft(frame)
+#     backward = plan_irfft(spectrum, nsamp_fft)
+#     # normalized autocorrelation of the window, which the frame's is divided by
+#     frame[1:nsamp_window] .= window
+#     mul!(spectrum, forward, frame)
+#     @inbounds for k in eachindex(spectrum)
+#         spectrum[k] = abs2(spectrum[k])
+#     end
+#     window_r = backward * spectrum
+#     w1 = window_r[1]
+#     @inbounds for i in 2:nsamp_window
+#         window_r[i] /= w1
+#     end
+#     window_r[1] = 1.0
+#     fill!(frame, 0.0)
+#     return AcBuffer(window, window_r, frame, spectrum, zeros(nsamp_fft), forward, backward)
+# end
 
-@inline analysis_window(::Type{AcHanning}, n::Int) = hanning_window(Float64, n)
-@inline analysis_window(::Type{AcGaussian}, n::Int) = gaussian_window(Float64, n)
+# @inline analysis_window(::Type{AcHanning}, n::Int) = hanning_window(Float64, n)
+# @inline analysis_window(::Type{AcGaussian}, n::Int) = gaussian_window(Float64, n)
 
 # Scratch memory of the cross-correlation methods: the frame (mean-subtracted samples,
 # length `nsamp_window`), used for the local peak only.
-struct CcBuffer
-    frame::Vector{Float64}
-end
+# struct CcBuffer
+#     frame::Vector{Float64}
+# end
 
-@inline pitch_buffer(method::Union{Type{AcHanning},Type{AcGaussian}}, nsamp_window::Int) =
-    AcBuffer(method, nsamp_window)
-@inline pitch_buffer(::Union{Type{CcNormal},Type{CcAccurate}}, nsamp_window::Int) =
-    CcBuffer(zeros(nsamp_window))
+# @inline pitch_buffer(method::Union{Type{AcHanning},Type{AcGaussian}}, nsamp_window::Int) =
+#     AcBuffer(method, nsamp_window)
+# @inline pitch_buffer(::Union{Type{CcNormal},Type{CcAccurate}}, nsamp_window::Int) =
+#     CcBuffer(zeros(nsamp_window))
 
-# Copy the frame centred at `right_sample` into the buffer, minus the local mean; the
-# autocorrelation methods also apply the window and zero-pad to the FFT length.
-function fill_frame!(buffer::AcBuffer, data::Vector{T}, start_sample::Int,
-                     local_mean::Float64, nsamp_window::Int) where {T<:Float64}
-    frame = buffer.frame
-    nx = length(data)
-    @inbounds for j in 1:nsamp_window
-        i = start_sample + j - 1
-        frame[j] = (1 ≤ i ≤ nx ? data[i] - local_mean : 0.0) * buffer.window[j]
-    end
-    @inbounds for j in nsamp_window+1:length(frame)
-        frame[j] = 0.0
-    end
-    return frame
-end
 
-function fill_frame!(buffer::CcBuffer, x::Vector{T}, start_sample::Int,
-                     local_mean::Float64, nsamp_window::Int) where {T<:Float64}
-    frame = buffer.frame
-    nx = length(x)
-    @inbounds for j in 1:nsamp_window
-        i = start_sample + j - 1
-        frame[j] = 1 ≤ i ≤ nx ? x[i] - local_mean : 0.0
-    end
-    return frame
-end
-
-# Normalized autocorrelation of the windowed frame into `y` (`r[lag] == y[lag + B + 1]`
-# for `|lag| ≤ B`), divided by the window's own autocorrelation.
-function correlate!(y::Vector{Float64}, buffer::AcBuffer, ::Vector{T}, axis::PitchBuffer{T,S},
-                    ::Float64, ::Float64) where {T,S}
-    mul!(buffer.spectrum, buffer.forward, buffer.frame)
-    @inbounds for k in eachindex(buffer.spectrum)
-        buffer.spectrum[k] = abs2(buffer.spectrum[k])
-    end
-    mul!(buffer.ac, buffer.backward, buffer.spectrum)
-    ac = buffer.ac
-    B = axis.brent_ixmax
-    y[B+1] = 1.0
-    @inbounds for i in 1:B
-        r = ac[i+1] / (ac[1] * buffer.window_r[i+1])
-        y[B+1+i] = r
-        y[B+1-i] = r
-    end
-    return y
-end
-
-# Forward cross-correlation of the window with the stretch `lag` samples later,
-# normalized by both energies (running sum for the lagged one), into `y` as above.
-function correlate!(
-    setup::PitchSetup{T,M},
-    buffer::PitchBuffer{T,M},
-    y::Vector{Float64},
-    ::CcBuffer,
-    x::Vector{T},
-    axis::PitchBuffer{T,S},
-    t::Float64,
-    local_mean::Float64,
-) where {T,S,M}
-    nsamp_window = axis.nsamp_window
-    B = axis.brent_ixmax
-    start_time = t - 0.5 * (1.0 / setup.pitchrange[1] + buffer.dt_window)
-    first_sample = max(1, x_to_low_index(axis, start_time))
-    local_span = min(axis.maximum_lag + nsamp_window, axis.nx + 1 - first_sample)
-    local_maximum_lag = local_span - nsamp_window
-    offset = first_sample - 1
-    sumx2 = 0.0
-    @inbounds for i in 1:nsamp_window
-        v = x[offset+i] - local_mean
-        sumx2 += v * v
-    end
-    sumy2 = sumx2
-    y[B+1] = 1.0
-    @inbounds for i in 1:local_maximum_lag
-        y0 = x[offset+i] - local_mean
-        yz = x[offset+i+nsamp_window] - local_mean
-        sumy2 += yz * yz - y0 * y0
-        product = 0.0
-        for j in 1:nsamp_window
-            product += (x[offset+j] - local_mean) * (x[offset+i+j] - local_mean)
-        end
-        # the running sum `sumy2` can drift just below zero by cancellation over
-        # (near-)silent stretches; C's sqrt would give NaN there, Julia's throws
-        denom = sumx2 * sumy2
-        r = denom > 0.0 ? product / sqrt(denom) : 0.0
-        y[B+1+i] = r
-        y[B+1-i] = r
-    end
-    return y
-end
-
-# pitch_frame(x, axis, t, fp, buffer, y, imax) -> (candidates, intensity): Praat's
+# pitch_frame(x, buffer, t, fp, y, imax) -> (candidates, intensity): Praat's
 # `Sound_into_PitchFrame`, the candidates of the frame centred at `t` (the unvoiced one
 # first) and its relative local peak.
 function pitch_frame(
     setup::PitchSetup{T,M},
     x::Vector{T},
-    axis::PitchBuffer{T,S},
+    buffer::PitchBuffer{T,M,S},
     t::Float64,
-    buffer,
     y::Vector{Float64},
     imax::Vector{Int}
-) where {T,S,M<:AbstractPitchMethod}
+) where {T,M<:AbstractPitchMethod,S}
     sr = setup.sr
-    nx = axis.nx
-    halfnsamp_window = axis.nsamp_window ÷ 2
-    halfnsamp_period = axis.nsamp_period ÷ 2 + 1
+    nx = buffer.nx
+    halfnsamp_window = buffer.nsamp_window ÷ 2
+    halfnsamp_period = buffer.nsamp_period ÷ 2 + 1
 
-    B = axis.brent_ixmax
-    nsamp_window = axis.nsamp_window
-    left_sample = x_to_low_index(axis, t)
+    B = buffer.brent_ixmax
+    nsamp_window = buffer.nsamp_window
+    left_sample = x_to_low_index(buffer, t)
     right_sample = left_sample + 1
 
     # local mean, over one longest period to both sides
-    s0 = max(1, right_sample - axis.nsamp_period)
-    s1 = min(nx, left_sample + axis.nsamp_period)
+    s0 = max(1, right_sample - buffer.nsamp_period)
+    s1 = min(nx, left_sample + buffer.nsamp_period)
     local_mean = 0.0
     @inbounds for i in s0:s1
         local_mean += x[i]
     end
-    local_mean /= 2 * axis.nsamp_period
+    local_mean /= 2 * buffer.nsamp_period
 
     # the frame, mean-subtracted (and windowed for the ac methods)
     frame = fill_frame!(buffer, x, right_sample - halfnsamp_window, local_mean,
@@ -641,18 +540,18 @@ function pitch_frame(
     @inbounds for j in j0:j1
         local_peak = max(local_peak, abs(frame[j]))
     end
-    intensity = local_peak > axis.global_peak ? 1.0 : local_peak / axis.global_peak
+    intensity = local_peak > buffer.global_peak ? 1.0 : local_peak / buffer.global_peak
 
     # the unvoiced candidate; the list is the frame's output, so it is allocated per frame
     candidates = [PitchCandidate(0.0, 0.0)]
     local_peak == 0.0 && return candidates, intensity
 
-    correlate!(y, buffer, x, axis, t, local_mean)
+    correlate!(setup, y, x, buffer, t, local_mean)
 
     # the strongest maxima of the correlation become candidates
     imax[1] = 0
     max_candidates = setup.max_candidates
-    @inbounds for i in 2:min(axis.maximum_lag, B)-1
+    @inbounds for i in 2:min(buffer.maximum_lag, B)-1
         ri = y[B+1+i]
         rm = y[B+i]
         rp = y[B+2+i]

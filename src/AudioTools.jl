@@ -146,11 +146,13 @@ export Chroma, ChromaFBank, chroma_fbank, hz_to_octs
 export Tonnetz, SpectralContrast, PolyFeatures
 include("features/chroma.jl")
 
+export AcHanning, AcGaussian, CcNormal, CcAccurate
+include("pitch/utils/types.jl")
 include("pitch/utils/buffer.jl")
 include("pitch/utils/signal.jl")
 include("pitch/utils/numerics.jl")
 
-export Pitch, AcHanning, AcGaussian, CcNormal, CcAccurate
+export Pitch
 include("pitch/pitch.jl")
 # include("praat/utils/pointprocess.jl")
 

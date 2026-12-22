@@ -1,15 +1,29 @@
 # ---------------------------------------------------------------------------------------- #
 #                                       pitch buffer                                       #
 # ---------------------------------------------------------------------------------------- #
-struct PitchBuffer{T<:AbstractFloat,S<:AbstractSetup{T}} <: AbstractBuffer{T}
+struct PitchBuffer{
+    T<:AbstractFloat,
+    M<:AbstractPitchMethod,
+    S<:AbstractSetup{T},
+    P1<:Union{Nothing,rFFTWPlan{T}},
+    P2<:Union{Nothing,ScaledPlan{Complex{T}}}
+} <: AbstractBuffer{T}
     sr::Int
     nx::Int
     nsamp_window::Int
     nsamp_period::Int
     framing::T
+    dt_window::T
     brent_ixmax::Int
     global_peak::T
     maximum_lag::Int
+    frame::Vector{T}
+    window::Vector{T}
+    window_r::Vector{T}
+    spectrum::Vector{Complex{T}}
+    ac::Vector{T}
+    forward::P1
+    backward::P2
 
     function PitchBuffer(
         setup::S,
@@ -31,17 +45,118 @@ struct PitchBuffer{T<:AbstractFloat,S<:AbstractSetup{T}} <: AbstractBuffer{T}
         end
         maximum_lag = min(floor(Int, nsamp_window / periods) + 2, nsamp_window)
 
-        new{T,S}(
+        set = buffer_setup(T, method, nsamp_window)
+
+        new{T,method,S,typeof(set[6]),typeof(set[7])}(
             sr,
             n,
             nsamp_window,
             nsamp_period,
             framing_duration(method, pitch_low, dt_window),
+            dt_window,
             floor(Int, nsamp_window * interpolation_depth(method)),
             global_peak,
-            maximum_lag
-        )  
+            maximum_lag,
+            set...
+        )
     end
+end
+
+# ---------------------------------------------------------------------------------------- #
+#                                       pitch buffer                                       #
+# ---------------------------------------------------------------------------------------- #
+function buffer_setup(
+    ::Type{T},
+    method::Union{Type{AcHanning},Type{AcGaussian}},
+    nsamp_window::Int
+) where {T<:AbstractFloat}
+    # the FFT must hold the window plus the interpolated part of the correlation
+    nsamp_fft = nextpow(2, nsamp_window * (1 + interpolation_depth(method)))
+    
+    window = analysis_window(T, method, nsamp_window)
+    frame = zeros(T, nsamp_fft)
+    spectrum = zeros(Complex{T}, nsamp_fft ÷ 2 + 1)
+    forward = plan_rfft(frame)
+    backward = plan_irfft(spectrum, nsamp_fft)
+    # normalized autocorrelation of the window, which the frame's is divided by
+    frame[1:nsamp_window] .= window
+    mul!(spectrum, forward, frame)
+    @inbounds for k in eachindex(spectrum)
+        spectrum[k] = abs2(spectrum[k])
+    end
+    window_r = backward * spectrum
+    w1 = window_r[1]
+    @inbounds for i in 2:nsamp_window
+        window_r[i] /= w1
+    end
+    window_r[1] = one(T)
+    fill!(frame, zero(T))
+    return (frame, window, window_r, spectrum, zeros(T, nsamp_fft), forward, backward)
+end
+
+# the cross-correlation methods only need the frame: no window, spectrum or FFT plans
+function buffer_setup(
+    ::Type{T},
+    ::Union{Type{CcNormal},Type{CcAccurate}},
+    nsamp_window::Int
+) where {T<:AbstractFloat}
+    return (zeros(T, nsamp_window), T[], T[], Complex{T}[], T[], nothing, nothing)
+end
+
+# ---------------------------------------------------------------------------------------- #
+#                                          utils                                           #
+# ---------------------------------------------------------------------------------------- #
+@inline analysis_window(::Type{T}, ::Type{AcHanning}, n::Int) where T =
+    make_window(T, Hanning, n, false)
+@inline analysis_window(::Type{T}, ::Type{AcGaussian}, n::Int) where T =
+    gaussian_window(T, n)
+
+# short_term_analysis(axis, window_duration, time_step) -> (nframes, t1): Praat's
+# `Sampled_shortTermAnalysis`, as many frames as fit, centred in the total duration.
+# Callers check beforehand that the window fits in the sound (`check_duration`).
+function short_term_analysis(
+    buffer::PitchBuffer{T,M},
+    time_step::T
+) where {T<:AbstractFloat,M<:AbstractPitchMethod}
+    duration = buffer.nx / buffer.sr
+    nframes = floor(Int, (duration - buffer.framing) / time_step) + 1
+    mid = 0.5 * duration
+    t1 = mid - 0.5 * (nframes * time_step) + 0.5 * time_step
+    return nframes, t1
+end
+
+# Frame centre times `t1 + (i - 1) dt` for `i = 1:n`, computed in Float64 and stored in `T`.
+@inline frame_times(n::Int, dt::T, t1::T) where {T<:AbstractFloat} =
+    [t1 + (i - 1) * dt for i in 1:n]
+
+# ---------------------------------------------------------------------------------------- #
+#                                       fill buffer                                        #
+# ---------------------------------------------------------------------------------------- #
+# Copy the frame centred at `right_sample` into the buffer, minus the local mean; the
+# autocorrelation methods also apply the window and zero-pad to the FFT length.
+function fill_frame!(buffer::PitchBuffer{T,M}, data::Vector{T}, start_sample::Int,
+                     local_mean::Float64, nsamp_window::Int) where {T<:AbstractFloat,M<:Union{AcHanning,AcGaussian}}
+    frame = buffer.frame
+    nx = length(data)
+    @inbounds for j in 1:nsamp_window
+        i = start_sample + j - 1
+        frame[j] = (1 ≤ i ≤ nx ? data[i] - local_mean : 0.0) * buffer.window[j]
+    end
+    @inbounds for j in nsamp_window+1:length(frame)
+        frame[j] = 0.0
+    end
+    return frame
+end
+
+function fill_frame!(buffer::PitchBuffer{T,M}, x::Vector{T}, start_sample::Int,
+                     local_mean::Float64, nsamp_window::Int) where {T<:AbstractFloat,M<:Union{CcNormal,CcAccurate}}
+    frame = buffer.frame
+    nx = length(x)
+    @inbounds for j in 1:nsamp_window
+        i = start_sample + j - 1
+        frame[j] = 1 ≤ i ≤ nx ? x[i] - local_mean : 0.0
+    end
+    return frame
 end
 
 #     periods_per_window::Float64
@@ -84,20 +199,7 @@ end
 #     return imin, imax, imax - imin + 1
 # end
 
-# short_term_analysis(axis, window_duration, time_step) -> (nframes, t1): Praat's
-# `Sampled_shortTermAnalysis`, as many frames as fit, centred in the total duration.
-# Callers check beforehand that the window fits in the sound (`check_duration`).
-function short_term_analysis(a::PitchBuffer{T,S}, window_duration::Real, time_step::Real) where {T,S}
-    duration = a.nx / a.sr
-    nframes = floor(Int, (duration - window_duration) / time_step) + 1
-    mid = 0.5 * duration
-    t1 = mid - 0.5 * (nframes * time_step) + 0.5 * time_step
-    return nframes, t1
-end
 
-# Frame centre times `t1 + (i - 1) dt` for `i = 1:n`, computed in Float64 and stored in `T`.
-@inline frame_times(n::Int, dt::T, t1::T) where {T<:AbstractFloat} =
-    [t1 + (i - 1) * dt for i in 1:n]
 
 # ---------------------------------------------------------------------------------------- #
 #                                    queries of results                                    #
