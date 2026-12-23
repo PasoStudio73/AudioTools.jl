@@ -5,7 +5,8 @@
 # Filterbank
 - `nbands::Int=26`: number of bands
 - `spectrogram=MelSpec`: band spectrogram, `MelSpec` or `BarkSpec` (both on an
-  auditory filterbank) or `ErbSpec` (on a gammatone filterbank)
+  auditory filterbank), `ErbSpec` (on a gammatone filterbank) or `Cochleagram`
+  (Praat's, `nbands` bands spanning 25.6 bark, as specific loudness)
 - `scale=Htk`: frequency scale (`MelSpec` only): `Htk`, `Slaney`, `Bark`, `Erb`,
   `LinSpace`, `LogSpace` or `Octave`
 - `norm=Bandwidth`: band normalization, `Bandwidth`, `Area` or `NoNorm`
@@ -16,7 +17,8 @@
 - `freqrange::FreqRange=(20, sr÷2)`: frequency range in Hz
 
 A setting the chosen spectrogram does not use (`scale` with `BarkSpec`, or `scale`,
-`domain` and `window` with `ErbSpec`) must keep its default.
+`domain` and `window` with `ErbSpec`) must keep its default; `Cochleagram` uses none of
+them, nor `freqrange`.
 
 # Mfcc
 - `ncoeffs::Int=20`: number of DCT coefficients kept
@@ -34,6 +36,24 @@ A setting the chosen spectrogram does not use (`scale` with `BarkSpec`, or `scal
   front-end spectrum bins)
 - `top_db::Real=-Inf`: clip the rectified bands to `maximum - top_db` (librosa's
   `power_to_db(top_db=80)`), meant for `rect=Db`; `-Inf` disables it
+
+# Spectral deltas
+- `delta_spectrals::AbstractVector=[]`: descriptors of `spectrals` (e.g. `[Loudness]`)
+  whose deltas are appended after the descriptors, as `dloudness`, `ddloudness`, …
+- `spectral_deltas::Int=1`: their delta order; they use `delta_length`, as the
+  cepstrum deltas do
+
+# Linear prediction
+- `use_lpc::Bool=false`: add the [`Lpc`](@ref) coefficients of every frame (the frames
+  of the STFT, pre-emphasised by `preemph`), aggregated like the cepstrum
+- `lpc_order::Int=12`: prediction order, below `winsize`
+- `lpc_method::Symbol=:autocorrelation`: Praat's `:autocorrelation`, `:covariance`,
+  `:burg` or `:marple`
+- `lpc_cepstrum::Bool=false`: give the LPC cepstral coefficients ([`lpcc`](@ref))
+  instead of the LPC coefficients
+- `lpcc_ncoeffs::Int=0`: number of cepstral coefficients, `0` for `lpc_order`
+- `lpc_deltas::Int=0`: delta order of the LPC (or LPCC) coefficients, appended as
+  `dlpcc1…`, `ddlpcc1…`; they use `delta_length`, as the cepstrum deltas do
 """
 struct FeatureSetup{
     T<:AbstractFloat,
@@ -65,6 +85,14 @@ struct FeatureSetup{
     deltas::Int
     delta_length::Int
     use_spectrals::Bool
+    delta_spectrals::Vector{Type}
+    spectral_deltas::Int
+    use_lpc::Bool
+    lpc_order::Int
+    lpc_method::Symbol
+    lpc_cepstrum::Bool
+    lpcc_ncoeffs::Int
+    lpc_deltas::Int
     # ncontrast::Int
     vad::Bool
     vad_db::T
@@ -123,6 +151,15 @@ struct FeatureSetup{
         ## delta source TODO
         use_spectrals::Bool=true,
         spectrals::AbstractVector=Type{<:AbstractSpectral}[],
+        delta_spectrals::AbstractVector=Type[],
+        spectral_deltas::Int=1,
+        # linear prediction
+        use_lpc::Bool=false,
+        lpc_order::Int=12,
+        lpc_method::Symbol=:autocorrelation,
+        lpc_cepstrum::Bool=false,
+        lpcc_ncoeffs::Int=0,
+        lpc_deltas::Int=0,
         # vad
         vad::Bool=false,
         vad_db::Float64=30.0,
@@ -163,6 +200,23 @@ struct FeatureSetup{
         )
         maximum_formant > 0 || throw(ArgumentError("maximum_formant must be positive, " *
             "got $maximum_formant"))
+        _pr_check_lpc_method(lpc_method)
+        1 ≤ lpc_order < winsize || throw(ArgumentError("lpc_order must be in " *
+            "1:$(winsize - 1) (below winsize), got $lpc_order"))
+        lpcc_ncoeffs ≥ 0 || throw(ArgumentError("lpcc_ncoeffs must be ≥ 0, " *
+            "got $lpcc_ncoeffs"))
+        for s in delta_spectrals
+            s in spectrals || throw(ArgumentError("delta_spectrals must be among " *
+                "spectrals, got $s"))
+        end
+        allunique(delta_spectrals) || throw(ArgumentError(
+            "delta_spectrals contains duplicates: $delta_spectrals"))
+        spectral_deltas ≥ 0 || throw(ArgumentError("spectral_deltas must be ≥ 0, " *
+            "got $spectral_deltas"))
+        lpc_deltas ≥ 0 || throw(ArgumentError("lpc_deltas must be ≥ 0, got $lpc_deltas"))
+        (lpc_deltas > 0 || !isempty(delta_spectrals) && spectral_deltas > 0) &&
+            (delta_length > 2 && isodd(delta_length) ||
+            throw(ArgumentError("delta_length must be odd and > 2, got $delta_length")))
 
         new{
             resolution,
@@ -194,6 +248,14 @@ struct FeatureSetup{
             deltas,
             delta_length,
             use_spectrals,
+            Type[s for s in delta_spectrals],
+            spectral_deltas,
+            use_lpc,
+            lpc_order,
+            lpc_method,
+            lpc_cepstrum,
+            lpcc_ncoeffs == 0 ? lpc_order : lpcc_ncoeffs,
+            lpc_deltas,
             # ncontrast,
             vad,
             vad_db,
@@ -274,9 +336,12 @@ fbank_kwargs(::Type{BarkSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
     freqrange=get_freqrange(f))
 fbank_kwargs(::Type{ErbSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
     norm=get_norm(f), freqrange=get_freqrange(f))
+# Cochleagram: `nbands` bands spanning Praat's 25.6 bark, as specific loudness (sones),
+# whose logarithm the cepstrum takes; the whole spectrum, not `freqrange`
+fbank_kwargs(::Type{Cochleagram}, f::FeatureSetup) =
+    (; frequency_resolution=25.6 / get_nbands(f), unit=:sone)
 
 # not used yet
-# @inline get_preemph(f::FeatureSetup) = f.preemph
 @inline get_deltas(f::FeatureSetup) = f.deltas
 # @inline get_delta_length(f::FeatureSetup) = f.delta_length
 # @inline get_ncontrast(f::FeatureSetup) = f.ncontrast
@@ -314,17 +379,45 @@ end
 # column name of a spectral descriptor: `AudioTools.Centroid` -> "centroid"
 @inline spectral_name(s::Type{<:AudioTools.AbstractSpectral}) = lowercase(string(nameof(s)))
 
-@inline get_spectral_names(f::FeatureSetup) = 
-    String[spectral_name(S) for S in get_spectrals(f)]
+# descriptors first, then the deltas of `delta_spectrals`, one delta order at a time:
+# centroid, …, loudness, dloudness, ddloudness
+@inline get_delta_spectrals(f::FeatureSetup) = f.delta_spectrals
+@inline get_spectral_deltas(f::FeatureSetup) = f.spectral_deltas
+function get_spectral_names(f::FeatureSetup)
+    names = String[spectral_name(S) for S in get_spectrals(f)]
+    for k in 1:f.spectral_deltas, S in f.delta_spectrals
+        push!(names, repeat("d", k) * spectral_name(S))
+    end
+    return names
+end
 
 @inline get_formant_names(f::FeatureSetup) = String["f$i" for i in 1:f.nformants]
+
+# linear prediction: one column per coefficient, `lpc1` … `lpc<order>`, or per LPC
+# cepstral coefficient, `lpcc1` … `lpcc<lpcc_ncoeffs>`, then their deltas (`dlpcc1` …)
+@inline get_lpc_order(f::FeatureSetup) = f.lpc_order
+@inline get_lpc_method(f::FeatureSetup) = f.lpc_method
+@inline get_lpc_cepstrum(f::FeatureSetup) = f.lpc_cepstrum
+@inline get_lpcc_ncoeffs(f::FeatureSetup) = f.lpcc_ncoeffs
+@inline get_lpc_deltas(f::FeatureSetup) = f.lpc_deltas
+@inline get_preemph(f::FeatureSetup) = f.preemph
+function get_lpc_names(f::FeatureSetup)
+    stem, n = f.lpc_cepstrum ? ("lpcc", f.lpcc_ncoeffs) : ("lpc", f.lpc_order)
+    return String[repeat("d", k) * "$stem$i" for k in 0:f.lpc_deltas for i in 1:n]
+end
+
+# octave bands (Hz) of the LTAS band profile in the voice-quality statistics
+const LTAS_BANDS = ((0, 500), (500, 1000), (1000, 2000), (2000, 4000), (4000, 8000))
 
 # one column per jitter and shimmer kind (Praat's measures, one value per file): `jitter`,
 # `shimmer` for the `:local` kinds, `jitter_<kind>`, `shimmer_<kind>` for the others; then
 # Praat's voice breaks, `voice_breaks` (number) and `degree_voice_breaks` (fraction)
 # (disabled); then Praat's harmonicity, `hnr` (mean, dB) and `hnr_sd` (its standard
 # deviation); then Praat's long-term average spectrum, `ltas_slope` (dB, 1-4 kHz over
-# 0-1 kHz) and `hammarberg` (dB, peak of 0-2 kHz minus peak of 2-5 kHz); then Praat's
+# 0-1 kHz), `hammarberg` (dB, peak of 0-2 kHz minus peak of 2-5 kHz), `alpha_ratio` (dB,
+# energy of 50-1000 Hz over 1-5 kHz), `ltas_slope_0_500` and `ltas_slope_500_1500`
+# (regression slopes, dB/kHz) and the band profile `ltas_<lo>_<hi>` (dB, octave band
+# over 0-8 kHz, `LTAS_BANDS`); then Praat's
 # glottal-to-noise excitation ratio, `gne` (disabled); then Praat's voice report on a
 # PraatAc track, `fraction_unvoiced`, `mean_autocorrelation` and `mean_nhr`
 function get_voice_quality_names(f::FeatureSetup)
@@ -333,7 +426,9 @@ function get_voice_quality_names(f::FeatureSetup)
     foreach(_shimmer_spec, sk)
     return vcat(String[_vq_stem("jitter", k) for k in jk],
         String[_vq_stem("shimmer", k) for k in sk],
-        ["hnr", "hnr_sd", "ltas_slope", "hammarberg"],
+        ["hnr", "hnr_sd", "ltas_slope", "hammarberg", "alpha_ratio", "ltas_slope_0_500",
+            "ltas_slope_500_1500"],
+        String["ltas_$(lo)_$(hi)" for (lo, hi) in LTAS_BANDS],
     )
 end
 
@@ -353,9 +448,10 @@ function Base.show(io::IO, ::MIME"text/plain", f::FeatureSetup{T}) where T
     println(io, "  Pre-emphasis:    $(f.preemph)")
     println(io, "  FFT length:      $(f.nfft)")
     println(io, "  Filterbank:      $(nameof(get_spectrogram(f))), $(f.nbands) bands")
-    println(io, "  Band design:     " * join(
+    println(io, "  Band design:     " * (get_spectrogram(f) === Cochleagram ?
+        "Praat bark, $(round(25.6 / f.nbands, digits=3)) bark per band, sone" : join(
         ["$(nameof(v))" for (k, v) in pairs(fbank_kwargs(f))
-            if k in (:scale, :norm, :domain, :window)], ", "))
+            if k in (:scale, :norm, :domain, :window)], ", ")))
     println(io, "  Frequency range: $(f.freqrange[1]) - $(f.freqrange[2]) Hz")
     println(io, "  Cepstrum:        $(nameof(get_cepstrum(f))), $(f.ncoeffs) coefficients" *
         " (from index $(f.first))")
@@ -370,7 +466,13 @@ function Base.show(io::IO, ::MIME"text/plain", f::FeatureSetup{T}) where T
         "order $(f.deltas), length $(f.delta_length)")")
     # println(io, "  Contrast bands:  $(f.ncontrast)")
     println(io, "  Spectrals:       $(isempty(get_spectrals(f)) ? "none" :
-        join(nameof.(get_spectrals(f)), ", "))")
+        join(nameof.(get_spectrals(f)), ", "))$(isempty(f.delta_spectrals) ||
+        f.spectral_deltas == 0 ? "" : "; deltas order $(f.spectral_deltas) of " *
+        join(nameof.(f.delta_spectrals), ", "))")
+    println(io, "  LPC:             $(f.use_lpc ?
+        "order $(f.lpc_order), $(f.lpc_method), pre-emphasis $(f.preemph)" *
+        (f.lpc_cepstrum ? ", $(f.lpcc_ncoeffs) cepstral coefficients" : "") *
+        (f.lpc_deltas > 0 ? ", deltas order $(f.lpc_deltas)" : "") : "no")")
     println(io, "  Formants:        $(f.nformants == 0 ? "none" :
         "$(f.nformants), Praat burg up to $(f.maximum_formant) Hz")")
     println(io, "  VAD:             $(f.vad ?
@@ -432,8 +534,9 @@ function check_args(;
 
     # filterbank
     nbands ≥ 1 || throw(ArgumentError("nbands must be ≥ 1, got $nbands"))
-    spectrogram in (MelSpec, BarkSpec, ErbSpec) || throw(ArgumentError(
-        "spectrogram must be MelSpec, BarkSpec or ErbSpec, got $spectrogram"))
+    spectrogram in (MelSpec, BarkSpec, ErbSpec, Cochleagram) || throw(ArgumentError(
+        "spectrogram must be MelSpec, BarkSpec, ErbSpec or Cochleagram, " *
+        "got $spectrogram"))
     spectrogram === MelSpec || scale === Htk || throw(ArgumentError(
         "scale applies to MelSpec only; $spectrogram fixes its own scale, got scale=$scale"))
     if spectrogram === ErbSpec

@@ -5,102 +5,14 @@
 # (Sound_to_Harmonicity_GNE.cpp, after Michaelis, Gramss & Strube 1997), ported from
 # JuliaPraat (harmonicity_gne.jl and the autocorrelation LPC of lpc.jl).
 #
-# Needs the axis helpers of praat_pulses.jl and the resampling and FFT helpers of
-# formants_praat.jl.
+# Needs the axis helpers of praat_pulses.jl, the resampling and FFT helpers of
+# formants_praat.jl and the LPC analysis and inverse filter of lpc_praat.jl.
 
 # sampling frequency, LPC window length and time step of the analysis
 const _PR_GNE_SR = 10000.0
 const _PR_GNE_LPC_WINDOW = 30e-3
 const _PR_GNE_LPC_STEP = 10e-3
 const _PR_GNE_LPC_ORDER = 13
-
-# Autocorrelation LPC of one windowed frame (Markel & Gray, p. 219): writes the
-# coefficients into out[1:n] and returns n (0 for a silent frame). The Levinson-Durbin
-# recursion stops when the error power is no longer positive; `r`, `a`, `rc` (length
-# m + 1) are buffers that, as in Praat, are not cleared between frames.
-function _pr_lpc_autocorrelation!(out::Vector{Float64}, x::Vector{Float64}, m::Int,
-    r::Vector{Float64}, a::Vector{Float64}, rc::Vector{Float64})
-    n = length(x)
-    @inbounds for i in 1:m+1
-        s = 0.0
-        for k in 1:n-i+1
-            s += x[k] * x[k+i-1]
-        end
-        r[i] = s
-    end
-    r[1] == 0.0 && return 0
-    a[1] = 1.0
-    a[2] = rc[1] = -r[2] / r[1]
-    gain = r[1] + r[2] * rc[1]
-    iend = 1
-    @inbounds for i in 2:m
-        s = 0.0
-        for j in 1:i
-            s += r[i-j+2] * a[j]
-        end
-        rc[i] = -s / gain
-        for j in 2:(i ÷ 2 + 1)
-            at = a[j] + rc[i] * a[i-j+2]
-            a[i-j+2] += rc[i] * a[j]
-            a[j] = at
-        end
-        a[i+1] = rc[i]
-        gain += rc[i] * s
-        gain ≤ 0.0 && break
-        iend += 1
-    end
-    @inbounds for k in 1:iend
-        out[k] = a[k+1]
-    end
-    return iend
-end
-
-# Praat's Sound_to_LPC_autocorrelation (no pre-emphasis) followed by LPC & Sound: Filter
-# (inverse): the residual e[i] = s[i] + Σₖ aₖ s[i-k] of `s` (on axis `a`), with the
-# coefficients of the frame nearest to each sample; samples outside the frames become 0.
-function _pr_lpc_flatten(s::Vector{Float64}, a::_PrAxis, m::Int, window_length::Float64,
-    time_step::Float64)
-    # short-term analysis: frames of twice `window_length`, centred in the sound
-    duration = a.dx * a.nx
-    nframes = floor(Int, (duration - 2.0 * window_length) / time_step) + 1
-    t1 = a.x1 - 0.5 * a.dx + 0.5 * duration - 0.5 * (nframes * time_step) + 0.5 * time_step
-    faxis = _PrAxis(nframes, time_step, t1, a.xmin, a.xmax)
-    # Praat's GAUSSIAN_2 window over the odd frame
-    nframe = 2 * floor(Int, window_length / a.dx) + 1
-    imid = 0.5 * (nframe + 1)
-    edge = exp(-12.0)
-    window = [(exp(-48.0 * ((i - imid) / nframe)^2) - edge) / (1.0 - edge)
-              for i in 1:nframe]
-    frame = Vector{Float64}(undef, nframe)
-    r, buf, rc = zeros(m + 1), zeros(m + 1), zeros(m + 1)
-    out = zeros(m)
-    coefficients = Vector{Vector{Float64}}(undef, nframes)
-    for iframe in 1:nframes
-        start = _pr_nearest_index(a, _pr_index_to_x(faxis, iframe)) - nframe ÷ 2
-        @inbounds for i in 1:nframe
-            j = start + i - 1
-            frame[i] = (1 ≤ j ≤ a.nx ? s[j] : 0.0) * window[i]
-        end
-        n = _pr_lpc_autocorrelation!(out, frame, m, r, buf, rc)
-        coefficients[iframe] = out[1:n]
-    end
-    # inverse filtering
-    flat = copy(s)
-    @inbounds for i in eachindex(flat)
-        iframe = _pr_nearest_index(faxis, _pr_index_to_x(a, i))
-        if iframe < 1 || iframe > nframes
-            flat[i] = 0.0
-            continue
-        end
-        c = coefficients[iframe]
-        acc = flat[i]
-        for k in 1:min(length(c), i - 1)
-            acc += c[k] * s[i-k]
-        end
-        flat[i] = acc
-    end
-    return flat
-end
 
 # Raised-cosine band filter of the bins `spectrum` (bin k at (k - 1) df) into `out`.
 function _pr_gne_band!(out::Vector{ComplexF64}, spectrum::Vector{ComplexF64}, df::Float64,
@@ -159,7 +71,9 @@ function _pr_gne(x::Vector{Float64}, sr::Float64, fmin::Float64, fmax::Float64,
     s .-= sum(s) / length(s)
 
     # step 2: spectral flattening by 13th-order LPC inverse filtering
-    flat = _pr_lpc_flatten(s, a, _PR_GNE_LPC_ORDER, _PR_GNE_LPC_WINDOW, _PR_GNE_LPC_STEP)
+    lpc = _pr_lpc_track(s, a, :autocorrelation, _PR_GNE_LPC_ORDER, _PR_GNE_LPC_WINDOW,
+        _PR_GNE_LPC_STEP, 1e-6, 1e-6)
+    flat = _pr_lpc_inverse_filter(lpc.faxis, lpc.coefficients, s, a)
 
     # spectrum of the flattened signal (Sound_to_Spectrum, fast) and of its Hilbert
     # transform

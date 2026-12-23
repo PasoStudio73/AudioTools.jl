@@ -59,3 +59,34 @@ using Test, AudioTools, Statistics, Random
         @test_throws ArgumentError ltas_mean_praat(l; averaging=:foo)
     end
 end
+
+@testset "LTAS regression slope and voice-quality profile" begin
+    # a straight line of 3 dB/kHz
+    frequency = collect(50.0:100.0:7950.0)
+    l = (; fmax=8000.0, bandwidth=100.0, frequency, ltas=3 .* frequency ./ 1000 .- 20)
+    @test ltas_regression_slope_praat(l, 0, 500) ≈ 3
+    @test ltas_regression_slope_praat(l, 500, 1500) ≈ 3
+    @test isnan(ltas_regression_slope_praat(l, 7960, 8000))
+
+    # white noise: flat profile, alpha ratio = the ratio of the band widths
+    sr = 16000
+    n = Float32.(0.1 .* randn(MersenneTwister(2), 2sr))
+    fs = FeatureSetup(sr; use_spectrogram=false, use_spectrals=false, use_pitch=false,
+        use_statistics=true, winsize=1024, winstep=512, pitchrange=(75, 500))
+    names = get_voice_quality_names(fs)
+    @test names[end-7:end] == ["alpha_ratio", "ltas_slope_0_500", "ltas_slope_500_1500",
+        "ltas_0_500", "ltas_500_1000", "ltas_1000_2000", "ltas_2000_4000", "ltas_4000_8000"]
+    f = spectral_features(AudioFile(n, sr), fs, [median])
+    @test length(f) == length(names)
+    v = Dict(zip(names, f))
+    @test isapprox(v["alpha_ratio"], 10log10(950 / 4000); atol=0.5)
+    @test all(abs(v["ltas_$(lo)_$(hi)"]) < 1 for (lo, hi) in AudioTools.LTAS_BANDS[2:end])
+    @test abs(v["ltas_slope_500_1500"]) < 3
+    # at 8 kHz the 4-8 kHz band lies above the Nyquist frequency: not measured
+    n8 = n[1:2:end]
+    g = Dict(zip(names, spectral_features(AudioFile(n8, 8000),
+        FeatureSetup(8000; use_spectrogram=false, use_spectrals=false, use_pitch=false,
+            use_statistics=true, winsize=512, winstep=256, pitchrange=(75, 500)),
+        [median])))
+    @test g["ltas_4000_8000"] == -1 && g["ltas_2000_4000"] != -1
+end

@@ -148,7 +148,7 @@ function MelSpec(
     win_norm::Bool=false
 ) where {T<:AbstractFloat,F<:AbstractFBank}
     spec = _apply_fbank(s, fbank, win_norm)
-    setup = MelSpecSetup(get_sr(s), win_norm)
+    setup = MelSpecSetup{T}(get_sr(s), win_norm)
     return MelSpec{T,typeof(s),F}(spec, fbank, s, setup)
 end
 
@@ -253,7 +253,7 @@ function ErbSpec(
     win_norm :: Bool=false
 ) where T
     spec = _apply_fbank(s, fbank, win_norm)
-    setup = ErbSpecSetup(get_sr(s), win_norm)
+    setup = ErbSpecSetup{T}(get_sr(s), win_norm)
     return ErbSpec{eltype(s),typeof(s),typeof(fbank)}(spec, fbank, s, setup)
 end
 

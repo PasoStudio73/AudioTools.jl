@@ -62,7 +62,7 @@ audio_setup = FeatureSetup(
     winstep=512,
     freqrange=(0,8000),
     nbands=26,
-    spectrogram=AudioTools.MelSpec,
+    spectrogram=AudioTools.Cochleagram, # AudioTools.MelSpec
     ncoeffs=13,
     cepstrum=AudioTools.Mfcc,
     deltas=0,
@@ -80,8 +80,18 @@ audio_setup = FeatureSetup(
         AudioTools.Rolloff,
         AudioTools.Skewness,
         AudioTools.Slope,
-        AudioTools.Spread
+        AudioTools.Spread,
+        # AudioTools.Loudness
     ],
+    # delta_spectrals=[AudioTools.Loudness], # descriptors of spectrals with deltas
+    # spectral_deltas=2, # delta and delta-delta, over delta_length (default 9) frames
+    # linear prediction
+    use_lpc=false,
+    lpc_order=14,
+    lpc_method=:marple, # :autocorrelation :covariance, :burg, :marple
+    lpc_cepstrum=true,
+    lpcc_ncoeffs=18, # 1.5 × lpc_order; 0 for lpc_order
+    lpc_deltas=0, # delta and delta-delta, over delta_length (default 9) frames
     # pitch
     use_pitch=true,
     pitch_algo=AudioTools.Ncf,
@@ -106,14 +116,14 @@ audio_setup = FeatureSetup(
 
 # spectrogram=[AudioTools.MelSpec, AudioTools.BarkSpec, AudioTools.ErbSpec]
 # cepstrum=[AudioTools.Mfcc, AudioTools.Gtcc]
-# spectrogram: `MelSpec`, `BarkSpec`, `ErbSpec`
+# spectrogram: `MelSpec`, `BarkSpec`, `ErbSpec`, `Cochleagram`
 # cepstrum:   `Mfcc` (any spectrogram), `Gtcc` (only with `ErbSpec`)
 
 # spectrals=[
 #     AudioTools.BandwidthSpec, AudioTools.Centroid, AudioTools.Crest,
 #     AudioTools.Decrease, AudioTools.Entropy, AudioTools.Flatness,
 #     AudioTools.Flux, AudioTools.Kurtosis, AudioTools.Rolloff,
-#     AudioTools.Skewness, AudioTools.Slope, AudioTools.Spread
+#     AudioTools.Skewness, AudioTools.Slope, AudioTools.Spread, AudioTools.Loudness
 # ],
 
 # pitch_algo: `Rapt`, `Yin`, `Ncf`, `Pef`, `SpecPeak`
@@ -122,6 +132,7 @@ aggregations = [median, minimum, maximum]
 
 cepstrum_names = audio_setup.use_spectrogram ? get_cepstrum_names(audio_setup) : String[]
 spectral_names = audio_setup.use_spectrals ? get_spectral_names(audio_setup) : String[]
+lpc_names = audio_setup.use_lpc ? get_lpc_names(audio_setup) : String[]
 pitch_names = audio_setup.use_pitch ? 
     vcat(
         [string(nameof(agg), "_", "f0") for agg in aggregations],
@@ -132,7 +143,8 @@ statistics_names = audio_setup.use_statistics ?
     get_voice_quality_names(audio_setup) : String[]
 
 fnames = vcat([string(nameof(agg), "_", name) for agg in aggregations
-    for name in vcat(cepstrum_names, spectral_names)], pitch_names, statistics_names)
+    for name in vcat(cepstrum_names, spectral_names, lpc_names)], pitch_names,
+    statistics_names)
 
 # ---------------------------------------------------------------------------------------- #
 #                                    praat features                                        #

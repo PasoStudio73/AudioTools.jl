@@ -71,12 +71,13 @@ delta2 = Delta(delta)          # delta-delta
 """
 function Delta(x::AbstractAudioSpectrum; delta_length::Int64=9, source::Symbol=:standard)
     spec = _delta_matrix(get_spec(x), delta_length, source)
-    Delta{typeof(x),eltype(x)}(spec, x, DeltaSetup(get_sr(x), delta_length, source))
+    Delta{typeof(x),eltype(x)}(spec, x,
+        DeltaSetup{eltype(x)}(get_sr(x), delta_length, source))
 end
 
 function Delta(x::AbstractMatrix{T}; sr::Int64, delta_length::Int64=9, source::Symbol=:standard) where {T<:AbstractFloat}
     spec = _delta_matrix(permutedims(x), delta_length, source)
-    Delta{Nothing,T}(spec, nothing, DeltaSetup(sr, delta_length, source))
+    Delta{Nothing,T}(spec, nothing, DeltaSetup{T}(sr, delta_length, source))
 end
 
 """

@@ -159,14 +159,17 @@ end
 # ---------------------------------------------------------------------------------------- #
 # Praat's VECburg: Burg's method for the length(a) linear-prediction coefficients of `x`
 # (Praat's sign convention, x[n] ≈ Σ a[k] x[n-k]). `b1`, `b2`, `aa` are scratch space.
-function _pr_burg!(a::Vector{Float64}, x::AbstractVector{Float64}, b1::Vector{Float64},
-    b2::Vector{Float64}, aa::Vector{Float64})
+# Returns the prediction-error power `n · xms` (Praat's gain); 0 when the frame is
+# silent or the recursion breaks down, and then `a` is not a valid filter.
+function _pr_burg!(a::AbstractVector{Float64}, x::AbstractVector{Float64},
+    b1::Vector{Float64}, b2::Vector{Float64}, aa::Vector{Float64})
     n = length(x)
     m = length(a)
     fill!(a, 0.0)
     if n ≤ 2
         a[1] = -1.0
-        return a
+        g = n == 2 ? 0.5 * (x[1]^2 + x[2]^2) : x[1]^2
+        return g ≤ 0.0 ? 0.0 : g * n
     end
     fill!(view(b1, 1:n), 0.0)
     fill!(view(b2, 1:n), 0.0)
@@ -175,13 +178,14 @@ function _pr_burg!(a::Vector{Float64}, x::AbstractVector{Float64}, b1::Vector{Fl
     @inbounds for j in 1:n
         power += x[j] * x[j]
     end
-    power ≤ 0 && return a
+    power ≤ 0 && return 0.0
     b1[1] = x[1]
     b2[n-1] = x[n]
     @inbounds for j in 2:n-1
         b1[j] = x[j]
         b2[j-1] = x[j]
     end
+    xms = power / n
     @inbounds for i in 1:m
         num = 0.0
         denum = 0.0
@@ -189,8 +193,9 @@ function _pr_burg!(a::Vector{Float64}, x::AbstractVector{Float64}, b1::Vector{Fl
             num += b1[j] * b2[j]
             denum += b1[j] * b1[j] + b2[j] * b2[j]
         end
-        denum ≤ 0 && return a
+        denum ≤ 0 && return 0.0
         a[i] = 2.0 * num / denum
+        xms *= 1.0 - a[i] * a[i]
         for j in 1:i-1
             a[j] = aa[j] - a[i] * aa[i-j]
         end
@@ -204,7 +209,7 @@ function _pr_burg!(a::Vector{Float64}, x::AbstractVector{Float64}, b1::Vector{Fl
             end
         end
     end
-    return a
+    return xms ≤ 0.0 ? 0.0 : xms * n
 end
 
 # Horner evaluation of p(z) = c[1] + c[2] z + … + c[n] z^(n-1) and of its derivative.

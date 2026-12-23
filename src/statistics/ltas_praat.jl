@@ -204,3 +204,21 @@ function ltas_max_praat(l, fmin::Real=0.0, fmax::Real=0.0)
     n < 1 && return NaN
     return Float64(maximum(view(l.ltas, imin:imax)))
 end
+
+"""
+    ltas_regression_slope_praat(l, fmin, fmax) -> Float64
+
+Least-squares slope, in dB/kHz, of the LTAS `l` (from [`ltas_praat`](@ref)) against
+frequency, over the bands whose centres lie between `fmin` and `fmax` Hz. These are the
+regression slopes of eGeMAPS (0-500 and 500-1500 Hz), here taken from the band values
+in dB. `NaN` when fewer than two band centres lie in the range.
+"""
+function ltas_regression_slope_praat(l, fmin::Real, fmax::Real)
+    a = _pr_ltas_axis(l)
+    imin, imax, n = _pr_window_samples(a, Float64(fmin), Float64(fmax))
+    n < 2 && return NaN
+    f = Float64[l.frequency[i] / 1000 for i in imin:imax]
+    y = Float64[l.ltas[i] for i in imin:imax]
+    fm, ym = sum(f) / n, sum(y) / n
+    return sum((f .- fm) .* (y .- ym)) / sum(abs2, f .- fm)
+end

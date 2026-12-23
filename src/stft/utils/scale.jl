@@ -9,7 +9,8 @@
 # mapped back to Hz. Broadcast the maps over arrays: `warp.(Htk, freqs)`.
 #
 # The freqrange convention depends on the scale:
-#   Htk, Slaney, Bark, Erb   freqrange gives the two outer band edges
+#   Htk, Slaney, Bark,       freqrange gives the two outer band edges
+#   PraatBark, Erb
 #   LinSpace, LogSpace       freqrange gives the first and last band centre (audioFlux),
 #                            the outer edges are one band step beyond
 #   Octave                   only the low end is used (rounded to the nearest bin)
@@ -43,6 +44,15 @@ Traunmüller's bark scale, `z = 26.81f/(1960 + f) - 0.53`, with the corrections
 outer band edges.
 """
 struct Bark <: AbstractScale end
+
+"""
+    PraatBark <: AbstractScale
+
+Praat's (Schroeder's) bark scale, `z = 7 asinh(f/650)` (`NUMhertzToBark`), used by
+[`Loudness`](@ref) and [`excitation_praat`](@ref). The frequency range gives the
+outer band edges.
+"""
+struct PraatBark <: AbstractScale end
 
 """
     Erb <: AbstractScale
@@ -117,6 +127,13 @@ function unwarp(::Type{Bark}, z::T) where {T<:AbstractFloat}
     return 1960 * (z + T(0.53)) / (T(26.28) - z)
 end
 
+# Praat's NUMhertzToBark (asinh written out, as Praat) and NUMbarkToHertz
+function warp(::Type{PraatBark}, f::T) where {T<:AbstractFloat}
+    r = f / 650
+    return 7 * log(r + sqrt(1 + r * r))
+end
+unwarp(::Type{PraatBark}, z::T) where {T<:AbstractFloat} = 650 * sinh(z / 7)
+
 warp(::Type{Erb}, f::T) where {T<:AbstractFloat} = T(21.3654) * log10(1 + T(0.004368) * f)
 unwarp(::Type{Erb}, e::T) where {T<:AbstractFloat} =
     (exp10(e / T(21.3654)) - 1) / T(0.004368)
@@ -140,7 +157,7 @@ unwarp(::Type{Octave{B}}, m::T) where {B,T<:AbstractFloat} = 440 * exp2(m / B)
 # The nbands + 2 band edges in Hz: edge k+1 is the centre of band k, edges k and k+2
 # its lower and upper limits. Computed in Float64, returned as T.
 
-# outer edges given (Htk, Slaney, Bark, Erb): nbands + 2 points evenly spaced in
+# outer edges given (Htk, Slaney, Bark, PraatBark, Erb): nbands + 2 points evenly spaced in
 # scale units between the two ends of the range
 function band_edges(
     S::Type{<:AbstractScale},

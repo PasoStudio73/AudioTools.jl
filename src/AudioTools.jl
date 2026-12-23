@@ -111,7 +111,7 @@ include("stft/stft.jl")
 export LinSpec
 include("stft/lin_spec.jl")
 
-export Htk, Slaney, Bark, Erb, LinSpace, LogSpace, Octave
+export Htk, Slaney, Bark, PraatBark, Erb, LinSpace, LogSpace, Octave
 include("stft/utils/scale.jl")
 export Bandwidth, Area, NoNorm
 include("stft/utils/norm.jl")
@@ -141,6 +141,12 @@ include("stft/delta.jl")
 export Centroid, Crest, Decrease, Entropy, Flatness, Flux
 export Kurtosis, Rolloff, Skewness, Slope, Spread, BandwidthSpec
 include("stft/spectral.jl")
+export Loudness, excitation_praat, loudness_praat
+include("stft/loudness.jl")
+export Cochleagram
+include("stft/cochleagram.jl")
+export Lpc, lpcc
+include("stft/lpc.jl")
 
 export Chroma, ChromaFBank, chroma_fbank, hz_to_octs
 export Tonnetz, SpectralContrast, PolyFeatures
@@ -181,7 +187,9 @@ export shimmer, SHIMMER_KINDS
 include("statistics/shimmer.jl")
 export praat_pulses, jitter_praat, shimmer_praat, breaks_praat, formants_praat
 export harmonicity_praat, intensity_praat, mean_intensity_praat
-export ltas_praat, ltas_mean_praat, ltas_slope_praat, ltas_max_praat, gne_praat
+export ltas_praat, ltas_mean_praat, ltas_slope_praat, ltas_max_praat
+export ltas_regression_slope_praat, gne_praat
+export lpc_praat, lpc_residual_praat
 export voice_report_praat
 include("statistics/praat_pulses.jl")
 include("statistics/jitter_praat.jl")
@@ -191,6 +199,7 @@ include("statistics/formants_praat.jl")
 include("statistics/harmonicity_praat.jl")
 include("statistics/intensity_praat.jl")
 include("statistics/ltas_praat.jl")
+include("statistics/lpc_praat.jl")
 include("statistics/gne_praat.jl")
 include("statistics/voice_report_praat.jl")
 export cpp
@@ -212,6 +221,7 @@ export get_jitter, get_shimmer, get_not_measured, get_hnr_not_measured, get_cpp_
 export get_period_range, get_max_period_factor, get_max_amplitude_factor, get_min_pairs
 export get_min_correlation, get_lag_range, get_hnr_periods, get_cpp_kwargs
 export get_cepstrum_names, get_spectral_names, get_formant_names, get_voice_quality_names
+export get_lpc_names
 include("feature_setup.jl")
 include("spectral_features.jl")
 

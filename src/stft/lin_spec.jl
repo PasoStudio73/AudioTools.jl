@@ -83,7 +83,7 @@ function LinSpec(
         @views spec[:, k] .*= g
     end
 
-    info = LinSpecSetup(get_sr(s), freqrange, get_spectrum(s), win_norm)
+    info = LinSpecSetup{T}(get_sr(s), freqrange, get_spectrum(s), win_norm)
     return LinSpec{T,typeof(s)}(spec, freq, info)
 end
 
