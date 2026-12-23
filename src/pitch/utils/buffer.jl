@@ -72,33 +72,37 @@ struct PitchBuffer{
         # largest deviation from the mean, the reference of the silence decision
         mean_data = sum(data) / n
         brent_ixmax = floor(Int, nsamp_window * interpolation_depth(method))
-        global_peak = maximum(d -> abs(d - mean_data), data)
         maximum_lag = min(floor(Int, nsamp_window / periods) + 2, nsamp_window)
 
+        global_peak = zero(T)
+        @inbounds @fastmath @simd for d in data
+            global_peak = max(global_peak, abs(d - mean_data))
+        end
+        
         set = buffer_setup(T, method, nsamp_window)
 
-        new{T,method,S}(
-            sr,
-            n,
-            nsamp_window,
-            nsamp_period,
-            nframes,
-            framing,
-            dt_window,
-            brent_ixmax,
-            global_peak,
-            maximum_lag,
-            set...,
-            zeros(T, 2 * brent_ixmax + 1),
-            zeros(Int, setup.max_candidates),
-            dt,
-            t1,
-            times,
-            Vector{T}(undef, nframes),
-            Vector{T}(undef, nframes),
-            Vector{T}(undef, nframes),
-            Vector{Vector{PitchCandidate{T}}}(undef, nframes)
-        )
+        # new{T,method,S}(
+        #     sr,
+        #     n,
+        #     nsamp_window,
+        #     nsamp_period,
+        #     nframes,
+        #     framing,
+        #     dt_window,
+        #     brent_ixmax,
+        #     global_peak,
+        #     maximum_lag,
+        #     set...,
+        #     zeros(T, 2 * brent_ixmax + 1),
+        #     zeros(Int, setup.max_candidates),
+        #     dt,
+        #     t1,
+        #     times,
+        #     Vector{T}(undef, nframes),
+        #     Vector{T}(undef, nframes),
+        #     Vector{T}(undef, nframes),
+        #     Vector{Vector{PitchCandidate{T}}}(undef, nframes)
+        # )
     end
 end
 
@@ -172,7 +176,7 @@ function short_term_analysis(
     sr::Int,
     framing::T,
     time_step::T
-) where {T<:AbstractFloat}
+) where T
     duration = n / sr
     nframes = floor(Int, (duration - framing) / time_step) + 1
     mid = 0.5 * duration
@@ -181,8 +185,7 @@ function short_term_analysis(
 end
 
 # Frame centre times `t1 + (i - 1) dt` for `i = 1:n`, computed in Float64 and stored in `T`.
-@inline frame_times(n::Int, dt::T, t1::T) where {T<:AbstractFloat} =
-    [t1 + (i - 1) * dt for i in 1:n]
+@inline frame_times(n::Int, dt::T, t1::T) where T = [t1 + i * dt for i in 0:n-1]
 
 #     periods_per_window::Float64
 #     dt_window::Float64

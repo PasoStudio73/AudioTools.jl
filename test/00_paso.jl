@@ -22,8 +22,8 @@ pitch = PitchTrack(
     pitchrange=(40, 450)
 )
 
-data = get_data(audio)
-data = Float64.(data)
+d32 = get_data(audio)
+data = Float64.(d32)
 
 @btime PitchTrack(audio, Ncf; winsize, winstep, pitchrange=(40, 450))
 # 7.460 ms (43 allocations: 2.52 MiB)
@@ -65,3 +65,16 @@ win = AudioTools.PitchWindow(setup, axis.dx)
 w = AudioTools.make_window(Float64, Hanning, 10, false)
 
 win = AudioTools.hanning_window(Float64, 10)
+
+# step by step
+# 305.252 ns (15 allocations: 336 bytes) empty
+# 116.404 ns (0 allocations: 0 bytes) typed PitchSetup
+# 318.366 μs (49 allocations: 178.27 KiB) PitchBuffer
+# 118.149 ns (0 allocations: 0 bytes) pitchbuffer empty
+# 5.794 ns (0 allocations: 0 bytes) use $
+# 8.165 ns (0 allocations: 0 bytes) first part of pitchbuffer
+# 994.700 ns (3 allocations: 16.95 KiB) frame_times
+# 78.735 μs (2 allocations: 16.91 KiB) mean_data
+# 264.661 μs (2 allocations: 16.91 KiB) global_peak
+# 76.237 μs (2 allocations: 16.91 KiB) @inbounds @fastmath @simd
+# 127.680 μs (30 allocations: 100.62 KiB) buffer_setup
