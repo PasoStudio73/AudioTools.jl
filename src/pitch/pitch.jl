@@ -22,13 +22,13 @@ Parameters of the autocorrelation and cross-correlation pitch analyses (Praat's
   `voiced_unvoiced_cost::Real=0.14`: Praat's path-finder parameters; must be finite.
 - `resolution::Type=Float32`: the float type `T` of the results.
 
-Every invalid value throws an `ArgumentError`. The real parameters are stored in Float64
+Every invalid value throws an `ArgumentError`. The real parameters are stored in T
 whatever `T`: frame counts and times are derived from them, and a Float32 time step such
 as `0.005f0` is not 0.005.
 
 # Examples
 ```julia
-setup = PitchSetup(; method=CcNormal(), pitch_floor=60, resolution=Float64)
+setup = PitchSetup(; method=CcNormal(), pitch_floor=60, resolution=T)
 pitch = Pitch(x, sr, setup)
 ```
 
@@ -57,7 +57,7 @@ struct PitchSetup{T<:AbstractFloat,M<:AbstractPitchMethod} <: AbstractSetup{T}
         octave_cost::Real=0.01,
         octave_jump_cost::Real=0.35,
         voiced_unvoiced_cost::Real=0.14,
-        resolution=Float64
+        resolution=T
     ) where {M<:AbstractPitchMethod}
         # check args
         time_step ≥ 0 || throw(ArgumentError("time_step must be ≥ 0, got $value"))
@@ -132,7 +132,7 @@ centres), [`get_frequency`](@ref) (F0 per frame, 0 when unvoiced), [`get_strengt
 
 # Examples
 ```julia
-pitch = Pitch(x, 16000; method=CcNormal(), resolution=Float64)
+pitch = Pitch(x, 16000; method=CcNormal(), resolution=T)
 f0 = pitch_values(pitch)
 ```
 
@@ -192,8 +192,8 @@ end
 @inline Pitch(
     audio::AudioFile{T};
     kwargs...
-) where {T<:AbstractFloat} = Pitch(
-    Float64.(PitchSetup(get_sr(audio); resolution=T, kwargs...), get_data(audio)))
+) where {T<:AbstractFloat} =
+    Pitch(PitchSetup(get_sr(audio); resolution=T, kwargs...), get_data(audio))
 
 # ---------------------------------------------------------------------------------------- #
 #                                           show                                           #
@@ -288,90 +288,19 @@ function pitch_track(
     )
 end
 
-# ---------------------------------------------------------------------------------------- #
-#                                        correlate                                        #
-# ---------------------------------------------------------------------------------------- #
-# Normalized autocorrelation of the windowed frame into `y` (`r[lag] == y[lag + B + 1]`
-# for `|lag| ≤ B`), divided by the window's own autocorrelation.
-function correlate!(
-    ::PitchSetup{T,M},
-    y::Vector{T},
-    ::Vector{T},
-    buffer::PitchBuffer{T,M},
-    ::T,
-    ::T
-) where {T,M<:Union{AcHanning,AcGaussian}}
-    mul!(buffer.spectrum, buffer.forward, buffer.frame)
-    @inbounds for k in eachindex(buffer.spectrum)
-        buffer.spectrum[k] = abs2(buffer.spectrum[k])
-    end
-    mul!(buffer.ac, buffer.backward, buffer.spectrum)
-    ac = buffer.ac
-    B = buffer.brent_ixmax
-    y[B+1] = 1.0
-    @inbounds for i in 1:B
-        r = ac[i+1] / (ac[1] * buffer.window_r[i+1])
-        y[B+1+i] = r
-        y[B+1-i] = r
-    end
-    return y
-end
-
-# Forward cross-correlation of the window with the stretch `lag` samples later,
-# normalized by both energies (running sum for the lagged one), into `y` as above.
-function correlate!(
-    setup::PitchSetup{T,M},
-    y::Vector{T},
-    x::Vector{T},
-    buffer::PitchBuffer{T,M},
-    t::T,
-    local_mean::T,
-) where {T,M<:Union{CcNormal,CcAccurate}}
-    nsamp_window = buffer.nsamp_window
-    B = buffer.brent_ixmax
-    start_time = t - 0.5 * (1.0 / setup.pitchrange[1] + buffer.dt_window)
-    first_sample = max(1, x_to_low_index(buffer, start_time))
-    local_span = min(buffer.maximum_lag + nsamp_window, buffer.nx + 1 - first_sample)
-    local_maximum_lag = local_span - nsamp_window
-    offset = first_sample - 1
-    sumx2 = 0.0
-    @inbounds for i in 1:nsamp_window
-        v = x[offset+i] - local_mean
-        sumx2 += v * v
-    end
-    sumy2 = sumx2
-    y[B+1] = 1.0
-    @inbounds for i in 1:local_maximum_lag
-        y0 = x[offset+i] - local_mean
-        yz = x[offset+i+nsamp_window] - local_mean
-        sumy2 += yz * yz - y0 * y0
-        product = 0.0
-        for j in 1:nsamp_window
-            product += (x[offset+j] - local_mean) * (x[offset+i+j] - local_mean)
-        end
-        # the running sum `sumy2` can drift just below zero by cancellation over
-        # (near-)silent stretches; C's sqrt would give NaN there, Julia's throws
-        denom = sumx2 * sumy2
-        r = denom > 0.0 ? product / sqrt(denom) : 0.0
-        y[B+1+i] = r
-        y[B+1-i] = r
-    end
-    return y
-end
-
-# The fields of a `Pitch{T}` (after the setup) from a track; no copies when `T` is Float64.
+# The fields of a `Pitch{T}` (after the setup) from a track; no copies when `T` is T.
 # pitch_fields(::Type{T}, tr::_PitchTrack) where {T} =
 #     (tr.xmin, tr.xmax, tr.dt, tr.t1, tr.ceiling, setup.max_candidates,
 #      convert(Vector{T}, tr.time), convert(Vector{T}, tr.frequency),
 #      convert(Vector{T}, tr.strength), convert(Vector{T}, tr.intensity),
 #      convert(Vector{Vector{PitchCandidate{T}}}, tr.candidates))
 
-# The Float64 track of a pitch contour, for the analyses that take a `Pitch` as input.
+# The T track of a pitch contour, for the analyses that take a `Pitch` as input.
 # _PitchTrack(p::Pitch) =
 #     _PitchTrack(p.xmin, p.xmax, p.dt, p.t1, p.ceiling, p.max_candidates,
-#                convert(Vector{Float64}, p.time), convert(Vector{Float64}, p.frequency),
-#                convert(Vector{Float64}, p.strength), convert(Vector{Float64}, p.intensity),
-#                convert(Vector{Vector{PitchCandidate{Float64}}}, p.candidates))
+#                convert(Vector{T}, p.time), convert(Vector{T}, p.frequency),
+#                convert(Vector{T}, p.strength), convert(Vector{T}, p.intensity),
+#                convert(Vector{Vector{PitchCandidate{T}}}, p.candidates))
 
 # Axis of the frames of a pitch contour (Praat's `Sampled` of a `Pitch`).
 # pitch_axis(p::Union{Pitch, _PitchTrack}) =
@@ -421,20 +350,20 @@ voiced_values(frequency::Vector{T}, ceiling::Real) where {T} =
 #                                   periodicity analysis                                   #
 # ---------------------------------------------------------------------------------------- #
 # Scratch memory of the autocorrelation methods, shared by every frame.
-# - `window::Vector{Float64}`: the analysis window, length `nsamp_window`.
-# - `window_r::Vector{Float64}`: normalized autocorrelation of the window, indexed by lag
+# - `window::Vector{T}`: the analysis window, length `nsamp_window`.
+# - `window_r::Vector{T}`: normalized autocorrelation of the window, indexed by lag
 #   + 1; the first `nsamp_window` entries are used.
-# - `frame::Vector{Float64}`: windowed frame zero-padded to `nsamp_fft` samples.
+# - `frame::Vector{T}`: windowed frame zero-padded to `nsamp_fft` samples.
 # - `spectrum::Vector{ComplexF64}`: its spectrum, then its power spectrum (`nsamp_fft ÷ 2
 #   + 1` bins).
-# - `ac::Vector{Float64}`: the frame's autocorrelation, indexed by lag + 1 (`nsamp_fft`).
+# - `ac::Vector{T}`: the frame's autocorrelation, indexed by lag + 1 (`nsamp_fft`).
 # - `forward`, `backward`: FFTW plans between `frame` and `spectrum`.
 # struct AcBuffer{P1, P2}
-#     window::Vector{Float64}
-#     window_r::Vector{Float64}
-#     frame::Vector{Float64}
+#     window::Vector{T}
+#     window_r::Vector{T}
+#     frame::Vector{T}
 #     spectrum::Vector{ComplexF64}
-#     ac::Vector{Float64}
+#     ac::Vector{T}
 #     forward::P1
 #     backward::P2
 # end
@@ -466,13 +395,13 @@ voiced_values(frequency::Vector{T}, ceiling::Real) where {T} =
 #     return AcBuffer(window, window_r, frame, spectrum, zeros(nsamp_fft), forward, backward)
 # end
 
-# @inline analysis_window(::Type{AcHanning}, n::Int) = hanning_window(Float64, n)
-# @inline analysis_window(::Type{AcGaussian}, n::Int) = gaussian_window(Float64, n)
+# @inline analysis_window(::Type{AcHanning}, n::Int) = hanning_window(T, n)
+# @inline analysis_window(::Type{AcGaussian}, n::Int) = gaussian_window(T, n)
 
 # Scratch memory of the cross-correlation methods: the frame (mean-subtracted samples,
 # length `nsamp_window`), used for the local peak only.
 # struct CcBuffer
-#     frame::Vector{Float64}
+#     frame::Vector{T}
 # end
 
 
@@ -481,16 +410,16 @@ voiced_values(frequency::Vector{T}, ceiling::Real) where {T} =
 # Viterbi search for the cheapest path through the candidates; afterwards the candidate on
 # the path is swapped into the first place of each frame.
 function pitch_path_finder!(
-    candidates::Vector{Vector{PitchCandidate{Float64}}},
-    intensity::Vector{Float64},
-    dt::Float64,
+    candidates::Vector{Vector{PitchCandidate{T}}},
+    intensity::Vector{T},
+    dt::T,
     silence_threshold::T,
     voicing_threshold::T,
     octave_cost::T,
     octave_jump_cost::T,
     voiced_unvoiced_cost::T,
     pitch_hi::Int
-) where {T<:Float64}
+) where {T<:AbstractFloat}
     nframes = length(candidates)
     nframes == 0 && return candidates
     max_candidates = maximum(length, candidates)
@@ -563,8 +492,8 @@ end
 # Translations of `dwtools/Pitch_extensions.cpp`, used by SHS and SPINET.
 
 # Pitch_Frame_addPitch: append a candidate, or replace the weakest voiced one when full.
-function frame_add_pitch!(c::Vector{PitchCandidate{Float64}}, f::Float64,
-                          strength::Float64, max_candidates::Int)
+function frame_add_pitch!(c::Vector{PitchCandidate{T}}, f::T,
+                          strength::T, max_candidates::Int) where {T<:AbstractFloat}
     if length(c) < max_candidates
         push!(c, PitchCandidate(f, strength))
         return c
@@ -584,7 +513,7 @@ end
 
 # Pitch_Frame_getPitch: the strongest voiced candidate as (frequency, strength); the
 # strength is -1 when there is none.
-function frame_get_pitch(c::Vector{PitchCandidate{Float64}})
+function frame_get_pitch(c::Vector{PitchCandidate{T}}) where {T<:AbstractFloat}
     pos = 1
     strength = -1.0
     for i in eachindex(c)
@@ -599,8 +528,8 @@ end
 # Pitch_Frame_resizeStrengths: scale the strengths so that the strongest becomes
 # `max_strength`, and move the winner (or the unvoiced candidate when `max_strength` is
 # below `unvoiced_criterion`) to the front.
-function frame_resize_strengths!(c::Vector{PitchCandidate{Float64}}, max_strength::Float64,
-                                 unvoiced_criterion::Float64)
+function frame_resize_strengths!(c::Vector{PitchCandidate{T}}, max_strength::T,
+                                 unvoiced_criterion::T) where {T<:AbstractFloat}
     pos = 1
     strongest = c[1].strength
     for i in 2:length(c)
@@ -629,19 +558,19 @@ end
 
 # The track of per-frame candidate lists whose first candidate is the selected one.
 # function track_from_candidates(
-#     xmin::Float64,
-#     xmax::Float64,
-#     dt::Float64,
-#     t1::Float64,
-#     ceiling::Float64,
+#     xmin::T,
+#     xmax::T,
+#     dt::T,
+#     t1::T,
+#     ceiling::T,
 #     max_candidates::Int,
-#     times::Vector{Float64},
-#     intensity::Vector{Float64},
-#     candidates::Vector{Vector{PitchCandidate{Float64}}}
+#     times::Vector{T},
+#     intensity::Vector{T},
+#     candidates::Vector{Vector{PitchCandidate{T}}}
 # )
 #     n = length(candidates)
-#     frequency = Vector{Float64}(undef, n)
-#     strength = Vector{Float64}(undef, n)
+#     frequency = Vector{T}(undef, n)
+#     strength = Vector{T}(undef, n)
 #     for i in 1:n
 #         c = candidates[i][1]
 #         frequency[i] = is_voiced_frequency(c.frequency, ceiling) ? c.frequency : 0.0
