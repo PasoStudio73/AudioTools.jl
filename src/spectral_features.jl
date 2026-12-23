@@ -218,6 +218,46 @@ function spectral_features(
         # vb = breaks_praat(pulses, length(data) / sr; pitch_floor=pitch.setup.pitchrange[1])
         # push!(vq, vb.count, measured(vb.degree))
 
+        # Praat's harmonicity (cc, as its voice report), with the floor of the pitch track:
+        # mean and standard deviation (Praat's Get mean / Get standard deviation) of the
+        # HNR over the sounding frames (not -200 dB); a file shorter than the analysis
+        # window (2 / floor s) is not measured
+        floor = Float64(pitch.setup.pitchrange[1])
+        duration = length(data) / sr
+        h = duration ≥ 2 / floor ? filter(!=(-200.0), harmonicity_praat(data, pitch).hnr) :
+            Float64[]
+        push!(vq, isempty(h) ? Float64(get_hnr_not_measured(audiosetup)) : mean(h))
+        push!(vq, length(h) < 2 ? not_measured : std(h))
+
+        # Praat's long-term average spectrum of the file (100 Hz bands): its slope (energy
+        # of 1-4 kHz over 0-1 kHz, dB) and the Hammarberg index (peak of 0-2 kHz minus
+        # peak of 2-5 kHz, dB); a silent file, or one too short for the bands, is not
+        # measured
+        l = length(data) > sr / 100 ? ltas_praat(data, sr) : nothing
+        if !isnothing(l) && maximum(l.ltas) > -299
+            push!(vq, measured(ltas_slope_praat(l)))
+            push!(vq, measured(ltas_max_praat(l, 0, 2000) - ltas_max_praat(l, 2000, 5000)))
+        else
+            push!(vq, not_measured, not_measured)
+        end
+
+        # Praat's glottal-to-noise excitation ratio of the file (default bands, 500-4500
+        # Hz); a silent file, or one shorter than two LPC windows (60 ms, with a margin
+        # for the resampling to 10 kHz), is not measured
+        # g = length(data) ≥ 0.061 * sr && any(!iszero, data) ? gne_praat(data, sr).gne : NaN
+        # push!(vq, measured(g))
+
+        # Praat's voice report on its own pitch track (PraatAc, Praat's defaults, over the
+        # setup's pitch range; the voice report uses 40-450 Hz): the fraction of locally
+        # unvoiced frames, and the mean pitch strength of the voiced frames as an
+        # autocorrelation and a noise-to-harmonics ratio; NaN (no voiced frame) becomes
+        # `not_measured`
+        # vr = voice_report_praat(data, Pitch(data, sr, PraatAc;
+        #     pitchrange=get_pitchrange(audiosetup)))
+        # push!(vq, measured(vr.fraction_unvoiced))
+        # push!(vq, measured(vr.mean_autocorrelation))
+        # push!(vq, measured(vr.mean_nhr))
+
         # h = filter(isfinite, hnr(data, pitch; periods=get_hnr_periods(audiosetup)))
         # push!(vq, _med_iqr(h, get_hnr_not_measured(audiosetup), not_measured)...)
 

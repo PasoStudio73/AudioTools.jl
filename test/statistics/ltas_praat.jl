@@ -1,0 +1,61 @@
+# Praat's long-term average spectrum (ltas_praat and its queries). Bit-exact agreement
+# with JuliaPraat was checked when porting; these tests pin the definitions.
+using Test, AudioTools, Statistics, Random
+
+@testset "Praat LTAS" begin
+    sr = 16000
+    t = (0:sr-1) ./ sr
+    # Parseval: the band densities (dB/Hz re 2e-5 Pa) integrate to the mean square
+    power(l) = sum(v -> 4e-10 * 10^(v / 10) * l.bandwidth, l.ltas)
+
+    @testset "band grid" begin
+        l = ltas_praat(sin.(2π * 440 .* t), sr)
+        @test l.fmax == 8000 && l.bandwidth == 100
+        @test length(l.ltas) == 80 == length(l.frequency)
+        @test l.frequency[1] == 50 && l.frequency[end] == 7950
+        @test length(ltas_praat(t, sr; bandwidth=333).ltas) == ceil(Int, 8000 / 333)
+        # the bands must be wider than the bins, sr / nextpow(2, n)
+        @test_throws ArgumentError ltas_praat(t[1:100], sr)
+        @test_throws ArgumentError ltas_praat(t, sr; bandwidth=0)
+        @test_throws ArgumentError ltas_praat(Float64[], sr)
+        # silence: -300 dB, plus (as in Praat) the duration correction
+        @test all(v -> -301 < v < -299, ltas_praat(zeros(sr), sr).ltas)
+    end
+
+    @testset "energy and level" begin
+        for A in (1.0, 0.1)
+            x = A .* sin.(2π * 440 .* t)
+            l = ltas_praat(x, sr)
+            @test isapprox(power(l), A^2 / 2; rtol=1e-6)
+            @test argmax(l.ltas) == 5                     # 400-500 Hz
+            @test ltas_max_praat(l) == maximum(l.ltas)
+            # mean over the whole spectrum (energy) is the mean density
+            @test isapprox(ltas_mean_praat(l), 10log10(A^2 / 2 / 4e-10 / 8000); atol=1e-6)
+        end
+        # the densities do not depend on the duration
+        x = sin.(2π * 440 .* t)
+        a = ltas_praat(x, sr).ltas[5]
+        b = ltas_praat(repeat(x, 3), sr).ltas[5]
+        @test isapprox(a, b; atol=0.1)
+    end
+
+    @testset "slope and Hammarberg" begin
+        # white noise is flat
+        n = randn(MersenneTwister(1), 4sr)
+        ln = ltas_praat(n, sr)
+        @test abs(ltas_slope_praat(ln)) < 0.5
+        @test abs(ltas_slope_praat(ln; averaging=:db)) < 0.5
+        @test abs(ltas_slope_praat(ln; averaging=:sones)) < 0.5
+        # a component 20 dB weaker above 1 kHz: slope about -20 dB, Hammarberg 20 dB
+        x = sin.(2π * 450 .* t) .+ 0.1 .* sin.(2π * 2450 .* t)
+        l = ltas_praat(x, sr)
+        @test isapprox(ltas_max_praat(l, 0, 2000) - ltas_max_praat(l, 2000, 5000), 20;
+            atol=0.5)
+        # mean densities: 0.005 over the 3 kHz of the high band, 0.5 over the 1 kHz of the low
+        @test isapprox(ltas_slope_praat(l, 0, 1000, 1000, 4000), 10log10((0.005 / 3000) / (0.5 / 1000));
+            atol=0.5)
+        @test isnan(ltas_mean_praat(l, 9000, 10000))
+        @test isnan(ltas_max_praat(l, 7990, 7995))
+        @test_throws ArgumentError ltas_mean_praat(l; averaging=:foo)
+    end
+end

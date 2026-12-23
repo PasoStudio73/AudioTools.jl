@@ -150,7 +150,7 @@ include("features/chroma.jl")
 # include("praat/jitter.jl")
 # include("praat/shimmer.jl")
 
-export Pitch, Rapt, Pyin, Yin, Ncf, Hps, Pef, Shs, Spinet, SpecPeak
+export Pitch, Rapt, Pyin, Yin, Ncf, Hps, Pef, Shs, Spinet, SpecPeak, PraatAc, PraatCc
 export get_f0, get_voiced, get_amp
 include("pitch/pitch.jl")
 include("pitch/common.jl")
@@ -163,6 +163,7 @@ include("pitch/algos/pef.jl")
 include("pitch/algos/shs.jl")
 include("pitch/algos/spinet.jl")
 include("pitch/algos/specpeak.jl")
+include("pitch/algos/praat.jl")
 
 export speech_mask, syllables, rhythm
 include("features/rhythm.jl")
@@ -178,11 +179,20 @@ export jitter, JITTER_KINDS
 include("statistics/jitter.jl")
 export shimmer, SHIMMER_KINDS
 include("statistics/shimmer.jl")
-export praat_pulses, jitter_praat, shimmer_praat, breaks_praat
+export praat_pulses, jitter_praat, shimmer_praat, breaks_praat, formants_praat
+export harmonicity_praat, intensity_praat, mean_intensity_praat
+export ltas_praat, ltas_mean_praat, ltas_slope_praat, ltas_max_praat, gne_praat
+export voice_report_praat
 include("statistics/praat_pulses.jl")
 include("statistics/jitter_praat.jl")
 include("statistics/shimmer_praat.jl")
 include("statistics/breaks_praat.jl")
+include("statistics/formants_praat.jl")
+include("statistics/harmonicity_praat.jl")
+include("statistics/intensity_praat.jl")
+include("statistics/ltas_praat.jl")
+include("statistics/gne_praat.jl")
+include("statistics/voice_report_praat.jl")
 export cpp
 include("statistics/cpp.jl")
 export voice_quality, voice_quality_names, VOICE_QUALITY_NAMES
@@ -194,7 +204,8 @@ include("statistics/voice_quality.jl")
 export FeatureSetup, spectral_features
 export get_spectrogram, get_cepstrum, spectral_name, get_winsize, get_winstep, get_preemph
 export get_nbands, get_freqrange, get_ncoeffs, get_deltas
-export get_delta_length, get_ncontrast, get_spectrals, get_nformants, get_vad, get_vad_db
+export get_delta_length, get_ncontrast, get_spectrals, get_nformants, get_maximum_formant
+export get_vad, get_vad_db
 export get_min_frames, get_max_length, get_pitch_algo, get_pitchrange, get_pitch_kwargs
 export get_voice_quality
 export get_jitter, get_shimmer, get_not_measured, get_hnr_not_measured, get_cpp_not_measured

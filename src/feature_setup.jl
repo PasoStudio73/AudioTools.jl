@@ -75,6 +75,7 @@ struct FeatureSetup{
     pitchrange::FreqRange
     pitch_kwargs::NamedTuple
     nformants::Int
+    maximum_formant::T
     use_statistics::Bool
     jitter::Symbol
     shimmer::Symbol
@@ -134,6 +135,7 @@ struct FeatureSetup{
         pitchrange::FreqRange=(50, 450),
         pitch_kwargs::NamedTuple=(;),
         nformants::Int=0,
+        maximum_formant::Real=5500.0,
         # statistics
         use_statistics::Bool=false,
         jitter::Symbol=:local,
@@ -159,6 +161,8 @@ struct FeatureSetup{
             first, lifter, dither, deltas, delta_length, # ncontrast,
             spectrals, nformants, vad_db, min_frames, max_length, pitchrange
         )
+        maximum_formant > 0 || throw(ArgumentError("maximum_formant must be positive, " *
+            "got $maximum_formant"))
 
         new{
             resolution,
@@ -201,6 +205,7 @@ struct FeatureSetup{
             pitchrange,
             pitch_kwargs,
             nformants,
+            maximum_formant,
             use_statistics,
             jitter,
             shimmer,
@@ -283,6 +288,7 @@ fbank_kwargs(::Type{ErbSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
 @inline get_pitchrange(f::FeatureSetup) = f.pitchrange
 @inline get_pitch_kwargs(f::FeatureSetup) = f.pitch_kwargs
 @inline get_nformants(f::FeatureSetup) = f.nformants
+@inline get_maximum_formant(f::FeatureSetup) = f.maximum_formant
 # statistics
 @inline get_jitter(f::FeatureSetup) = f.jitter
 @inline get_shimmer(f::FeatureSetup) = f.shimmer
@@ -316,13 +322,18 @@ end
 # one column per jitter and shimmer kind (Praat's measures, one value per file): `jitter`,
 # `shimmer` for the `:local` kinds, `jitter_<kind>`, `shimmer_<kind>` for the others; then
 # Praat's voice breaks, `voice_breaks` (number) and `degree_voice_breaks` (fraction)
+# (disabled); then Praat's harmonicity, `hnr` (mean, dB) and `hnr_sd` (its standard
+# deviation); then Praat's long-term average spectrum, `ltas_slope` (dB, 1-4 kHz over
+# 0-1 kHz) and `hammarberg` (dB, peak of 0-2 kHz minus peak of 2-5 kHz); then Praat's
+# glottal-to-noise excitation ratio, `gne` (disabled); then Praat's voice report on a
+# PraatAc track, `fraction_unvoiced`, `mean_autocorrelation` and `mean_nhr`
 function get_voice_quality_names(f::FeatureSetup)
     jk, sk = _kinds(f.jitter), _kinds(f.shimmer)
     foreach(_jitter_spec, jk)
     foreach(_shimmer_spec, sk)
     return vcat(String[_vq_stem("jitter", k) for k in jk],
         String[_vq_stem("shimmer", k) for k in sk],
-        # ["voice_breaks", "degree_voice_breaks"]
+        ["hnr", "hnr_sd", "ltas_slope", "hammarberg"],
     )
 end
 
@@ -357,10 +368,11 @@ function Base.show(io::IO, ::MIME"text/plain", f::FeatureSetup{T}) where T
     println(io, "  Energy:          $(nameof(get_energy_source(f)))")
     println(io, "  Deltas:          $(f.deltas == 0 ? "none" :
         "order $(f.deltas), length $(f.delta_length)")")
-    println(io, "  Contrast bands:  $(f.ncontrast)")
+    # println(io, "  Contrast bands:  $(f.ncontrast)")
     println(io, "  Spectrals:       $(isempty(get_spectrals(f)) ? "none" :
         join(nameof.(get_spectrals(f)), ", "))")
-    println(io, "  Formants:        $(f.nformants == 0 ? "none" : f.nformants)")
+    println(io, "  Formants:        $(f.nformants == 0 ? "none" :
+        "$(f.nformants), Praat burg up to $(f.maximum_formant) Hz")")
     println(io, "  VAD:             $(f.vad ?
         "yes, $(f.vad_db) dB, min $(f.min_frames) frames" : "no")")
     println(io, "  Max length:      $(f.max_length == 0 ? "unlimited" : f.max_length)")
@@ -368,8 +380,8 @@ function Base.show(io::IO, ::MIME"text/plain", f::FeatureSetup{T}) where T
     println(io, "  Pitch algorithm: $(nameof(f.pitch_algo))")
     println(io, "  Pitch kwargs:    $(isempty(f.pitch_kwargs) ?
         "defaults" : f.pitch_kwargs)")
-    print(io,   "  Voice quality:   $(f.voice_quality ?
-        "jitter, shimmer, hnr, cpp" : "no")")
+    print(io,   "  Voice quality:   $(f.use_statistics ?
+        "Praat jitter $(f.jitter), shimmer $(f.shimmer), hnr, ltas, voice report" : "no")")
 end
 
 # ---------------------------------------------------------------------------------------- #

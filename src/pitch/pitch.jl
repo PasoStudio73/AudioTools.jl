@@ -18,8 +18,10 @@ Fields:
   candidate (0 if the frame has no candidate). For `Yin` it is one minus the
   aperiodicity at the selected lag, for `Ncf` the peak normalized correlation,
   for the spectral methods (`Hps`, `Lhs`, `Pef`, `SpecPeak`) the
-  normalized peak score of the winning candidate, and for `Shs` and `Spinet` the
-  correlation between the two periods around the frame centre; silent frames get 0.
+  normalized peak score of the winning candidate, for `Shs` and `Spinet` the
+  correlation between the two periods around the frame centre, and for `PraatAc` and
+  `PraatCc` Praat's pitch strength (the chosen candidate's normalized correlation in a
+  voiced frame, the strongest candidate's in an unvoiced one); silent frames get 0.
 * `amp::Vector{T}`: per-frame RMS amplitude of the input, on the same frame
   grid as `f0`. The RMS window is two periods of the lowest searched f0
   (`2 * sr / fmin` samples) for every algorithm, so it always spans whole
@@ -28,7 +30,7 @@ Fields:
 * `setup`: the setup of the algorithm that produced the track.
 
 Algorithms: `Rapt`, `Pyin`, `Yin`, `Ncf`, `Hps`, `Lhs`, `Pef`, `Shs`, `Spinet`,
-`SpecPeak`, selected with `Pitch(x, sr, Algo; kwargs...)`.
+`SpecPeak`, `PraatAc`, `PraatCc`, selected with `Pitch(x, sr, Algo; kwargs...)`.
 """
 struct Pitch{T<:AbstractFloat} <: AbstractPitch{T}
     f0::Vector{T}
