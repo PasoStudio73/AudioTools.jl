@@ -121,31 +121,35 @@ function buffer_setup(
     
     frame = zeros(T, nsamp_fft)
     window = analysis_window(T, method, nsamp_window)
+    window_r = Vector{T}(undef, nsamp_fft)
     spectrum = zeros(Complex{T}, nsamp_fft ÷ 2 + 1)
     forward = plan_rfft(frame)
     backward = plan_brfft(spectrum, nsamp_fft)
 
     # normalized autocorrelation of the window, which the frame's is divided by
-    frame[1:nsamp_window] .= window
-    mul!(spectrum, forward, frame)
+    # frame[1:nsamp_window] .= window
+    # mul!(spectrum, forward, frame)
 
-    @inbounds @fastmath @simd for i in eachindex(spectrum)
-        spectrum[i] = abs2(spectrum[i])
-    end
+    # @inbounds @fastmath @simd for i in eachindex(spectrum)
+    #     spectrum[i] = abs2(spectrum[i])
+    # end
 
-    window_r = backward * spectrum
-    w1 = window_r[1]
+    # window_r = backward * spectrum
+    # w1 = window_r[1]
 
-    @inbounds for i in 2:nsamp_window
-        window_r[i] /= w1
-    end
+    # @inbounds for i in 2:nsamp_window
+    #     window_r[i] /= w1
+    # end
 
-    window_r[1] = one(T)
+    # window_r[1] = one(T)
 
     return (frame, window, window_r, spectrum, zeros(T, nsamp_fft), forward, backward)
 end
 
-# the cross-correlation methods only need the frame: no window, spectrum or FFT plans
+# m, 7.356064955342176e-5 + 0.00010551228886389666im, 0.00014498692747587968 + 8.609263150053705e-5im, 0.00013324833188382628 - 8.053781771749646e-5im, 6.435287446585926e-5 - 0.00011630235566231772im, -0.00011634366826746229 - 0.00011444926666578632im, 2.131170723056186e-7 + 6.892149127370184e-5im, -8.188656398598528e-5 - 0.00012080810629705972im, -0.00011505910281308209 + 0.0002461119699410444im, 0.00033105113655913375 + 3.821269997380736e-5im, -3.3769302526703675e-5 - 0.0003456679925870397im, -0.0003093333110363709 + 0.00011695690398866613im, 0.0002196432681602601 + 0.00021734111659772216im, 0.00010399480079233164 - 0.00029791870570728914im, -0.00032520190606466894 - 1.307067450814455e-5im, 6.774817673516759e-5 + 0.0002955497995324294im, 0.00018557604958094917 - 0.0001524239479411705im, -0.00019360372147264257 + 0.0im]
+
+# the cross-correlation methods need no window, spectrum or FFT plans; `ac` holds the
+# mean-subtracted span of `correlate!`, at most `maximum_lag + nsamp_window ≤ 2 nsamp_window`
 function buffer_setup(
     ::Type{T},
     ::Union{Type{CcNormal},Type{CcAccurate}},
@@ -157,6 +161,7 @@ function buffer_setup(
         T[],
         Complex{T}[],
         T[],
+        # zeros(T, 2 * nsamp_window),
         plan_rfft([zero(T)]),
         plan_brfft([zero(Complex{T})],1)
     )

@@ -251,10 +251,10 @@ function pitch_track(
         )
     end
 
-    # for iframe in 1:nframes
-    #     buffer.candidates[iframe], buffer.intensity[iframe] =
-    #         pitch_frame(setup, data, buffer, frame_buffer, iframe)
-    # end
+    Threads.@threads for iframe in 1:nframes
+        # buffer.candidates[iframe], buffer.intensity[iframe] =
+            pitch_frame(setup, data, buffer, iframe)
+    end
 
     # # the best path through the candidates
     # pitch_path_finder!(

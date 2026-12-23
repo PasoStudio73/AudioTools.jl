@@ -3,9 +3,9 @@ module AudioTools
 # ---------------------------------------------------------------------------------------- #
 #                                 audio related packages                                   #
 # ---------------------------------------------------------------------------------------- #
-using FFTW: plan_rfft, plan_brfft, plan_irfft, rFFTWPlan, ScaledPlan
+using FFTW: MEASURE, plan_rfft, plan_brfft, plan_irfft, rFFTWPlan, ScaledPlan
 using DSP
-using LinearAlgebra: mul!, LAPACK
+using LinearAlgebra: mul!, dot
 using Statistics: mean, std, median, quantile
 
 # codecs for the internal audio loader
@@ -161,7 +161,7 @@ include("pitch/utils/frames.jl")
 # include("praat/jitter.jl")
 # include("praat/shimmer.jl")
 
-export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, SpecPeak
+export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, Shs, Spinet, SpecPeak
 export get_f0, get_voiced, get_amp
 include("features/pitch.jl")
 include("features/common.jl")
@@ -172,6 +172,8 @@ include("features/pitch/ncf.jl")
 include("features/pitch/hps.jl")
 include("features/pitch/lhs.jl")
 include("features/pitch/pef.jl")
+include("features/pitch/shs.jl")
+include("features/pitch/spinet.jl")
 include("features/pitch/specpeak.jl")
 
 export speech_mask, syllables, rhythm

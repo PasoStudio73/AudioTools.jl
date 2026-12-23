@@ -124,4 +124,4 @@ calc_pitch_body = Base.bodyfunction(which(AT._calc_pitch, (Type{Rapt}, typeof(x3
 @code_warntype AT._win_autocorr(xpad, start, statsize, hwin, order, T(0.4))
 @code_warntype AT._levinson(r, order)
 @code_warntype AT._itakura_ratio(lpc_b, r, err)
-@code_warntype AT._frame_amp(x32, 3, AT.PitchTrack(x32, sr, AT.Rapt).info)
+@code_warntype AT._frame_amp(x32, 3, AT.PitchTrack(x32, sr, AT.Rapt).setup)

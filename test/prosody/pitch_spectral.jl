@@ -2,7 +2,7 @@
 # PitchPEF, PitchSTFT): Hps, Lhs, Pef, SpecPeak.
 isdefined(@__MODULE__, :check_track) || include("pitch_common.jl")
 
-const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
+const SPECTRAL_ALGOS = (Pef, Hps, Lhs, Shs, Spinet, SpecPeak)
 
 @testset "spectral pitch estimators" begin
     sr = 16000
@@ -47,7 +47,7 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
         inner = inner_frames(length(h32), 512, 1024)
         p = PitchTrack(h32, sr, Hps; harmonics=3, wintype=Hanning, winsize=1024, winstep=512)
         @test all(isapprox.(p.f0[inner], 220; atol=2))
-        @test p.info.harmonics == 3 && p.info.wintype === Hanning
+        @test p.setup.harmonics == 3 && p.setup.wintype === Hanning
         # PEF with custom filter parameters on a pure tone (estimator only)
         p = PitchTrack(x32, sr, Pef; alpha=5, beta=0.6, gamma=1.6, winsize=1024,
             winstep=512, voicing_thresh=0)
@@ -91,6 +91,11 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
         # white noise: PEF rejects (almost) every frame
         p = PitchTrack(lcg_noise(sr), sr, Pef)
         @test count(p.voiced) ≤ 0.1 * length(p)
+        # white noise: the SHS period correlation rejects (almost) every frame
+        for A in (Shs, Spinet)
+            p = PitchTrack(lcg_noise(sr), sr, A)
+            @test count(p.voiced) ≤ 0.1 * length(p)
+        end
     end
 
     @testset "empty input" begin
@@ -113,6 +118,14 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
         @test_throws ArgumentError PitchTrack(x, sr, Lhs; harmonics=0)
         @test_throws ArgumentError PitchTrack(x, sr, Pef; gamma=1)
         @test_throws ArgumentError PitchTrack(x, sr, Pef; pitchrange=(5, 400))
+        @test_throws ArgumentError PitchTrack(x, sr, Shs; harmonics=0)
+        @test_throws ArgumentError PitchTrack(x, sr, Shs; compression=0)
+        @test_throws ArgumentError PitchTrack(x, sr, Shs; points_per_octave=0)
+        @test_throws ArgumentError PitchTrack(x, sr, Shs; cutoff=300)
+        @test_throws ArgumentError PitchTrack(x, sr, Spinet; nfilters=1)
+        @test_throws ArgumentError PitchTrack(x, sr, Spinet; filter_range=(500, 400))
+        @test_throws ArgumentError PitchTrack(x, sr, Spinet; filter_range=(450, 5000))
+        @test_throws ArgumentError PitchTrack(x, sr, Spinet; points_per_octave=0)
         @test_throws ArgumentError PitchTrack(x, sr, SpecPeak; tolerance=0)
         @test_throws ArgumentError PitchTrack(x, sr, SpecPeak; peak_db=0)
     end
@@ -134,9 +147,9 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, SpecPeak)
         for A in SPECTRAL_ALGOS
             p = PitchTrack(x, sr, A)
             name = string(nameof(PITCH_SETUPS[A]))
-            @test startswith(sprint(show, p.info), name * "{Float64}(sr=16000 Hz")
-            @test startswith(sprint(show, MIME("text/plain"), p.info), name * "{Float64}\n")
-            @test occursin("Threshold:", sprint(show, MIME("text/plain"), p.info))
+            @test startswith(sprint(show, p.setup), name * "{Float64}(sr=16000 Hz")
+            @test startswith(sprint(show, MIME("text/plain"), p.setup), name * "{Float64}\n")
+            @test occursin("Threshold:", sprint(show, MIME("text/plain"), p.setup))
         end
     end
 

@@ -90,7 +90,7 @@ const TIME_ALGOS = (Yin, Ncf)
         @test PitchTrack(x, sr, Ncf; pitchrange=(50, 400), winsize=600) isa PitchTrack
         @test_throws ArgumentError PitchTrack(x, sr, Yin; threshold=0)
         # the default window grows with the period of fmin
-        @test PitchTrack(x, sr, Yin; pitchrange=(20, 400)).info.winsize ≥ 2 * sr ÷ 20
+        @test PitchTrack(x, sr, Yin; pitchrange=(20, 400)).setup.winsize ≥ 2 * sr ÷ 20
     end
 
     @testset "show" begin
@@ -98,8 +98,8 @@ const TIME_ALGOS = (Yin, Ncf)
         for A in TIME_ALGOS
             p = PitchTrack(Float32.(x), sr, A)
             name = string(nameof(PITCH_SETUPS[A]))
-            @test startswith(sprint(show, p.info), name * "{Float32}(sr=16000 Hz")
-            @test occursin("Threshold:", sprint(show, MIME("text/plain"), p.info))
+            @test startswith(sprint(show, p.setup), name * "{Float32}(sr=16000 Hz")
+            @test occursin("Threshold:", sprint(show, MIME("text/plain"), p.setup))
         end
         @test occursin("voiced", sprint(show, PitchTrack(x, sr, Yin)))
     end

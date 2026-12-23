@@ -83,3 +83,11 @@ win = AudioTools.hanning_window(Float64, 10)
 # 85.049 μs (26 allocations: 54.70 KiB) ccnormal
 # 84.752 μs (26 allocations: 54.70 KiB) ccaccurate
 # 203.035 μs (49 allocations: 178.27 KiB) PitchBuffer @code_typewarn pass
+# 69.549 ms (6514 allocations: 919.05 KiB) pitch frame
+# 200.290 μs (49 allocations: 178.27 KiB) empty
+# 209.824 μs (49 allocations: 178.27 KiB) until local mean
+# 874.021 μs (49 allocations: 178.27 KiB) local mean
+# 2.376 ms (49 allocations: 178.27 KiB) local peak
+# 6.608 ms (49 allocations: 178.27 KiB) mul!
+# 5.747 ms (55 allocations: 210.47 KiB) FFTW.MEASURE
+# 6.099 ms (49 allocations: 178.27 KiB) revert

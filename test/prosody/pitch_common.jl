@@ -27,9 +27,9 @@ function check_track(p::PitchTrack{T}, ::Type{S}) where {T,S}
     @test p.voiced == .!isnan.(p.f0)
     @test all(v -> zero(T) ≤ v ≤ one(T), p.voicing)
     @test length(p.voiced) == length(p.voicing) == length(p.f0)
-    @test p.info isa S
+    @test p.setup isa S
 end
 
-const NEW_PITCH_ALGOS = (Yin, Ncf, Hps, Lhs, Pef, SpecPeak)
+const NEW_PITCH_ALGOS = (Yin, Ncf, Hps, Lhs, Pef, Shs, Spinet, SpecPeak)
 const PITCH_SETUPS = Dict(Yin => AT.YinSetup, Ncf => AT.NcfSetup, Hps => AT.HpsSetup,
-    Lhs => AT.LhsSetup, Pef => AT.PefSetup, SpecPeak => AT.SpecPeakSetup)
+    Lhs => AT.LhsSetup, Pef => AT.PefSetup, Shs => AT.ShsSetup, Spinet => AT.SpinetSetup, SpecPeak => AT.SpecPeakSetup)
