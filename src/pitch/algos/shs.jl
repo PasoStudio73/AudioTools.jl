@@ -234,7 +234,7 @@ end
 #                                          shs                                             #
 # ---------------------------------------------------------------------------------------- #
 """
-    PitchTrack(x::Vector{T}, sr::Int, Shs; kwargs...) -> PitchTrack{T}
+    Pitch(x::Vector{T}, sr::Int, Shs; kwargs...) -> Pitch{T}
 
 Subharmonic summation f0 estimator (Hermes 1988; a simplified Praat
 `Sound: To Pitch (shs)...`). The magnitude spectrum of each frame (multiplied by

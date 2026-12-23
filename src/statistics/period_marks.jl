@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------------------- #
 #                                      period marks                                        #
 # ---------------------------------------------------------------------------------------- #
-# Cycle-level glottal period marks of the voiced stretches of a `PitchTrack`, the shared
+# Cycle-level glottal period marks of the voiced stretches of a `Pitch`, the shared
 # input of [`jitter`](@ref) and [`shimmer`](@ref).
 
 """
@@ -137,10 +137,10 @@ end
 end
 
 """
-    period_marks(data, pitch::PitchTrack; min_correlation=0.45,
+    period_marks(data, pitch::Pitch; min_correlation=0.45,
                  lag_range=(0.8, 1.2)) -> Vector{PeriodMarks}
 
-Glottal period marks of every voiced stretch of `pitch` (a [`PitchTrack`](@ref) of
+Glottal period marks of every voiced stretch of `pitch` (a [`Pitch`](@ref) of
 `data`), one [`PeriodMarks`](@ref) per stretch.
 
 The marks are cycle-level, found by waveform matching in the manner of Praat's
@@ -173,7 +173,7 @@ have fewer entries than the track has voiced stretches.
 """
 function period_marks(
     data::AbstractVector{T},
-    pitch::PitchTrack;
+    pitch::Pitch;
     min_correlation::Real=0.45,
     lag_range::Tuple{Real,Real}=(0.8, 1.2)
 ) where {T<:Real}

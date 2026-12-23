@@ -124,7 +124,7 @@ end
 #                                          yin                                             #
 # ---------------------------------------------------------------------------------------- #
 """
-    PitchTrack(x::Vector{T}, sr::Int, Yin; kwargs...) -> PitchTrack{T}
+    Pitch(x::Vector{T}, sr::Int, Yin; kwargs...) -> Pitch{T}
 
 YIN f0 estimator (de Cheveigné & Kawahara 2002, librosa `yin`), one decision per
 frame: cumulative mean normalised difference function of each frame of

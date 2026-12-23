@@ -230,7 +230,7 @@ end
 #                                         spinet                                           #
 # ---------------------------------------------------------------------------------------- #
 """
-    PitchTrack(x::Vector{T}, sr::Int, Spinet; kwargs...) -> PitchTrack{T}
+    Pitch(x::Vector{T}, sr::Int, Spinet; kwargs...) -> Pitch{T}
 
 Spatial pitch network f0 estimator (Cohen, Grossberg & Wyse 1995; a simplified Praat
 `Sound: To Pitch (SPINET)...`). The power spectrum of each frame (multiplied by

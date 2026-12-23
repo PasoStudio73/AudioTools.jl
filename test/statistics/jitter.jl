@@ -69,12 +69,12 @@ marks_from(periods; sr=10000, amp=ones(length(periods) + 1)) =
     @testset "synthetic voice with known jitter" begin
         sr = 16000
         y0 = synth_voice(sr, 120, 2.0)
-        p0 = PitchTrack(y0, sr, Rapt; pitchrange=(60, 400))
+        p0 = Pitch(y0, sr, Rapt; pitchrange=(60, 400))
         @test only(jitter(y0, p0; pooled=true)) < 1e-3
         prev = 0.0
         for σ in (0.005, 0.01, 0.02)
             y = synth_voice(sr, 120, 2.0; jit=σ, rng=Xoshiro(round(Int, 1000σ)))
-            p = PitchTrack(y, sr, Rapt; pitchrange=(60, 400))
+            p = Pitch(y, sr, Rapt; pitchrange=(60, 400))
             j = jitter(y, p)
             @test j isa Vector{Float64} && length(j) == 1
             @test isapprox(only(j), PAIR_FACTOR * σ; rtol=0.15)
@@ -90,12 +90,12 @@ marks_from(periods; sr=10000, amp=ones(length(periods) + 1)) =
     @testset "silence and short voicing" begin
         sr = 16000
         x = zeros(Float32, sr)
-        @test isempty(jitter(x, PitchTrack(x, sr, Rapt)))
+        @test isempty(jitter(x, Pitch(x, sr, Rapt)))
         # a voiced burst of a few periods cannot give min_pairs pairs
         y = synth_voice(sr, 120, 1.0)
         y[1:7000] .= 0
         y[7300:end] .= 0
-        p = PitchTrack(y, sr, Rapt; pitchrange=(60, 400))
+        p = Pitch(y, sr, Rapt; pitchrange=(60, 400))
         @test isempty(jitter(y, p))
     end
 end

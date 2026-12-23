@@ -30,7 +30,7 @@ function _burg!(a::Vector{T}, ar::Vector{T}, f::Vector{T}, b::Vector{T}, order::
 end
 
 """
-    formants(data::Vector{T}, p::PitchTrack{T}; nformants=3, window=0.025,
+    formants(data::Vector{T}, p::Pitch{T}; nformants=3, window=0.025,
              order=2 + sr ÷ 1000, preemph=50.0, fmin=90.0, max_bw=400.0,
              voiced_only=true) -> Matrix{T}
 
@@ -48,7 +48,7 @@ plus two: `2 + sr ÷ 1000` (18 at 16 kHz) is the common rule of thumb.
 """
 function formants(
     data::Vector{T},
-    p::PitchTrack{T};
+    p::Pitch{T};
     nformants::Int=3,
     window::Real=0.025,
     order::Int=2 + p.setup.sr ÷ 1000,

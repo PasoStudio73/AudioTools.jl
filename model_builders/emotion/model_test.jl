@@ -88,7 +88,7 @@ audio_setup = FeatureSetup(
     pitchrange=(40, 450),
     nformants=3,
     # statistics
-    use_statistics=true,
+    use_statistics=false,
     jitter=:local,
     shimmer=:local,
     not_measured=-1.0,

@@ -289,14 +289,14 @@ end
 #                                         rapt                                             #
 # ---------------------------------------------------------------------------------------- #
 """
-    PitchTrack(x::Vector{T}, sr::Int, Rapt; kwargs...) -> PitchTrack{T}
+    Pitch(x::Vector{T}, sr::Int, Rapt; kwargs...) -> Pitch{T}
 
 Estimate the f0 track of signal `x` sampled at `sr` Hz with a RAPT-style
 tracker (Talkin 1995): normalized cross-correlation (NCCF) candidates found on
 a decimated signal and refined at the full rate, followed by
 dynamic-programming tracking with voicing-transition and octave-jump costs.
 
-Returns a [`PitchTrack`](@ref) with one entry per frame: f0 in Hz (`0` when
+Returns a [`Pitch`](@ref) with one entry per frame: f0 in Hz (`0` when
 unvoiced), the voiced flag and the NCCF peak strength, plus the
 [`RaptSetup`](@ref) used. Frame `k` is centred on sample `1 + (k - 1) * winstep`.
 

@@ -1,439 +1,124 @@
 # ---------------------------------------------------------------------------------------- #
-#                                          setup                                           #
+#                                       structs                                            #
 # ---------------------------------------------------------------------------------------- #
 """
-    PitchSetup(; kwargs...)
+    Pitch
 
-Parameters of the autocorrelation and cross-correlation pitch analyses (Praat's
-`Sound: To Pitch (ac)...` and `Sound: To Pitch (cc)...`), run by [`Pitch`](@ref).
+Result of an f0 estimator, one entry per analysis frame.
 
-# Keywords
-- `method::AbstractPitchMethod=AcHanning()`: [`AcHanning`](@ref) and
-  [`AcGaussian`](@ref) (autocorrelation, 3 periods per window), [`CcNormal`](@ref) and
-  [`CcAccurate`](@ref) (cross-correlation, 1 period per window).
-- `time_step::Real=0.0`: time between frames in s; `0` selects Praat's automatic step of a
-  quarter window (0.75/`pitch_floor` for the ac methods, 0.25/`pitch_floor` for cc).
-  Must be finite and ≥ 0.
-- `pitch_floor::Real=75.0`: lowest pitch in Hz; sets the window length. Must be > 0.
-- `max_candidates::Integer=15`: candidates kept per frame; must be ≥ 2. It is raised to
-  `pitch_ceiling / pitch_floor` when that is larger.
-- `silence_threshold::Real=0.03`, `voicing_threshold::Real=0.45`,
-  `octave_cost::Real=0.01`, `octave_jump_cost::Real=0.35`,
-  `voiced_unvoiced_cost::Real=0.14`: Praat's path-finder parameters; must be finite.
-- `resolution::Type=Float32`: the float type `T` of the results.
+Fields:
+* `f0::Vector{T}`: estimated fundamental frequency in Hz, `NaN` for
+  unvoiced frames.
+* `voiced::BitVector`: voicing decision of the tracker
+  (`voiced[k] == !isnan(f0[k])`).
+* `voicing::Vector{T}`: per-frame voicing strength in `[0, 1]`, computed
+  before tracking. For [`pyin`](@ref) it is the voicing probability (the
+  total probability mass of the frame's pitch candidates); for
+  [`rapt`](@ref) it is the peak normalized cross-correlation of the strongest
+  candidate (0 if the frame has no candidate). For `Yin` it is one minus the
+  aperiodicity at the selected lag, for `Ncf` the peak normalized correlation,
+  for the spectral methods (`Hps`, `Lhs`, `Pef`, `SpecPeak`) the
+  normalized peak score of the winning candidate, and for `Shs` and `Spinet` the
+  correlation between the two periods around the frame centre; silent frames get 0.
+* `amp::Vector{T}`: per-frame RMS amplitude of the input, on the same frame
+  grid as `f0`. The RMS window is two periods of the lowest searched f0
+  (`2 * sr / fmin` samples) for every algorithm, so it always spans whole
+  pitch periods and does not depend on the algorithm's own analysis window;
+  windows are clipped at the signal edges.
+* `setup`: the setup of the algorithm that produced the track.
 
-Every invalid value throws an `ArgumentError`. The real parameters are stored in T
-whatever `T`: frame counts and times are derived from them, and a Float32 time step such
-as `0.005f0` is not 0.005.
-
-# Examples
-```julia
-setup = PitchSetup(; method=CcNormal(), pitch_floor=60, resolution=T)
-pitch = Pitch(x, sr, setup)
-```
-
-See also [`Pitch`](@ref), [`PitchShsSetup`](@ref), [`PitchSpinetSetup`](@ref).
+Algorithms: `Rapt`, `Pyin`, `Yin`, `Ncf`, `Hps`, `Lhs`, `Pef`, `Shs`, `Spinet`,
+`SpecPeak`, selected with `Pitch(x, sr, Algo; kwargs...)`.
 """
-struct PitchSetup{T<:AbstractFloat,M<:AbstractPitchMethod} <: AbstractSetup{T}
-    sr::Int
-    periods_per_window::Int
-    time_step::T
-    pitchrange::FreqRange
-    max_candidates::Int
-    silence_threshold::T
-    voicing_threshold::T
-    octave_cost::T
-    octave_jump_cost::T
-    voiced_unvoiced_cost::T
+struct Pitch{T<:AbstractFloat} <: AbstractPitch{T}
+    f0::Vector{T}
+    voiced::BitVector
+    voicing::Vector{T}
+    amp::Vector{T}
+    setup::AbstractSetup
+end
 
-    function PitchSetup{T}(
-        sr::Int;
-        method::Type{M}=AcHanning,
-        time_step::Real=0.0,
-        pitchrange::FreqRange=(40,450),
-        max_candidates::Int=15,
-        silence_threshold::Real=0.03,
-        voicing_threshold::Real=0.45,
-        octave_cost::Real=0.01,
-        octave_jump_cost::Real=0.35,
-        voiced_unvoiced_cost::Real=0.14,
-    ) where {T<:AbstractFloat,M<:AbstractPitchMethod}
-        # check args
-        time_step ≥ 0 || throw(ArgumentError("time_step must be ≥ 0, got $value"))
-        pitchrange[1] > 0 || throw(ArgumentError("pitch_low must be > 0, got $value"))
-        pitchrange[1] < pitchrange[2] || throw(ArgumentError("pitch_low ($value1) " *
-            "must be smaller than pitch_hi ($value2)"))
-        max_candidates ≥ 2 || throw(ArgumentError("max_candidates must be ≥ 2, got $value"))
+# ---------------------------------------------------------------------------------------- #
+#                                         methods                                          #
+# ---------------------------------------------------------------------------------------- #
+Base.length(t::Pitch) = length(t.f0)
 
-        if max_candidates < pitchrange[2] / pitchrange[1]
-            max_candidates = floor(Int, pitchrange[2] / pitchrange[1])
+@inline get_f0(p::Pitch) = p.f0
+@inline get_voiced(p::Pitch) = p.voiced
+@inline get_voicing(p::Pitch) = p.voicing
+@inline get_amp(p::Pitch) = p.amp
+
+# lowest searched f0 of a setup (Rapt stores the search range as a tuple)
+_fmin(s::AbstractSetup) = s.pitchrange[1]
+
+# RMS amplitude of `data` on the shared frame grid: frame k is centred on sample
+# 1 + (k - 1) * winstep, the window is two periods of fmin, clipped at the edges
+function _frame_amp(data::AbstractVector{T}, nframes::Int, setup::AbstractSetup) where T
+    n = length(data)
+    half = max(1, round(Int, setup.sr / _fmin(setup)))
+    amp = Vector{T}(undef, nframes)
+    @inbounds for k in 1:nframes
+        c = 1 + (k - 1) * setup.winstep
+        lo, hi = max(1, c - half), min(n, c + half - 1)
+        acc = zero(T)
+        for i in lo:hi
+            acc += data[i]^2
         end
-
-        new{T,method}(
-            sr,
-            periods_per_window(method),
-            time_step,
-            (pitchrange[1], min(pitchrange[2], 0.5 * sr)),
-            max_candidates,
-            silence_threshold,
-            voicing_threshold,
-            octave_cost,
-            octave_jump_cost,
-            voiced_unvoiced_cost
-        )
+        amp[k] = hi ≥ lo ? sqrt(acc / (hi - lo + 1)) : zero(T)
     end
+    return amp
 end
 
-get_method(::PitchSetup{T,M}) where {T,M<:AbstractPitchMethod} = M
-
-# ---------------------------------------------------------------------------------------- #
-#                                      frame buffer                                        #
-# ---------------------------------------------------------------------------------------- #
-struct FrameBuffer
-    sample::Vector{Int}
-    s::Vector{Int}
-
-    function FrameBuffer()
-        new(
-            Vector{Int}(undef, 2),
-            Vector{Int}(undef, 2),
-        )
-    end
+# builds the track of an algorithm, adding the frame amplitudes of `data`
+function _pitch_track(
+    f0::Vector{T},
+    voiced::AbstractVector{Bool},
+    voicing::Vector{T},
+    data::AbstractVector,
+    setup::AbstractSetup
+) where {T<:AbstractFloat}
+    amp = _frame_amp(convert(AbstractVector{T}, data), length(f0), setup)
+    return Pitch(f0, BitVector(voiced), voicing, amp, setup)
 end
 
 # ---------------------------------------------------------------------------------------- #
-#                                          pitch                                           #
+#                                          show                                            #
 # ---------------------------------------------------------------------------------------- #
-"""
-    Pitch(x, sr, setup::AbstractSetup)
-    Pitch(x, sr; kwargs...)
+function Base.show(io::IO, t::Pitch{T}) where T
+    print(io, "Pitch{$T}($(length(t)) frames, $(count(t.voiced)) voiced)")
+end
 
-Pitch (F0) contour of the samples `x` at sampling frequency `sr` (Hz). The setup selects
-the analysis: [`PitchSetup`](@ref) for Praat's autocorrelation and cross-correlation
-methods (with the Viterbi path finder), [`PitchShsSetup`](@ref) for subharmonic summation
-and [`PitchSpinetSetup`](@ref) for SPINET. The keyword form passes `kwargs` to
-[`PitchSetup`](@ref).
-
-# Arguments
-- `x::Vector{<:Real}`: the samples (Pa); converted to the setup's float type when
-  needed. Must be non-empty and finite.
-- `sr::Real`: sampling frequency in Hz; must be positive and finite.
-
-Throws an `ArgumentError` for invalid samples or `sr`, and when the sound is too short for
-the analysis window.
-
-# Outputs
-Read with [`get_setup`](@ref), [`get_xmin`](@ref), [`get_xmax`](@ref) (time domain, s),
-[`get_dt`](@ref), [`get_t1`](@ref) (time step and first frame centre, s),
-[`get_ceiling`](@ref) (Hz), [`get_max_candidates`](@ref), [`get_time`](@ref) (frame
-centres), [`get_frequency`](@ref) (F0 per frame, 0 when unvoiced), [`get_strength`](@ref),
-[`get_intensity`](@ref) and [`get_candidates`](@ref).
-
-# Examples
-```julia
-pitch = Pitch(x, 16000; method=CcNormal(), resolution=T)
-f0 = pitch_values(pitch)
-```
-
-See also [`pitch_values`](@ref), [`pitch_at`](@ref), [`isvoiced`](@ref).
-"""
-struct Pitch{T<:AbstractFloat,S<:AbstractSetup{T}} <: AbstractResult{T}
-    setup::S
-    dt::T
-    t1::T
-    time::Vector{T}
-    frequency::Vector{T}
-    strength::Vector{T}
-    intensity::Vector{T}
-    candidates::Vector{Vector{PitchCandidate{T}}}
-
-    function Pitch(
-        setup::S,
-        dt::T,
-        t1::T,
-        time::Vector{T},
-        frequency::Vector{T},
-        strength::Vector{T},
-        intensity::Vector{T},
-        candidates::Vector{Vector{PitchCandidate{T}}}  
-    ) where {T<:AbstractFloat,S<:AbstractSetup{T}}
-        new{T,S}(
-            setup,
-            dt,
-            t1,
-            time,
-            frequency,
-            strength,
-            intensity,
-            candidates
-        )
+function Base.show(io::IO, ::MIME"text/plain", t::Pitch{T}) where T
+    n = length(t)
+    nv = count(t.voiced)
+    println(io, "Pitch{$T}")
+    println(io, "  Frames:      $n")
+    print(io,   "  Voiced:      $nv" *
+        (n > 0 ? " ($(round(100 * nv / n, digits=1))%)" : ""))
+    if nv > 0
+        lo, hi = extrema(t.f0[t.voiced])
+        println(io)
+        print(io, "  f0 range:    $(round(lo, digits=1)) - $(round(hi, digits=1)) Hz")
     end
 end
 
 # ---------------------------------------------------------------------------------------- #
-#                                      public methods                                      #
+#                                         main                                             #
 # ---------------------------------------------------------------------------------------- #
 function Pitch(
-    setup::PitchSetup{T,M},
-    data::Vector{T}
-) where {T<:AbstractFloat,M<:AbstractPitchMethod}
-    pitch_track(setup, data)
-end
-
-# convenience: keywords go straight to the setup
-@inline Pitch(
-    data::AbstractVector{T},
-    sr::Int;
+    data::Vector{T}, 
+    sr::Int,
+    algo::Type{P};
     kwargs...
-) where {T<:AbstractFloat} = Pitch(PitchSetup{T}(sr; kwargs...), data)
+) where{T<:AbstractFloat,P<:AbstractPitchAlgo}
+    _calc_pitch(algo, data, sr; kwargs...)
+end
 
-# convenience: straight from AudioFile struct
-@inline Pitch(
-    audio::AudioFile{T};
+function Pitch(
+    audio::AudioFile{T}, 
+    algo::Type{P};
     kwargs...
-) where {T<:AbstractFloat} =
-    Pitch(PitchSetup{T}(get_sr(audio); kwargs...), get_data(audio))
-
-# ---------------------------------------------------------------------------------------- #
-#                                           show                                           #
-# ---------------------------------------------------------------------------------------- #
-# name of the analysis a setup runs: the periodicity method for `PitchSetup`
-_analysis_name(s::PitchSetup) = nameof(get_method(s))
-_analysis_name(s::AbstractSetup) = nameof(typeof(s))
-
-function Base.show(io::IO, p::Pitch{T}) where {T}
-    nframes = length(p.time)
-    nvoiced = count(>(0), p.frequency)
-    print(io, "Pitch{$(_analysis_name(p.setup)),$T}($nframes frames, $nvoiced voiced, " *
-        "dt=$(p.dt) s, ceiling=$(p.ceiling) Hz)")
+) where{T<:AbstractFloat,P<:AbstractPitchAlgo}
+    _calc_pitch(algo, get_data(audio), get_sr(audio); kwargs...)
 end
 
-function Base.show(io::IO, ::MIME"text/plain", p::Pitch{T}) where {T}
-    nframes = length(p.time)
-    voiced = filter(>(0), p.frequency)
-    println(io, "Pitch{$(_analysis_name(p.setup)),$T}")
-    println(io, "  Frames:      $nframes")
-    println(io, "  Voiced:      $(length(voiced))")
-    println(io, "  Time step:   $(round(p.dt, digits=4)) s")
-    if isempty(voiced)
-        print(io, "  F0 range:    -")
-    else
-        f0_range = extrema(voiced)
-        print(io, "  F0 range:    $(round(f0_range[1], digits=1)) - " *
-            "$(round(f0_range[2], digits=1)) Hz")
-    end
-end
-
-# ---------------------------------------------------------------------------------------- #
-#                                     pitch track core                                     #
-# ---------------------------------------------------------------------------------------- #
-# pitch_track(x, sr, params) -> _PitchTrack: Praat's `Sound_to_Pitch_any`, the candidates
-# of every frame and the Viterbi path through them. The caller has checked the duration
-# (`check_pitch_duration`).
-function pitch_track(
-    setup::PitchSetup{T},
-    data::Vector{T}
-) where {T<:AbstractFloat}
-    buffer = PitchBuffer(setup, data)
-    nframes = buffer.nframes
-
-    if buffer.global_peak == 0.0
-        candidates = [[PitchCandidate{T}(0.0, 0.0)] for _ in 1:nframes]
-        return Pitch(
-            setup,
-            buffer.dt,
-            buffer.t1,
-            buffer.times,
-            zeros(nframes),
-            zeros(nframes),
-            zeros(nframes),
-            candidates
-        )
-    end
-
-    Threads.@threads for iframe in 1:nframes
-        # buffer.candidates[iframe], buffer.intensity[iframe] =
-            pitch_frame(setup, data, buffer, iframe)
-    end
-
-    # # the best path through the candidates
-    # pitch_path_finder!(
-    #     buffer.candidates,
-    #     buffer.intensity,
-    #     buffer.dt,
-    #     setup.silence_threshold,
-    #     setup.voicing_threshold,
-    #     setup.octave_cost,
-    #     setup.octave_jump_cost,
-    #     setup.voiced_unvoiced_cost,
-    #     setup.pitchrange[2]
-    # )
-
-    # @inbounds for i in 1:nframes
-    #     c = buffer.candidates[i][1]
-    #     buffer.frequency[i] = is_voiced_frequency(c.frequency, setup.pitchrange[2]) ? c.frequency : 0.0
-    #     buffer.strength[i] = c.strength
-    # end
-    # return Pitch(
-    #     setup,
-    #     buffer.dt,
-    #     buffer.t1,
-    #     buffer.times,
-    #     buffer.frequency,
-    #     buffer.strength,
-    #     buffer.intensity,
-    #     buffer.candidates
-    # )
-end
-
-# ---------------------------------------------------------------------------------------- #
-#                                     pitch analysis                                       #
-# ---------------------------------------------------------------------------------------- #
-# pitch_path_finder!(candidates, intensity, dt, ...): Praat's `Pitch_pathFinder`, the
-# Viterbi search for the cheapest path through the candidates; afterwards the candidate on
-# the path is swapped into the first place of each frame.
-function pitch_path_finder!(
-    candidates::Vector{Vector{PitchCandidate{T}}},
-    intensity::Vector{T},
-    dt::T,
-    silence_threshold::T,
-    voicing_threshold::T,
-    octave_cost::T,
-    octave_jump_cost::T,
-    voiced_unvoiced_cost::T,
-    pitch_hi::Int
-) where {T<:AbstractFloat}
-    nframes = length(candidates)
-    nframes == 0 && return candidates
-    max_candidates = maximum(length, candidates)
-    # the costs are defined for a time step of 10 ms
-    time_step_correction = 0.01 / dt
-    octave_jump_cost *= time_step_correction
-    voiced_unvoiced_cost *= time_step_correction
-    delta = zeros(max_candidates, nframes)
-    psi = zeros(Int, max_candidates, nframes)
-    # local scores: the voicing strength for the unvoiced candidate, the strength minus the
-    # octave cost for the voiced ones
-    @inbounds for iframe in 1:nframes
-        unvoiced_strength = silence_threshold ≤ 0 ? 0.0 :
-            2.0 - intensity[iframe] / (silence_threshold / (1.0 + voicing_threshold))
-        unvoiced_strength = voicing_threshold + max(0.0, unvoiced_strength)
-        for (icand, c) in enumerate(candidates[iframe])
-            voiceless = !is_voiced_frequency(c.frequency, pitch_hi)
-            delta[icand, iframe] = voiceless ? unvoiced_strength :
-                c.strength - octave_cost * log2(pitch_hi / c.frequency)
-        end
-    end
-    # forward pass: best predecessor of every candidate
-    @inbounds for iframe in 2:nframes
-        prev = candidates[iframe-1]
-        cur = candidates[iframe]
-        for icand2 in eachindex(cur)
-            f2 = cur[icand2].frequency
-            current_voiceless = !is_voiced_frequency(f2, pitch_hi)
-            best = -1e30
-            place = 0
-            for icand1 in eachindex(prev)
-                f1 = prev[icand1].frequency
-                previous_voiceless = !is_voiced_frequency(f1, pitch_hi)
-                transition_cost = if current_voiceless
-                    previous_voiceless ? 0.0 : voiced_unvoiced_cost
-                else
-                    previous_voiceless ? voiced_unvoiced_cost :
-                        octave_jump_cost * abs(log2(f1 / f2))
-                end
-                value = delta[icand1, iframe-1] - transition_cost + delta[icand2, iframe]
-                if value > best
-                    best = value
-                    place = icand1
-                end
-            end
-            delta[icand2, iframe] = best
-            psi[icand2, iframe] = place
-        end
-    end
-    # backtrack from the best end point
-    place = 1
-    best = delta[1, nframes]
-    @inbounds for icand in 2:length(candidates[nframes])
-        if delta[icand, nframes] > best
-            place = icand
-            best = delta[icand, nframes]
-        end
-    end
-    @inbounds for iframe in nframes:-1:1
-        c = candidates[iframe]
-        c[1], c[place] = c[place], c[1]
-        place = psi[place, iframe]
-    end
-    return candidates
-end
-
-# ---------------------------------------------------------------------------------------- #
-#                  candidate bookkeeping of the spectral pitch analyses                    #
-# ---------------------------------------------------------------------------------------- #
-# Translations of `dwtools/Pitch_extensions.cpp`, used by SHS and SPINET.
-# Pitch_Frame_addPitch: append a candidate, or replace the weakest voiced one when full.
-function frame_add_pitch!(c::Vector{PitchCandidate{T}}, f::T,
-                          strength::T, max_candidates::Int) where {T<:AbstractFloat}
-    if length(c) < max_candidates
-        push!(c, PitchCandidate(f, strength))
-        return c
-    end
-    pos = 0
-    weakest = 1e308
-    for i in 1:max_candidates
-        if c[i].strength < weakest && c[i].frequency > 0.0
-            weakest = c[i].strength
-            pos = i
-        end
-    end
-    strength < weakest && (pos = 0)
-    pos > 0 && (c[pos] = PitchCandidate(f, strength))
-    return c
-end
-
-# Pitch_Frame_getPitch: the strongest voiced candidate as (frequency, strength); the
-# strength is -1 when there is none.
-function frame_get_pitch(c::Vector{PitchCandidate{T}}) where {T<:AbstractFloat}
-    pos = 1
-    strength = -1.0
-    for i in eachindex(c)
-        if c[i].strength > strength && c[i].frequency > 0.0
-            strength = c[i].strength
-            pos = i
-        end
-    end
-    return c[pos].frequency, strength
-end
-
-# Pitch_Frame_resizeStrengths: scale the strengths so that the strongest becomes
-# `max_strength`, and move the winner (or the unvoiced candidate when `max_strength` is
-# below `unvoiced_criterion`) to the front.
-function frame_resize_strengths!(c::Vector{PitchCandidate{T}}, max_strength::T,
-                                 unvoiced_criterion::T) where {T<:AbstractFloat}
-    pos = 1
-    strongest = c[1].strength
-    for i in 2:length(c)
-        if c[i].strength > strongest
-            strongest = c[i].strength
-            pos = i
-        end
-    end
-    if strongest != 0
-        for i in eachindex(c)
-            c[i] = PitchCandidate(c[i].frequency,
-                                  c[i].strength * (max_strength / strongest))
-        end
-    end
-    if max_strength < unvoiced_criterion
-        for i in eachindex(c)
-            if c[i].frequency == 0
-                pos = i
-                break
-            end
-        end
-    end
-    pos != 1 && ((c[1], c[pos]) = (c[pos], c[1]))
-    return c
-end

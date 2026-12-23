@@ -35,7 +35,7 @@ end
     jitter(marks::AbstractVector{PeriodMarks}; kind=:local, period_range=(0.0001, 0.02),
            max_period_factor=1.3, min_pairs=3, pooled=false) -> Vector{Float64}
     jitter(m::PeriodMarks; kwargs...) -> Float64
-    jitter(data, pitch::PitchTrack; kind=:local, period_range, max_period_factor=1.3,
+    jitter(data, pitch::Pitch; kind=:local, period_range, max_period_factor=1.3,
            min_pairs=3, pooled=false, min_correlation=0.45, lag_range=(0.8, 1.2))
         -> Vector{Float64}
 
@@ -62,7 +62,7 @@ for `:local` and `:absolute`); stretches with fewer are left out, so the result 
 empty. With `pooled = true` the windows of all stretches are averaged together, as Praat
 measures a whole selection, and the result has one value (or none).
 
-The `PitchTrack` method computes the marks with `min_correlation` and `lag_range`
+The `Pitch` method computes the marks with `min_correlation` and `lag_range`
 (see [`period_marks`](@ref)) and takes `period_range` from the pitch range of the
 track, `(1 / fmax, 1 / fmin)`; the `PeriodMarks` methods default to Praat's period
 floor and ceiling, `(0.0001, 0.02)` s.
@@ -97,7 +97,7 @@ end
 
 function jitter(
     data::AbstractVector{<:Real},
-    pitch::PitchTrack;
+    pitch::Pitch;
     period_range::Tuple{Real,Real}=track_period_range(pitch),
     min_correlation::Real=0.45,
     lag_range::Tuple{Real,Real}=(0.8, 1.2),
@@ -107,5 +107,5 @@ function jitter(
     return jitter(marks; period_range, kwargs...)
 end
 
-jitter(audio::AudioFile, pitch::PitchTrack; kwargs...) =
+jitter(audio::AudioFile, pitch::Pitch; kwargs...) =
     jitter(get_data(audio), pitch; kwargs...)

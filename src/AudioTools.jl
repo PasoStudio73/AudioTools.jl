@@ -5,7 +5,7 @@ module AudioTools
 # ---------------------------------------------------------------------------------------- #
 using FFTW: MEASURE, plan_rfft, plan_brfft, plan_irfft, rFFTWPlan, ScaledPlan
 using DSP
-using LinearAlgebra: mul!, dot
+using LinearAlgebra: mul!, dot, LAPACK
 using Statistics: mean, std, median, quantile
 
 # codecs for the internal audio loader
@@ -146,35 +146,23 @@ export Chroma, ChromaFBank, chroma_fbank, hz_to_octs
 export Tonnetz, SpectralContrast, PolyFeatures
 include("features/chroma.jl")
 
-export AcHanning, AcGaussian, CcNormal, CcAccurate
-include("pitch/utils/types.jl")
-include("pitch/utils/buffer.jl")
-include("pitch/utils/signal.jl")
-include("pitch/utils/numerics.jl")
-
-export Pitch
-include("pitch/pitch.jl")
-include("pitch/utils/frames.jl")
-# include("praat/utils/pointprocess.jl")
-
 # export jitter, shimmer
 # include("praat/jitter.jl")
 # include("praat/shimmer.jl")
 
-export PitchTrack, Rapt, Pyin, Yin, Ncf, Hps, Lhs, Pef, Shs, Spinet, SpecPeak
+export Pitch, Rapt, Pyin, Yin, Ncf, Hps, Pef, Shs, Spinet, SpecPeak
 export get_f0, get_voiced, get_amp
-include("features/pitch.jl")
-include("features/common.jl")
-include("features/pitch/rapt.jl")
-include("features/pitch/pyin.jl")
-include("features/pitch/yin.jl")
-include("features/pitch/ncf.jl")
-include("features/pitch/hps.jl")
-include("features/pitch/lhs.jl")
-include("features/pitch/pef.jl")
-include("features/pitch/shs.jl")
-include("features/pitch/spinet.jl")
-include("features/pitch/specpeak.jl")
+include("pitch/pitch.jl")
+include("pitch/common.jl")
+include("pitch/algos/rapt.jl")
+include("pitch/algos/pyin.jl")
+include("pitch/algos/yin.jl")
+include("pitch/algos/ncf.jl")
+include("pitch/algos/hps.jl")
+include("pitch/algos/pef.jl")
+include("pitch/algos/shs.jl")
+include("pitch/algos/spinet.jl")
+include("pitch/algos/specpeak.jl")
 
 export speech_mask, syllables, rhythm
 include("features/rhythm.jl")

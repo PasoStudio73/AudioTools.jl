@@ -62,7 +62,7 @@ amp_marks(amp; sr=10000) = PeriodMarks(collect(1.0:100.0:1.0+100(length(amp)-1))
         prev = 0.0
         for σ in (0.02, 0.05, 0.1)
             y = synth_voice(sr, 120, 2.0; shim=σ, rng=Xoshiro(round(Int, 1000σ)))
-            p = PitchTrack(y, sr, Rapt; pitchrange=(60, 400))
+            p = Pitch(y, sr, Rapt; pitchrange=(60, 400))
             s = shimmer(y, p)
             @test s isa Vector{Float64} && length(s) == 1
             @test isapprox(only(s), PAIR_FACTOR * σ; rtol=0.15)
@@ -79,6 +79,6 @@ amp_marks(amp; sr=10000) = PeriodMarks(collect(1.0:100.0:1.0+100(length(amp)-1))
 
     @testset "silence" begin
         x = zeros(Float32, 16000)
-        @test isempty(shimmer(x, PitchTrack(x, 16000, Rapt)))
+        @test isempty(shimmer(x, Pitch(x, 16000, Rapt)))
     end
 end

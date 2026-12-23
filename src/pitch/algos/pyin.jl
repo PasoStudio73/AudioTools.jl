@@ -190,14 +190,14 @@ end
 #                                         pyin                                             #
 # ---------------------------------------------------------------------------------------- #
 """
-    pyin(data, sr; pitchrange=(50, 400), hop=0.01, winsize=2/pitchrange[1], kwargs...) -> PitchTrack
+    pyin(data, sr; pitchrange=(50, 400), hop=0.01, winsize=2/pitchrange[1], kwargs...) -> Pitch
 
 Estimate the f0 track of signal `data` sampled at `sr` Hz with pYIN (Mauch &
 Dixon 2014): YIN cumulative-mean-normalized difference with a Beta-distributed
 threshold prior gives per-frame pitch candidates and probabilities; an HMM with
 voiced and unvoiced states per pitch bin is decoded with Viterbi.
 
-Returns an [`PitchTrack`](@ref) with frame times, f0 in Hz (`NaN` when unvoiced),
+Returns an [`Pitch`](@ref) with frame times, f0 in Hz (`NaN` when unvoiced),
 the voiced flag and the per-frame voicing probability.
 
 # Keyword arguments

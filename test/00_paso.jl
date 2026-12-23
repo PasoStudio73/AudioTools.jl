@@ -14,7 +14,7 @@ audio = AudioTools.AudioFile(
     norm=true
 )
 
-pitch = PitchTrack(
+pitch = Pitch(
     audio,
     Hps;
     winsize,
@@ -25,7 +25,7 @@ pitch = PitchTrack(
 d32 = get_data(audio)
 data = Float64.(d32)
 
-@btime PitchTrack(audio, Ncf; winsize, winstep, pitchrange=(40, 450))
+@btime Pitch(audio, Ncf; winsize, winstep, pitchrange=(40, 450))
 # 7.460 ms (43 allocations: 2.52 MiB)
 
 new_pitch = Pitch(data, sr)

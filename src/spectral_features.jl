@@ -82,7 +82,7 @@ function spectral_features(
     end
 
     pitch = if (audiosetup.use_pitch || audiosetup.use_statistics)
-        PitchTrack(
+        Pitch(
             data, sr,
             get_pitch_algo(audiosetup);
             winsize,
@@ -96,7 +96,12 @@ function spectral_features(
         voiced = get_voiced(pitch)
         f0 = get_f0(pitch)[voiced]
         strength = get_voicing(pitch)[voiced]
-        isempty(f0) && (f0 = zeros(T, 1))
+        # no voiced frame: aggregate two zeros for both, so that every aggregation (std
+        # included, NaN on a single value) gives 0
+        if isempty(f0)
+            f0 = zeros(T, 2)
+            strength = zeros(T, 2)
+        end
 
         f0_aggr = mapreduce(vcat, aggregations) do agg
             agg(f0)

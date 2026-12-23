@@ -6,7 +6,7 @@
 #                                           hnr                                            #
 # ---------------------------------------------------------------------------------------- #
 """
-    hnr(data::Vector{T}, p::PitchTrack{T}; periods=4.5) -> Vector{T}
+    hnr(data::Vector{T}, p::Pitch{T}; periods=4.5) -> Vector{T}
 
 Harmonics-to-noise ratio in dB of every frame of `p`, `NaN` on unvoiced frames.
 
@@ -20,7 +20,7 @@ parabolic interpolation) gives `HNR = 10 log10(r / (1 - r))`, with `r` clamped t
 The pitch is taken from `p`, not searched again, so the HNR follows the voicing
 decisions and octave choices of the tracker.
 """
-function hnr(data::Vector{T}, p::PitchTrack{T}; periods::Real=4.5) where {T<:AbstractFloat}
+function hnr(data::Vector{T}, p::Pitch{T}; periods::Real=4.5) where {T<:AbstractFloat}
     periods > 2 || throw(ArgumentError("periods must be > 2, got $periods"))
     # p.setup is abstractly typed: read the scalars once, with concrete types, so the
     # frame loop below (a separate function) is fully type stable

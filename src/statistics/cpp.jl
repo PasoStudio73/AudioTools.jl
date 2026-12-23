@@ -125,7 +125,7 @@ end
     cpp(stft::Stft; kwargs...) -> Vector
     cpp(data::Vector, sr::Int; winsize, winstep=round(Int, 0.01sr), nfft, kwargs...) -> Vector
     cpp(audio::AudioFile; kwargs...) -> Vector
-    cpp(data::Vector{T}, pitch::PitchTrack{T}; winsize, nfft, voiced_only=true,
+    cpp(data::Vector{T}, pitch::Pitch{T}; winsize, nfft, voiced_only=true,
         kwargs...) -> Vector{T}
 
 Cepstral peak prominence in dB (Hillenbrand et al. 1994) of every frame: how far the
@@ -153,7 +153,7 @@ The other methods compute the spectrogram first:
 * `data, sr` and `AudioFile`: a Hann-windowed `Stft` of `winsize` samples (default:
   three periods of `pitchrange[1]`), hop `winstep`, `nfft = nextpow(2, winsize)`;
 * `data, pitch`: one frame of `winsize` samples (default: three periods of the lowest
-  f0 of the track), Hann-windowed and centred on every frame of the [`PitchTrack`](@ref)
+  f0 of the track), Hann-windowed and centred on every frame of the [`Pitch`](@ref)
   (sample `1 + (k - 1) * winstep`, zeros outside the signal), with `pitchrange` from the
   track; one value per frame of `pitch`, `NaN` on unvoiced frames when `voiced_only`.
 
@@ -215,7 +215,7 @@ cpp(audio::AudioFile; kwargs...) = cpp(get_data(audio), get_sr(audio); kwargs...
 
 function cpp(
     data::Vector{T},
-    p::PitchTrack{T};
+    p::Pitch{T};
     pitchrange::Tuple{Real,Real}=p.setup.pitchrange,
     winsize::Int=_cpp_window(p.setup.sr, pitchrange[1]),
     nfft::Int=nextpow(2, winsize),

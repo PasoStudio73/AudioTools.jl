@@ -23,7 +23,7 @@ inner_frames(n, winstep, window) =
         if (k - 1) * winstep - window ÷ 2 ≥ 0 && (k - 1) * winstep + window - window ÷ 2 ≤ n]
 
 # invariants every pitch track must satisfy
-function check_track(p::PitchTrack{T}, ::Type{S}) where {T,S}
+function check_track(p::Pitch{T}, ::Type{S}) where {T,S}
     @test p.voiced == .!isnan.(p.f0)
     @test all(v -> zero(T) ≤ v ≤ one(T), p.voicing)
     @test length(p.voiced) == length(p.voicing) == length(p.f0)

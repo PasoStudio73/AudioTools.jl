@@ -159,7 +159,7 @@ end
 #                                          pef                                             #
 # ---------------------------------------------------------------------------------------- #
 """
-    PitchTrack(x::Vector{T}, sr::Int, Pef; kwargs...) -> PitchTrack{T}
+    Pitch(x::Vector{T}, sr::Int, Pef; kwargs...) -> Pitch{T}
 
 Pitch estimation filter (Gonzalez & Brookes 2011; MATLAB and audioFlux `PEF`).
 The power spectrum of each frame (multiplied by `wintype`, FFT of twice its

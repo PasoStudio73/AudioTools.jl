@@ -20,7 +20,7 @@ include("synth.jl")
     a = synth_voice(sr, 120, 1.0; jit=0.01, shim=0.05, rng=Xoshiro(1))
     b = synth_voice(sr, 140, 1.0; jit=0.02, shim=0.10, rng=Xoshiro(2))
     y = [a; zeros(Float32, sr ÷ 2); b]
-    p = PitchTrack(y, sr, Rapt; pitchrange=(60, 400))
+    p = Pitch(y, sr, Rapt; pitchrange=(60, 400))
 
     @testset "summary of the per-stretch measures" begin
         v = voice_quality(y, p)
@@ -70,14 +70,14 @@ include("synth.jl")
 
     @testset "not-measured sentinels" begin
         x = zeros(Float32, sr)
-        px = PitchTrack(x, sr, Rapt)
+        px = Pitch(x, sr, Rapt)
         @test voice_quality(x, px) == [-1, -1, -1, -1, -50, -1, 0, -1]
         @test voice_quality(x, px; hnr_not_measured=-100, cpp_not_measured=-2,
             not_measured=NaN)[[5, 7]] == [-100, -2]
         # too few periods: jitter and shimmer are not measured, the rest is
         short = synth_voice(sr, 120, 1.0)
         short[[1:7000; 7400:sr]] .= 0
-        ps = PitchTrack(short, sr, Rapt; pitchrange=(60, 400))
+        ps = Pitch(short, sr, Rapt; pitchrange=(60, 400))
         vs = voice_quality(short, ps)
         @test vs[1:4] == fill(-1.0, 4)
         @test all(isfinite, vs)
