@@ -1,56 +1,59 @@
 # ---------------------------------------------------------------------------------------- #
 #                                       pitch frames                                       #
 # ---------------------------------------------------------------------------------------- #
-# pitch_frame(x, buffer, t, fp, y, imax) -> (candidates, intensity): Praat's
+# pitch_frame(data, buffer, t, fp, y, imax) -> (candidates, intensity): Praat's
 # `Sound_into_PitchFrame`, the candidates of the frame centred at `t` (the unvoiced one
 # first) and its relative local peak.
 function pitch_frame(
     setup::PitchSetup{T,M},
-    x::Vector{T},
+    data::Vector{T},
     buffer::PitchBuffer{T,M,S},
+    frame_buffer::FrameBuffer,
     iframe::Int
 ) where {T,M<:AbstractPitchMethod,S}
     sr = setup.sr
-    nx = buffer.nx
+    n = buffer.n
     halfnsamp_window = buffer.nsamp_window ÷ 2
     halfnsamp_period = buffer.nsamp_period ÷ 2 + 1
     t = buffer.times[iframe]
     y = buffer.y
     imax = buffer.imax
-
     brent_ixmax = buffer.brent_ixmax
     nsamp_window = buffer.nsamp_window
+
     left_sample = x_to_low_index(buffer, t)
     right_sample = left_sample + 1
 
     # local mean, over one longest period to both sides
+    local_mean = zero(T)
     s0 = max(1, right_sample - buffer.nsamp_period)
-    s1 = min(nx, left_sample + buffer.nsamp_period)
-    local_mean = 0.0
+    s1 = min(n, left_sample + buffer.nsamp_period)
     @inbounds for i in s0:s1
-        local_mean += x[i]
+        local_mean += data[i]
     end
     local_mean /= 2 * buffer.nsamp_period
 
     # the frame, mean-subtracted (and windowed for the ac methods)
-    frame = fill_frame!(buffer, x, right_sample - halfnsamp_window, local_mean,
-                        nsamp_window)
+    frame = fill_frame!(
+        buffer, data, right_sample - halfnsamp_window, local_mean, nsamp_window
+    )
 
     # local peak, over half a longest period to both sides
-    local_peak = 0.0
-    
+    local_peak = zero(T)
     j0 = max(1, halfnsamp_window + 1 - halfnsamp_period)
     j1 = min(nsamp_window, halfnsamp_window + halfnsamp_period)
     @inbounds for j in j0:j1
         local_peak = max(local_peak, abs(frame[j]))
     end
-    intensity = local_peak > buffer.global_peak ? 1.0 : local_peak / buffer.global_peak
+    intensity = local_peak > buffer.global_peak ? one(T) : local_peak / buffer.global_peak
 
     # the unvoiced candidate; the list is the frame's output, so it is allocated per frame
-    candidates = [PitchCandidate(0.0, 0.0)]
-    local_peak == 0.0 && return candidates, intensity
+    local_peak == 0.0 && return [PitchCandidate{T}(0, 0)], intensity
 
-    correlate!(setup, y, x, buffer, t, local_mean)
+    correlate!(setup, y, data, buffer, t, local_mean)
+
+    # this frame's candidates, the unvoiced one first; part of the output, so one per frame
+    candidates = sizehint!([PitchCandidate{T}(0, 0)], setup.max_candidates)
 
     # the strongest maxima of the correlation become candidates
     imax[1] = 0
@@ -103,4 +106,48 @@ function pitch_frame(
         candidates[i] = PitchCandidate(sr / xmid, ymid)
     end
     return candidates, intensity
+end
+
+# ---------------------------------------------------------------------------------------- #
+#                                       fill buffer                                        #
+# ---------------------------------------------------------------------------------------- #
+# Copy the frame centred at `right_sample` into the buffer, minus the local mean; the
+# autocorrelation methods also apply the window and zero-pad to the FFT length.
+function fill_frame!(
+    buffer::PitchBuffer{T,M},
+    data::Vector{T},
+    start_sample::Int,
+    local_mean::T,
+    nsamp_window::Int
+) where {T<:AbstractFloat,M<:Union{AcHanning,AcGaussian}}
+    frame = buffer.frame
+    n = buffer.n
+
+    @inbounds for j in 1:nsamp_window
+        i = start_sample + j - 1
+        frame[j] = (1 ≤ i ≤ n ? data[i] - local_mean : zero(T)) * buffer.window[j]
+    end
+    @inbounds for j in nsamp_window+1:length(frame)
+        frame[j] = zero(T)
+    end
+
+    return frame
+end
+
+function fill_frame!(
+    buffer::PitchBuffer{T,M},
+    data::Vector{T},
+    start_sample::Int,
+    local_mean::T,
+    nsamp_window::Int
+) where {T<:AbstractFloat,M<:Union{CcNormal,CcAccurate}}
+    frame = buffer.frame
+    n = buffer.n
+
+    @inbounds for j in 1:nsamp_window
+        i = start_sample + j - 1
+        frame[j] = 1 ≤ i ≤ n ? data[i] - local_mean : 0.0
+    end
+
+    return frame
 end

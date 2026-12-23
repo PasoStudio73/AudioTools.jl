@@ -88,6 +88,21 @@ end
 get_method(::PitchSetup{T,M}) where {T,M<:AbstractPitchMethod} = M
 
 # ---------------------------------------------------------------------------------------- #
+#                                      frame buffer                                        #
+# ---------------------------------------------------------------------------------------- #
+struct FrameBuffer
+    sample::Vector{Int}
+    s::Vector{Int}
+
+    function FrameBuffer()
+        new(
+            Vector{Int}(undef, 2),
+            Vector{Int}(undef, 2),
+        )
+    end
+end
+
+# ---------------------------------------------------------------------------------------- #
 #                                          pitch                                           #
 # ---------------------------------------------------------------------------------------- #
 """
@@ -221,17 +236,11 @@ function pitch_track(
     data::Vector{T}
 ) where {T<:AbstractFloat}
     buffer = PitchBuffer(setup, data)
-    pitch_low = get_low(setup.pitchrange)
-
-    # # the automatic time step uses the nominal window, before the Gaussian doubling
-    # dt = setup.time_step > 0 ? setup.time_step : setup.periods_per_window / pitch_low / 4.0
-
-    # nframes, t1 = short_term_analysis(buffer, dt)
-    # times = frame_times(nframes, dt, t1)
+    frame_buffer = FrameBuffer()
     nframes = buffer.nframes
 
     if buffer.global_peak == 0.0
-        candidates = [[PitchCandidate(0.0, 0.0)] for _ in 1:nframes]
+        candidates = [[PitchCandidate{T}(0.0, 0.0)] for _ in 1:nframes]
         return Pitch(
             setup,
             buffer.dt,
@@ -240,13 +249,13 @@ function pitch_track(
             zeros(nframes),
             zeros(nframes),
             zeros(nframes),
-            buffer.candidates
+            candidates
         )
     end
 
     for iframe in 1:nframes
         buffer.candidates[iframe], buffer.intensity[iframe] =
-            pitch_frame(setup, data, buffer, iframe)
+            pitch_frame(setup, data, buffer, frame_buffer, iframe)
     end
 
     # the best path through the candidates

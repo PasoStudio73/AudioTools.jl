@@ -23,7 +23,7 @@ struct PitchBuffer{
     S<:AbstractSetup{T}
 } <: AbstractBuffer{T}
     sr::Int
-    nx::Int
+    n::Int
     nsamp_window::Int
     nsamp_period::Int
     nframes::Int
@@ -184,43 +184,6 @@ end
 @inline frame_times(n::Int, dt::T, t1::T) where {T<:AbstractFloat} =
     [t1 + (i - 1) * dt for i in 1:n]
 
-# ---------------------------------------------------------------------------------------- #
-#                                       fill buffer                                        #
-# ---------------------------------------------------------------------------------------- #
-# Copy the frame centred at `right_sample` into the buffer, minus the local mean; the
-# autocorrelation methods also apply the window and zero-pad to the FFT length.
-function fill_frame!(
-    buffer::PitchBuffer{T,M},
-    data::Vector{T},
-    start_sample::Int,
-    local_mean::T,
-    nsamp_window::Int
-) where {T<:AbstractFloat,M<:Union{AcHanning,AcGaussian}}
-    frame = buffer.frame
-    n = length(data)
-
-    @inbounds for j in 1:nsamp_window
-        i = start_sample + j - 1
-        frame[j] = (1 ≤ i ≤ n ? data[i] - local_mean : zero(T)) * buffer.window[j]
-    end
-    @inbounds for j in nsamp_window+1:length(frame)
-        frame[j] = zero(T)
-    end
-
-    return frame
-end
-
-function fill_frame!(buffer::PitchBuffer{T,M}, x::Vector{T}, start_sample::Int,
-                     local_mean::Float64, nsamp_window::Int) where {T<:AbstractFloat,M<:Union{CcNormal,CcAccurate}}
-    frame = buffer.frame
-    nx = length(x)
-    @inbounds for j in 1:nsamp_window
-        i = start_sample + j - 1
-        frame[j] = 1 ≤ i ≤ nx ? x[i] - local_mean : 0.0
-    end
-    return frame
-end
-
 #     periods_per_window::Float64
 #     dt_window::Float64
 #     nsamp_window::Int
@@ -257,7 +220,7 @@ end
 # the indices of the samples whose centres lie in `[xmin, xmax]`, clipped to the axis.
 # @inline function window_samples(a::PitchBuffer{T,S}, xmax) where {T,S}
 #     imin = max(1, x_to_high_index(a, 0.0))
-#     imax = min(a.nx, x_to_low_index(a, xmax))
+#     imax = min(a.n, x_to_low_index(a, xmax))
 #     return imin, imax, imax - imin + 1
 # end
 
@@ -277,7 +240,7 @@ end
 #     interpolate::Bool
 # ) where {T,S}
 #     (x < 0 || x > a.xmax) && return T(NaN)
-#     n = a.nx
+#     n = a.n
 #     if !interpolate
 #         i = x_to_nearest_index(a, x)
 #         return 1 ≤ i ≤ n ? values[i] : T(NaN)
@@ -321,9 +284,9 @@ end
 #     xmax ≤ xmin && return total, range
 #     rimin = x_to_index(a, xmin)
 #     rimax = x_to_index(a, xmax)
-#     (rimax ≥ 0.5 && rimin < a.nx + 0.5) || return total, range
+#     (rimax ≥ 0.5 && rimin < a.n + 0.5) || return total, range
 #     imin = rimin < 0.5 ? 0 : round_tie_up(rimin)
-#     imax = rimax ≥ a.nx + 0.5 ? a.nx + 1 : round_tie_up(rimax)
+#     imax = rimax ≥ a.n + 0.5 ? a.n + 1 : round_tie_up(rimax)
 #     # samples fully inside the window
 #     for i in imin+1:imax-1
 #         v = value(i)
@@ -349,7 +312,7 @@ end
 #                 total += phase * v
 #             end
 #         end
-#         if imax ≤ a.nx
+#         if imax ≤ a.n
 #             v = value(imax)
 #             if !isnan(v)
 #                 phase = T(rimax - imax + 0.5)
@@ -366,17 +329,17 @@ end
 # within half a cell of the edge, NaN beyond.
 # function matrix_value_at(z::AbstractMatrix{T}, x1::Real, dx::Real, y1::Real, dy::Real,
 #                          x::Real, y::Real) where {T<:AbstractFloat}
-#     ny, nx = size(z)
+#     ny, n = size(z)
 #     row_real = (y - y1) / dy + 1.0
 #     col_real = (x - x1) / dx + 1.0
 #     (row_real < 0.5 || row_real > ny + 0.5) && return T(NaN)
-#     (col_real < 0.5 || col_real > nx + 0.5) && return T(NaN)
+#     (col_real < 0.5 || col_real > n + 0.5) && return T(NaN)
 #     bottom = floor(Int, row_real)
 #     left = floor(Int, col_real)
 #     drow = T(row_real - bottom)
 #     dcol = T(col_real - left)
 #     top = min(bottom + 1, ny)
-#     right = min(left + 1, nx)
+#     right = min(left + 1, n)
 #     bottom = max(bottom, 1)
 #     left = max(left, 1)
 #     return (1 - drow) * (1 - dcol) * z[bottom, left] + drow * (1 - dcol) * z[top, left] +

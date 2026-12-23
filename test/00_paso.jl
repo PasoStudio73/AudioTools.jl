@@ -46,6 +46,7 @@ new_pitch = Pitch(data, sr)
 # 70.022 ms (8031 allocations: 1.45 MiB)
 # 68.891 ms (8046 allocations: 1.45 MiB)
 # 67.788 ms (8050 allocations: 1.46 MiB)
+# 68.338 ms (6540 allocations: 1.39 MiB)
 
 # Pitch{AcHanning,Float64}
 #   Frames:      2155
