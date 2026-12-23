@@ -185,42 +185,38 @@ function spectral_features(
         # voice quality: jitter, shimmer and hnr on the voiced part of the pitch track,
         # cpp on the speech (VAD) frames of the stft
         # vq = voice_quality(data, pitch, get_spec(stft))
+        # Praat's jitter and shimmer: one value per kind over the whole file, on Praat's
+        # glottal pulses (computed once); NaN (too few periods) becomes `not_measured`
         jkinds, skinds = _kinds(get_jitter(audiosetup)), _kinds(get_shimmer(audiosetup))
-        marks = period_marks(
-            data,
-            pitch;
-            min_correlation=get_min_correlation(audiosetup),
-            lag_range=get_lag_range(audiosetup)
-        )
+        pulses = praat_pulses(data, pitch)
         period_range = get_period_range(audiosetup)
-        all(iszero.(period_range)) && (period_range = track_period_range(pitch))
+        all(iszero.(period_range)) && (period_range = praat_period_range(pitch))
 
         vq = Float64[]
         max_period_factor = get_max_period_factor(audiosetup)
-        min_pairs = get_min_pairs(audiosetup)
-        not_measured = get_not_measured(audiosetup)
+        not_measured = Float64(get_not_measured(audiosetup))
+        measured(v) = isnan(v) ? not_measured : v
         for k in jkinds
-            v = AudioTools.jitter(
-                marks;
-                kind=k,
-                period_range,
-                max_period_factor,
-                min_pairs
-            )
-            push!(vq, _med_iqr(v, not_measured, not_measured)...)
+            v = jitter_praat(pulses; kind=k, period_range, max_period_factor)
+            push!(vq, measured(v))
         end
 
         for k in skinds
-            v = AudioTools.shimmer(
-                marks;
+            v = shimmer_praat(
+                data,
+                sr,
+                pulses;
                 kind=k,
                 period_range,
                 max_period_factor,
-                max_amplitude_factor=get_max_amplitude_factor(audiosetup),
-                min_pairs
+                max_amplitude_factor=get_max_amplitude_factor(audiosetup)
             )
-            push!(vq, _med_iqr(v, not_measured, not_measured)...)
+            push!(vq, measured(v))
         end
+
+        # Praat's voice breaks: their number and degree (fraction of the file's duration)
+        # vb = breaks_praat(pulses, length(data) / sr; pitch_floor=pitch.setup.pitchrange[1])
+        # push!(vq, vb.count, measured(vb.degree))
 
         # h = filter(isfinite, hnr(data, pitch; periods=get_hnr_periods(audiosetup)))
         # push!(vq, _med_iqr(h, get_hnr_not_measured(audiosetup), not_measured)...)

@@ -313,8 +313,18 @@ end
 
 @inline get_formant_names(f::FeatureSetup) = String["f$i" for i in 1:f.nformants]
 
-@inline get_voice_quality_names(f::FeatureSetup) =
-    voice_quality_names(; jitter=f.jitter, shimmer=f.shimmer)
+# one column per jitter and shimmer kind (Praat's measures, one value per file): `jitter`,
+# `shimmer` for the `:local` kinds, `jitter_<kind>`, `shimmer_<kind>` for the others; then
+# Praat's voice breaks, `voice_breaks` (number) and `degree_voice_breaks` (fraction)
+function get_voice_quality_names(f::FeatureSetup)
+    jk, sk = _kinds(f.jitter), _kinds(f.shimmer)
+    foreach(_jitter_spec, jk)
+    foreach(_shimmer_spec, sk)
+    return vcat(String[_vq_stem("jitter", k) for k in jk],
+        String[_vq_stem("shimmer", k) for k in sk],
+        # ["voice_breaks", "degree_voice_breaks"]
+    )
+end
 
 # ---------------------------------------------------------------------------------------- #
 #                                        base show                                        #

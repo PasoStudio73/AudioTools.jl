@@ -178,6 +178,11 @@ export jitter, JITTER_KINDS
 include("statistics/jitter.jl")
 export shimmer, SHIMMER_KINDS
 include("statistics/shimmer.jl")
+export praat_pulses, jitter_praat, shimmer_praat, breaks_praat
+include("statistics/praat_pulses.jl")
+include("statistics/jitter_praat.jl")
+include("statistics/shimmer_praat.jl")
+include("statistics/breaks_praat.jl")
 export cpp
 include("statistics/cpp.jl")
 export voice_quality, voice_quality_names, VOICE_QUALITY_NAMES
