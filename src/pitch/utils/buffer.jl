@@ -20,7 +20,9 @@ end
 struct PitchBuffer{
     T<:AbstractFloat,
     M<:AbstractPitchMethod,
-    S<:AbstractSetup{T}
+    S<:AbstractSetup{T},
+    PF<:rFFTWPlan{T},
+    PB<:rFFTWPlan{Complex{T}}
 } <: AbstractBuffer{T}
     sr::Int
     n::Int
@@ -37,8 +39,8 @@ struct PitchBuffer{
     window_r::Vector{T}
     spectrum::Vector{Complex{T}}
     ac::Vector{T}
-    forward::rFFTWPlan{T}
-    backward::rFFTWPlan{Complex{T}}
+    forward::PF
+    backward::PB
     y::Vector{T}
     imax::Vector{Int}
     dt::T
@@ -81,28 +83,28 @@ struct PitchBuffer{
         
         set = buffer_setup(T, method, nsamp_window)
 
-        # new{T,method,S}(
-        #     sr,
-        #     n,
-        #     nsamp_window,
-        #     nsamp_period,
-        #     nframes,
-        #     framing,
-        #     dt_window,
-        #     brent_ixmax,
-        #     global_peak,
-        #     maximum_lag,
-        #     set...,
-        #     zeros(T, 2 * brent_ixmax + 1),
-        #     zeros(Int, setup.max_candidates),
-        #     dt,
-        #     t1,
-        #     times,
-        #     Vector{T}(undef, nframes),
-        #     Vector{T}(undef, nframes),
-        #     Vector{T}(undef, nframes),
-        #     Vector{Vector{PitchCandidate{T}}}(undef, nframes)
-        # )
+        new{T,method,S,typeof(set[6]),typeof(set[7])}(
+            sr,
+            n,
+            nsamp_window,
+            nsamp_period,
+            nframes,
+            framing,
+            dt_window,
+            brent_ixmax,
+            global_peak,
+            maximum_lag,
+            set...,
+            zeros(T, 2 * brent_ixmax + 1),
+            zeros(Int, setup.max_candidates),
+            dt,
+            t1,
+            times,
+            Vector{T}(undef, nframes),
+            Vector{T}(undef, nframes),
+            Vector{T}(undef, nframes),
+            Vector{Vector{PitchCandidate{T}}}(undef, nframes)
+        )
     end
 end
 
@@ -127,7 +129,7 @@ function buffer_setup(
     frame[1:nsamp_window] .= window
     mul!(spectrum, forward, frame)
 
-    @inbounds for i in eachindex(spectrum)
+    @inbounds @fastmath @simd for i in eachindex(spectrum)
         spectrum[i] = abs2(spectrum[i])
     end
 

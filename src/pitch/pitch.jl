@@ -235,22 +235,21 @@ function pitch_track(
     data::Vector{T}
 ) where {T<:AbstractFloat}
     buffer = PitchBuffer(setup, data)
-    # frame_buffer = FrameBuffer()
-    # nframes = buffer.nframes
+    nframes = buffer.nframes
 
-    # if buffer.global_peak == 0.0
-    #     candidates = [[PitchCandidate{T}(0.0, 0.0)] for _ in 1:nframes]
-    #     return Pitch(
-    #         setup,
-    #         buffer.dt,
-    #         buffer.t1,
-    #         buffer.times,
-    #         zeros(nframes),
-    #         zeros(nframes),
-    #         zeros(nframes),
-    #         candidates
-    #     )
-    # end
+    if buffer.global_peak == 0.0
+        candidates = [[PitchCandidate{T}(0.0, 0.0)] for _ in 1:nframes]
+        return Pitch(
+            setup,
+            buffer.dt,
+            buffer.t1,
+            buffer.times,
+            zeros(nframes),
+            zeros(nframes),
+            zeros(nframes),
+            candidates
+        )
+    end
 
     # for iframe in 1:nframes
     #     buffer.candidates[iframe], buffer.intensity[iframe] =

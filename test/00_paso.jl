@@ -77,4 +77,9 @@ win = AudioTools.hanning_window(Float64, 10)
 # 78.735 μs (2 allocations: 16.91 KiB) mean_data
 # 264.661 μs (2 allocations: 16.91 KiB) global_peak
 # 76.237 μs (2 allocations: 16.91 KiB) @inbounds @fastmath @simd
-# 127.680 μs (30 allocations: 100.62 KiB) buffer_setup
+# 127.680 μs (30 allocations: 100.62 KiB) buffer_setup OK
+# 78.303 μs (30 allocations: 63.93 KiB) float32
+# 172.814 μs (30 allocations: 164.66 KiB) acgaussian
+# 85.049 μs (26 allocations: 54.70 KiB) ccnormal
+# 84.752 μs (26 allocations: 54.70 KiB) ccaccurate
+# 203.035 μs (49 allocations: 178.27 KiB) PitchBuffer @code_typewarn pass
