@@ -26,12 +26,12 @@ datasets = Dict(
     # "male" => ["Crema-D", "EmoDB", "Ravdess"] # 0.788
     # "female" => ["Crema-D", "EmoDB", "Tess"], # 0.827
     # "male" => ["Crema-D", "EmoDB", "Savee"] # 0.821
-    "female" => ["EmoDB", "Ravdess", "Tess"], # 0.858
+    "female" => ["EmoDB", "Ravdess", "Tess"], # 0.859
     "male" => ["EmoDB", "Ravdess", "Savee"] # 0.887
     # "female" => ["Crema-D", "Ravdess", "Tess"], # 0.771
     # "male" => ["Crema-D", "Ravdess", "Savee"] # 0.749
-    # "female" => ["EmoDB", "Ravdess"],
-    # "male" => ["EmoDB", "Ravdess"]
+    # "female" => ["EmoDB", "Ravdess"], # debug only
+    # "male" => ["EmoDB", "Ravdess"] # debug only
 )
 classes = ["positive", "negative"]
 gender = ["female", "male"]
@@ -52,7 +52,7 @@ rf_setup = RandomForestSetup(
     min_samples_split=2, # chosen experimentally; 20 for a single tree
     min_purity_increase=0.01,
     # random forest related
-    ntrees=60,
+    ntrees=45,
     bootstrap=0.7,
     max_features=Frac(0.5),
     balance_weights=SubSamples,
@@ -91,8 +91,6 @@ audio_setup = FeatureSetup(
         AudioTools.Spread,
         AudioTools.Loudness
     ],
-    # delta_spectrals=[AudioTools.Loudness], # descriptors of spectrals with deltas
-    # spectral_deltas=2, # delta and delta-delta, over delta_length (default 9) frames
     # linear prediction
     use_lpc=false,
     lpc_order=14,
@@ -124,22 +122,15 @@ audio_setup = FeatureSetup(
     resolution=Float64
 )
 
-# spectrogram=[AudioTools.MelSpec, AudioTools.BarkSpec, AudioTools.ErbSpec]
-# cepstrum=[AudioTools.Mfcc, AudioTools.Gtcc]
 # spectrogram: `MelSpec`, `BarkSpec`, `ErbSpec`, `Cochleagram`
 # cepstrum:   `Mfcc` (any spectrogram), `Gtcc` (only with `ErbSpec`)
-
-# spectrals=[
-#     AudioTools.BandwidthSpec, AudioTools.Centroid, AudioTools.Crest,
-#     AudioTools.Decrease, AudioTools.Entropy, AudioTools.Flatness,
-#     AudioTools.Flux, AudioTools.Kurtosis, AudioTools.Rolloff,
-#     AudioTools.Skewness, AudioTools.Slope, AudioTools.Spread, AudioTools.Loudness
-# ],
-
-# pitch_algo: `Rapt`, `Yin`, `Ncf`, `Pef`, `SpecPeak`
+# pitch_algo: `Rapt`, `Yin`, `Ncf`, `Pef`, `SpecPeak`, `Shs`, `Spinet`
 
 aggregations = [median, minimum, maximum]
 
+# ---------------------------------------------------------------------------------------- #
+#                                        names                                             #
+# ---------------------------------------------------------------------------------------- #
 cepstrum_names = audio_setup.use_spectrogram ? get_cepstrum_names(audio_setup) : String[]
 spectral_names = audio_setup.use_spectrals ? get_spectral_names(audio_setup) : String[]
 lpc_names = audio_setup.use_lpc ? get_lpc_names(audio_setup) : String[]
@@ -214,42 +205,6 @@ function speech_acquisition(
     BLAS.set_num_threads(nb)
 
     return Xaudio
-end
-
-# ---------------------------------------------------------------------------------------- #
-#                                        results                                           #
-# ---------------------------------------------------------------------------------------- #
-function print_results(gender, target, positive, classes, file, train_idxs, test_idxs,
-    ytrain, ytest, ypred)
-    accuracy = mean(ypred .== ytest)
-    # recall of each class: the share of its test segments that were classified correctly
-    recalls = [mean(ypred[ytest .== c] .== c) for c in classes]
-    # mean of the recalls: unlike accuracy, not inflated by the larger class
-    balanced_accuracy = mean(recalls)
-    # precision of the positive class: of the segments predicted positive, the share that
-    # really are; 1 - precision is the false positive rate among the firings
-    fired = ypred .== positive
-    precision = any(fired) ? mean(ytest[fired] .== positive) : NaN
-
-    println("\n==== $gender, $target ====")
-    println("train: $(length(ytrain)) segments, $(length(unique(file[train_idxs]))) ",
-        "speakers; test: $(length(ytest)) segments, ",
-        "$(length(unique(file[test_idxs]))) speakers")
-    println("accuracy:          ", round(accuracy; digits=4))
-    println("balanced accuracy: ", round(balanced_accuracy; digits=4))
-    for (c, r) in zip(classes, recalls)
-        println("  recall ", rpad(c, 8), round(r; digits=4))
-    end
-    println("precision $positive:  ", round(precision; digits=4),
-        " ($(count(fired)) segments predicted $positive)")
-
-    # rows: true class, columns: predicted class
-    confusion = [count((ytest .== t) .& (ypred .== p)) for t in classes, p in classes]
-    println("\nconfusion matrix (rows = true, columns = predicted)")
-    println(rpad("", 10), join(rpad.(classes, 10)))
-    for (i, t) in enumerate(classes)
-        println(rpad(t, 10), join(rpad.(string.(confusion[i, :]), 10)))
-    end
 end
 
 # ---------------------------------------------------------------------------------------- #
