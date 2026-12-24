@@ -90,3 +90,32 @@ end
         [median])))
     @test g["ltas_4000_8000"] == -1 && g["ltas_2000_4000"] != -1
 end
+
+@testset "LTAS regression slopes from 25 Hz bands" begin
+    sr = 16000
+    fs = FeatureSetup(sr; use_spectrogram=false, use_spectrals=false, use_pitch=false,
+        use_statistics=true, winsize=1024, winstep=512, pitchrange=(75, 500))
+    names = get_voice_quality_names(fs)
+    # noise falling 6 dB per octave above 0.25 kHz (one-pole lowpass at 250 Hz)
+    e = randn(MersenneTwister(4), 4sr)
+    x = similar(e)
+    b = exp(-2π * 250 / sr)
+    x[1] = e[1]
+    for i in 2:length(x)
+        x[i] = b * x[i-1] + (1 - b) * e[i]
+    end
+    x = Float32.(x ./ maximum(abs, x) .* 0.5)
+    v = Dict(zip(names, spectral_features(AudioFile(x, sr), fs, [median])))
+    # the fit of the same line: 20 log10 of |H| = 1 / sqrt(1 + (f / 250)²)
+    f = collect(512.5:25.0:1487.5)
+    y = -10 .* log10.(1 .+ (f ./ 250) .^ 2)
+    slope = sum((f ./ 1000 .- mean(f) / 1000) .* (y .- mean(y))) /
+        sum(abs2, f ./ 1000 .- mean(f) / 1000)
+    @test isapprox(v["ltas_slope_500_1500"], slope; atol=1.5)
+    @test v["ltas_slope_0_500"] < 0
+    # too short for 25 Hz bands (32 ms at 16 kHz): not measured
+    fs256 = FeatureSetup(sr; use_spectrogram=false, use_spectrals=false, use_pitch=false,
+        use_statistics=true, winsize=256, winstep=128, pitchrange=(75, 500))
+    w = Dict(zip(names, spectral_features(AudioFile(x[1:512], sr), fs256, [median])))
+    @test w["ltas_slope_0_500"] == -1 && w["ltas_slope_500_1500"] == -1
+end
