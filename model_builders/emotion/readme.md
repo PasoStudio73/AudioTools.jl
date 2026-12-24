@@ -99,6 +99,12 @@ abbiamo tutto quello che ci serve per estrarre le regole dalle foreste in modo s
 Utilizzare modelli più potenti, come xgboost, magari poteva essere di qualche punto migliore,
 ma xgboost è blindato ed è esterno.
 
+5 - vista la complessità computazionale dell'estrazione regole, si è optato per una discretizzazione
+delle features audio: ogni feature è stata discretizzata usando un algoritmo 'uniforme' con una scala di 25 livelli.
+Questo ha fatto si che l'accuratezza del modello aumentasse di un punto percentuale:
+86% femmine, 89% maschi. la cosa non sorprende perchè ricalca l'idea su come noi esseri umani maneggiamo le informazioni audio.
+se in letteratura tanto si è dimostrato a livello di spettrogramma (vedi la costruzione di banchi filtro di tipo Mel che mimano come noi classifichiamo le frequenze) allo stesso modo viene da pensare che una discretizzazione, esattamente come avviene nei banchi filtro, sia un approccio più vicino a come noi percepiamo la realtà. TODO tutto questo è da dimostrare.
+
 prossimi passi:
 il tuning dei parametri audio e della random forest è completato.
 -- creare il modello

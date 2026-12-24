@@ -12,7 +12,7 @@ gender = ["female", "male"]
 
 n = length(gender)
 sdt = Vector{SoleRandomForest{Hellinger,Float32}}(undef, n)
-fnames = Vector{Vector{String}}(undef, n)
+edges = Vector{Vector{Vector{Float32}}}(undef, n)
 
 for i in eachindex(gender)
     name = "angry_emo_$(gender[i])"
@@ -20,5 +20,5 @@ for i in eachindex(gender)
     m = deserialize(path)
 
     sdt[i] = m.sdt
-    fnames[i] = m.fnames
+    edges[i] = m.edges
 end

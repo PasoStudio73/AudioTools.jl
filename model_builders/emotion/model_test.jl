@@ -1,5 +1,4 @@
 using AudioTools
-using JuliaPraat
 
 using SoleDecisionTrees
 using SignalEncodings
@@ -238,8 +237,29 @@ for g in gender
         X_train_audio = speech_acquisition(X_train, audio_setup, aggregations, fnames)
         X_test_audio = speech_acquisition(X_test, audio_setup, aggregations, fnames)
 
-        sdt = SoleRandomForest(rf_setup, X_train_audio, y_train; featurenames=fnames)
-        y_pred = sdt.classlabels[apply(sdt, X_test_audio)]
+        # signal encoding
+        # The edges are learned on the training part only, then applied to the test part
+        # with `encode(X, edges)`, exactly as a new item would be encoded after training.
+        # Learning them on the whole dataset would let the test data leak into the model.
+        config = SignalEncodings.Uniform(; nbins=25)
+        # Uniform Quantile Jenks 
+        # AlphaBetaQuantiles
+        # :linear => (1.0, 1.0)
+        # :inverted => (0.0, 0.0)
+        # :average => (0.0, 1.0)
+        # :median => (1//3, 1//3)
+        # :normal => (3//8, 3//8)
+        # :matlab => (0.5, 0.5)
+        # JenksErrNorm
+        # :l1 => lin_deviation
+        # :l2 => sq_deviation
+        Xtrain_bin, edges = SignalEncodings.encode(config, X_train_audio)
+        edges = [Float32.(e) for e in edges]
+        Xtrain_bin = Float32.(reduce(hcat, Xtrain_bin))
+        Xtest_bin = Float32.(encode(X_test_audio, edges))
+
+        sdt = SoleRandomForest(rf_setup, Xtrain_bin, y_train; featurenames=fnames)
+        y_pred = sdt.classlabels[apply(sdt, Xtest_bin)]
         push!(accuracy_cv, mean(y_pred .== y_test))
     end
     @show mean(accuracy_cv)

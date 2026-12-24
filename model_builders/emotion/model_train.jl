@@ -1,5 +1,4 @@
 using AudioTools
-using JuliaPraat
 
 using SoleDecisionTrees
 using SignalEncodings
@@ -215,11 +214,15 @@ for g in gender
     end
 
     X_train_audio = speech_acquisition(X_train, audio_setup, aggregations, fnames)
-    sdt = SoleRandomForest(rf_setup, X_train_audio, y_train; featurenames=fnames)
+    config = SignalEncodings.Uniform(; nbins=25)
+    Xtrain_bin, edges = SignalEncodings.encode(config, X_train_audio)
+    edges = [Float32.(e) for e in edges]
+    Xtrain_bin = Float32.(reduce(hcat, Xtrain_bin))
+    sdt = SoleRandomForest(rf_setup, Xtrain_bin, y_train; featurenames=fnames)
 
     mkpath(model_dir)
     name = "angry_emo_$g"
     model_file = joinpath(model_dir, name * ".jls")
-    serialize(model_file, (; sdt, fnames))
+    serialize(model_file, (; sdt, edges))
     println("saved model to $model_file")
 end
