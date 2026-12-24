@@ -11,7 +11,7 @@ const TIME_ALGOS = (Yin, Ncf)
             x = harmonic_tone(f0, sr, 1.0)
             inner = inner_frames(length(x), 512, 1024)
             for A in TIME_ALGOS
-                p = PitchTrack(x, sr, A; pitchrange=(50, 500), winsize=1024, winstep=512)
+                p = Pitch(x, sr, A; pitchrange=(50, 500), winsize=1024, winstep=512)
                 check_track(p, PITCH_SETUPS[A])
                 @test all(p.voiced[inner])
                 @test all(semitones.(p.f0[p.voiced], f0) .< 0.1)
@@ -29,7 +29,7 @@ const TIME_ALGOS = (Yin, Ncf)
         truth = 110 .* 2 .^ (((0:((length(x) - 1) ÷ winstep)) .* winstep ./ sr) ./ 2)
         inner = inner_frames(length(x), winstep, window)
         for A in (TIME_ALGOS..., SpecPeak)
-            p = PitchTrack(x, sr, A; pitchrange=(50, 500), winstep, winsize=window)
+            p = Pitch(x, sr, A; pitchrange=(50, 500), winstep, winsize=window)
             ok = count(semitones.(p.f0[inner], truth[inner]) .< 0.5)
             @test ok / length(inner) ≥ 0.95
         end
@@ -46,8 +46,8 @@ const TIME_ALGOS = (Yin, Ncf)
                              (c > length(tone) + sr ÷ 2 + window ÷ 2 &&
                               c < length(x) - window ÷ 2), centres)
         for A in TIME_ALGOS
-            p = PitchTrack(x, sr, A; winstep, winsize=window)
-            @test p isa PitchTrack{Float32}
+            p = Pitch(x, sr, A; winstep, winsize=window)
+            @test p isa Pitch{Float32}
             check_track(p, PITCH_SETUPS[A])
             @test !any(p.voiced[silent])
             @test all(isnan, p.f0[silent]) && all(iszero, p.voicing[silent])
@@ -56,60 +56,60 @@ const TIME_ALGOS = (Yin, Ncf)
         end
         noise = lcg_noise(sr)
         # YIN: no dip of the normalised difference below 0.1 in white noise
-        p = PitchTrack(noise, sr, Yin)
+        p = Pitch(noise, sr, Yin)
         @test !any(p.voiced)
         @test all(p.voicing .< 0.5)
         # NCF: Audio911's default threshold (0) accepts noise, a higher one rejects it
-        p = PitchTrack(noise, sr, Ncf)
+        p = Pitch(noise, sr, Ncf)
         @test all(p.voicing .< 0.5)
-        @test !any(PitchTrack(noise, sr, Ncf; threshold=0.5).voiced)
+        @test !any(Pitch(noise, sr, Ncf; threshold=0.5).voiced)
         # a stricter YIN threshold only removes voiced frames
-        a = PitchTrack(x, sr, Yin; threshold=0.1)
-        b = PitchTrack(x, sr, Yin; threshold=0.01)
+        a = Pitch(x, sr, Yin; threshold=0.1)
+        b = Pitch(x, sr, Yin; threshold=0.01)
         @test all(a.voiced .| .!b.voiced)
     end
 
     @testset "empty input" begin
         for A in TIME_ALGOS
-            p = PitchTrack(Float64[], sr, A)
-            @test length(p) == 0 && p isa PitchTrack{Float64}
+            p = Pitch(Float64[], sr, A)
+            @test length(p) == 0 && p isa Pitch{Float64}
         end
     end
 
     @testset "argument checks" begin
         x = harmonic_tone(200.0, sr, 0.1)
         for A in TIME_ALGOS
-            @test_throws ArgumentError PitchTrack(x, sr, A; pitchrange=(400, 200))
-            @test_throws ArgumentError PitchTrack(x, sr, A; pitchrange=(50, sr ÷ 2))
-            @test_throws ArgumentError PitchTrack(x, sr, A; winstep=0)
-            @test_throws ArgumentError PitchTrack(x, sr, A; winsize=100)
-            @test_throws ArgumentError PitchTrack(x, sr, A; threshold=1)
+            @test_throws ArgumentError Pitch(x, sr, A; pitchrange=(400, 200))
+            @test_throws ArgumentError Pitch(x, sr, A; pitchrange=(50, sr ÷ 2))
+            @test_throws ArgumentError Pitch(x, sr, A; winstep=0)
+            @test_throws ArgumentError Pitch(x, sr, A; winsize=100)
+            @test_throws ArgumentError Pitch(x, sr, A; threshold=1)
         end
         # YIN compares lags up to sr/fmin over the frame: needs two periods
-        @test_throws ArgumentError PitchTrack(x, sr, Yin; pitchrange=(50, 400), winsize=600)
-        @test PitchTrack(x, sr, Ncf; pitchrange=(50, 400), winsize=600) isa PitchTrack
-        @test_throws ArgumentError PitchTrack(x, sr, Yin; threshold=0)
+        @test_throws ArgumentError Pitch(x, sr, Yin; pitchrange=(50, 400), winsize=600)
+        @test Pitch(x, sr, Ncf; pitchrange=(50, 400), winsize=600) isa Pitch
+        @test_throws ArgumentError Pitch(x, sr, Yin; threshold=0)
         # the default window grows with the period of fmin
-        @test PitchTrack(x, sr, Yin; pitchrange=(20, 400)).info.winsize ≥ 2 * sr ÷ 20
+        @test Pitch(x, sr, Yin; pitchrange=(20, 400)).setup.winsize ≥ 2 * sr ÷ 20
     end
 
     @testset "show" begin
         x = harmonic_tone(200.0, sr, 0.2)
         for A in TIME_ALGOS
-            p = PitchTrack(Float32.(x), sr, A)
+            p = Pitch(Float32.(x), sr, A)
             name = string(nameof(PITCH_SETUPS[A]))
-            @test startswith(sprint(show, p.info), name * "{Float32}(sr=16000 Hz")
-            @test occursin("Threshold:", sprint(show, MIME("text/plain"), p.info))
+            @test startswith(sprint(show, p.setup), name * "{Float32}(sr=16000 Hz")
+            @test occursin("Threshold:", sprint(show, MIME("text/plain"), p.setup))
         end
-        @test occursin("voiced", sprint(show, PitchTrack(x, sr, Yin)))
+        @test occursin("voiced", sprint(show, Pitch(x, sr, Yin)))
     end
 
     @testset "type stability" begin
         x32 = Float32.(harmonic_tone(220.0, sr, 0.25))
         for A in TIME_ALGOS, x in (x32, Float64.(x32))
-            @test (@inferred PitchTrack(x, sr, A)) isa PitchTrack{eltype(x)}
+            @test (@inferred Pitch(x, sr, A)) isa Pitch{eltype(x)}
             @test (@inferred AT._calc_pitch(A, x, sr; pitchrange=(60, 400), threshold=0.2)) isa
-                PitchTrack{eltype(x)}
+                Pitch{eltype(x)}
         end
         # per-frame kernels
         T = Float32

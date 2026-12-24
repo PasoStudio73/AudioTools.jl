@@ -29,19 +29,6 @@ https://www.kaggle.com/datasets/ejlok1/toronto-emotional-speech-set-tess
 Official site: https://utoronto.scholaris.ca/collections/036db644-9790-4ed0-90cc-be1dfb8a4b66/search
 female only!
 
-
-l'esperimento consisterà nella classificazione binaria di un emozione positiva (compresa la neutrale)
-vs emozione negativa (l'insieme dei file che denotano rabbia, ansia e disgusto)
-
-https://ieeexplore.ieee.org/document/10576414
-in questo paper si evidenzia come il gender interferisce con i risultati. 
-quindi si è deciso di fare due esperimenti distinti maschio/femmina.
-nel robottino potremo fare partire il processo di analisi delle emozioni non appena avremo 
-il risultato del gender (latenza 3 secondi)
-
-* un idea interessante potrebbe essere quella di allenare il modello utilizzando tutti e tre
-i dataset a disposizione
-
 ## Uno sguardo alla letteratura
 per capire la bontà dei nostri risultati diamo uno sguardo alla letteratura.
 prendiamo come riferimento i paper citati nella nostra reference principale:
@@ -73,3 +60,54 @@ https://www.nature.com/articles/s41598-024-59294-y accuracy 69%
 https://www.telkomnika.uad.ac.id/index.php/TELKOMNIKA/article/view/25708 accuracy 90%
 
 i pdf sono salvati con la numerazione della citazione nel reference principale.
+
+## l'esperimento.
+1 - abbiamo collezionato diversi dataset: "Crema-D", "EmoDB", "Ravdess", "Tess" solo femminile e "Savee" solo maschile.
+l'idea iniziale era di battezzare un signolo dataset e lavorarre su quello, ma questi dataset sono creati da attori,
+quindi abbiamo un numero ristretto di parlanti, che però interpretano molte emozioni.
+il rischio di bias in test è molto alto: dovremmo assicurarci che l'attore in test non compaia mai in train.
+per risolvere il problema si è pensato di usare molti dataset contemporaneamente e semplificare la parte di test utilizzando per intero un dataset in fase di test. molto semplice, efficace e garantisce gratis che non c'è bias.
+poi è stata fatta una cross validation, dove, a turno, un dataset finisce in test.
+il task che a noi interessa è individuare la rabbia (angry).
+quindi si è pensato di fare un esperimento di classificazione binaria 'positivi' vs 'rabbia'.
+in un primo momento si era pensato di fare 'sentimenti positivi' vs 'sentimenti negativi',
+ma l'eterogeneità dei sentimenti rende quasi impossibile la classificazione.
+TODO guarda nei paper citati come viene fatto l'esperimento!
+i risultati sono in linea con quello che potevamo attenderci:
+accuratezza del 86% per femmine e 88% per maschi.
+
+2 - gli esperimenti sono stati realizzati partendo già da una separazione: maschi-femmine,
+questo perchè in letteratura si fa spesso riferimento (https://pubmed.ncbi.nlm.nih.gov/36772395/)
+si tratta comunque di un task delicato e visto che è molto facile capire il genere del parlante
+applichiamo già da subito questa distinzione.
+
+3 - si è deciso di utilizzare un set adhoc di audio features.
+la letteratura, già partendo dal paper di riferimento, cita spesso le regole prosodiche.
+Le regole prosodiche sono l'insieme dei principi che regolano l'organizzazione soprasegmentale del parlato, determinando la variazione di intonazione, accento, durata e ritmo dei suoni, delle sillabe e delle parole all'interno di un enunciato.
+Nell'ambito dello Speech Detection, queste regole consentono di analizzare le caratteristiche temporali e melodiche del segnale vocale, contribuendo all'identificazione dei segmenti di parlato, delle pause e dei confini tra parole e frasi.
+ref: https://www.sciencedirect.com/science/article/pii/S0167639308000587
+c'è da dire che nei paper è spesso presente anche l'analisi dello spettrogramma, sotto diverse forme:
+Mel, Mfcc, Rasta, Lpc...
+tuttavia sperimentalmente abbiamo notato che l'utilizzo dello spettrogramma non porta a miglioramenti,
+viene anche intuitivo pensare che per riconoscere un emozione come la rabbia o la calma dello stesso
+parlante, conoscerne il timbro vocale (che è l'informazione che porta lo spettrogramma) non si di interesse.
+Mentre regole prosodiche come la velocità del parlato, il cambio di intonazione e l'intensità delle armoniche
+sembrano essere più interessanti e l'accuratezza raggiunta ci da ragione.
+
+4 - si è optato per l'utilizzo di una random forest per due motivi: abbiamo SoleDecisionTrees fatto in casa che lavora molto bene,
+abbiamo tutto quello che ci serve per estrarre le regole dalle foreste in modo semplice e veloce.
+Utilizzare modelli più potenti, come xgboost, magari poteva essere di qualche punto migliore,
+ma xgboost è blindato ed è esterno.
+
+prossimi passi:
+il tuning dei parametri audio e della random forest è completato.
+-- creare il modello
+-- estrarre le regole con Lumen
+-- trovare un modo per selezionare le regole più forti (magari senti Marco)
+-- creare un processo julia sul robottino che accetta in input audio e restituisce in output
+i valori delle features e un valore continuo che varia nel seguente modo:
+0 - il parlante è tranquillo
+1 - il parlante ha superato delle soglie che potrebbero far pensare che è arrabbiato
+2 - per un tempo prestabilito il parlante ha i valori fuori scala (blocco e chiamata ad assistenza umana, questo
+ha proprio l'aria di essere un sistem prompt che l'orchestratore o chi per lui, lancia alla LLM)
+-- completare la parte frontend

@@ -1,6 +1,4 @@
 # Normalised correlation function f0 estimator (MATLAB `pitch`, `Method="NCF"`).
-#
-# Port of Audio911's `pitch_ncf`.
 
 # ---------------------------------------------------------------------------------------- #
 #                                         setup                                            #
@@ -118,7 +116,7 @@ end
 #                                          ncf                                             #
 # ---------------------------------------------------------------------------------------- #
 """
-    PitchTrack(x::Vector{T}, sr::Int, Ncf; kwargs...) -> PitchTrack{T}
+    Pitch(x::Vector{T}, sr::Int, Ncf; kwargs...) -> Pitch{T}
 
 Normalised correlation function f0 estimator (MATLAB `pitch`, `Method="NCF"`),
 one decision per frame: `r[k] / sqrt(r[0]·e[k])`, with `r` the autocorrelation

@@ -13,14 +13,14 @@ using Test, AudioTools, Statistics, Random
     x = vcat(seg(0.3), [vcat(burst(140, 0.18), seg(0.22)) for _ in 1:3]..., seg(1.0),
              [vcat(burst(160, 0.18), seg(0.22)) for _ in 1:3]..., seg(0.3))
     x = Float32.(x .+ 1e-4 .* randn(rng, length(x)))
-    p = PitchTrack(x, sr, Rapt; pitchrange=(60, 300))
+    p = Pitch(x, sr, Rapt; pitchrange=(60, 300))
 
     @testset "speech mask" begin
         s = speech_mask(p)
         @test s isa BitVector && length(s) == length(p)
         @test !any(s[1:20]) && !any(s[160:240])        # leading silence, long pause
-        @test isempty(speech_mask(PitchTrack(Float32[], sr, Rapt)))
-        @test !any(speech_mask(PitchTrack(zeros(Float32, sr), sr, Rapt)))
+        @test isempty(speech_mask(Pitch(Float32[], sr, Rapt)))
+        @test !any(speech_mask(Pitch(zeros(Float32, sr), sr, Rapt)))
     end
 
     @testset "syllable nuclei" begin
@@ -38,7 +38,7 @@ using Test, AudioTools, Statistics, Random
         @test 0.6 < r.pause_ratio < 0.85
         @test 0 ≤ r.voicing_ratio ≤ 1
         @test r.articulation_rate > r.speech_rate
-        z = rhythm(PitchTrack(zeros(Float32, sr), sr, Rapt))
+        z = rhythm(Pitch(zeros(Float32, sr), sr, Rapt))
         @test z.pause_ratio == 1 && z.speech_rate == 0 && z.voicing_ratio == 0
     end
 end

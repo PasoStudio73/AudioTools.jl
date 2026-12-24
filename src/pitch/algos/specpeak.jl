@@ -144,7 +144,7 @@ end
 #                                       specpeak                                           #
 # ---------------------------------------------------------------------------------------- #
 """
-    PitchTrack(x::Vector{T}, sr::Int, SpecPeak; kwargs...) -> PitchTrack{T}
+    Pitch(x::Vector{T}, sr::Int, SpecPeak; kwargs...) -> Pitch{T}
 
 Spectral-peak f0 estimator with a harmonic sieve (after audioFlux
 `PitchSTFT`). The local maxima of each windowed frame's magnitude spectrum

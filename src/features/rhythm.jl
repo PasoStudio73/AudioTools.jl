@@ -1,21 +1,21 @@
 # ---------------------------------------------------------------------------------------- #
 #                               rhythm: speech, syllables, rates                           #
 # ---------------------------------------------------------------------------------------- #
-# All functions work on the frame grid of a `PitchTrack`, using its frame amplitudes
+# All functions work on the frame grid of a `Pitch`, using its frame amplitudes
 # (`get_amp`) for the intensity contour and its voicing decisions.
 
 # intensity contour in dB of the frames of `p`
-_intensity_db(p::PitchTrack{T}) where T = T[20 * log10(a + eps(T)) for a in p.amp]
+_intensity_db(p::Pitch{T}) where T = T[20 * log10(a + eps(T)) for a in p.amp]
 
 """
-    speech_mask(p::PitchTrack; silence_db=30) -> BitVector
+    speech_mask(p::Pitch; silence_db=30) -> BitVector
 
 The frames of `p` that are speech rather than pause: frames whose intensity
 (from `get_amp(p)`) is within `silence_db` dB of the loudest frame. Unlike
 `get_voiced(p)` it also includes unvoiced consonants. A silent signal has no
 speech frames.
 """
-function speech_mask(p::PitchTrack{T}; silence_db::Real=30) where T
+function speech_mask(p::Pitch{T}; silence_db::Real=30) where T
     isempty(p.amp) && return falses(0)
     maximum(p.amp) > 0 || return falses(length(p))
     db = _intensity_db(p)
@@ -23,7 +23,7 @@ function speech_mask(p::PitchTrack{T}; silence_db::Real=30) where T
 end
 
 """
-    syllables(p::PitchTrack; silence_db=30, peak_dip_db=2) -> Vector{Int}
+    syllables(p::Pitch; silence_db=30, peak_dip_db=2) -> Vector{Int}
 
 Frame indices of the syllable nuclei of `p` (de Jong & Wempe 2009, simplified):
 peaks of the intensity contour smoothed over 5 frames that are voiced, at or above
@@ -32,7 +32,7 @@ and separated from the previous nucleus by a dip of at least `peak_dip_db` dB
 below the lower of the two peaks; between two peaks without such a dip only the
 higher one is kept.
 """
-function syllables(p::PitchTrack{T}; silence_db::Real=30, peak_dip_db::Real=2) where T
+function syllables(p::Pitch{T}; silence_db::Real=30, peak_dip_db::Real=2) where T
     speech = speech_mask(p; silence_db)
     any(speech) || return Int[]
     db = _intensity_db(p)
@@ -59,7 +59,7 @@ function syllables(p::PitchTrack{T}; silence_db::Real=30, peak_dip_db::Real=2) w
 end
 
 """
-    rhythm(p::PitchTrack; silence_db=30, peak_dip_db=2) -> NamedTuple
+    rhythm(p::Pitch; silence_db=30, peak_dip_db=2) -> NamedTuple
 
 Rhythm and rate measures of `p`, from its speech frames ([`speech_mask`](@ref)),
 voiced frames and syllable nuclei ([`syllables`](@ref)):
@@ -74,7 +74,7 @@ voiced frames and syllable nuclei ([`syllables`](@ref)):
 The signal duration is taken as `nframes * winstep / sr` (exact to within one
 hop). Measures that are undefined (no speech, fewer than two speech frames) are 0.
 """
-function rhythm(p::PitchTrack{T}; silence_db::Real=30, peak_dip_db::Real=2) where T
+function rhythm(p::Pitch{T}; silence_db::Real=30, peak_dip_db::Real=2) where T
     sr, step = p.setup.sr, p.setup.winstep
     nframes = length(p)
     speech = speech_mask(p; silence_db)

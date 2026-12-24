@@ -10,7 +10,7 @@ ratio ([`hnr`](@ref)) and the cepstral peak prominence ([`cpp`](@ref)). Jitter a
 shimmer follow the definitions of Praat; CPP follows Hillenbrand et al. (1994), with the
 smoothed variant CPPS of Hillenbrand and Houde (1996).
 
-All of them start from a [`PitchTrack`](@ref) of the signal, which says where the voice
+All of them start from a [`Pitch`](@ref) of the signal, which says where the voice
 is and roughly how long its periods are.
 
 ```julia
@@ -18,7 +18,7 @@ using AudioTools
 
 audio = AudioFile("voice.wav")
 x, sr = get_data(audio), get_sr(audio)
-pitch = PitchTrack(x, sr, Rapt; pitchrange=(60, 400))
+pitch = Pitch(x, sr, Rapt; pitchrange=(60, 400))
 
 jitter(x, pitch)                     # local jitter of every voiced stretch
 jitter(x, pitch; kind=:ppq5)         # five-point period perturbation quotient

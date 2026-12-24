@@ -77,7 +77,7 @@ include("synth.jl")
     @testset "on the frames of a pitch track" begin
         y = synth_voice(sr, 130, 1.5)
         y[8001:16000] .= 0
-        p = PitchTrack(y, sr, Rapt; pitchrange=(60, 400))
+        p = Pitch(y, sr, Rapt; pitchrange=(60, 400))
         c = cpp(y, p)
         @test c isa Vector{Float32} && length(c) == length(p)
         @test all(isnan, c[.!get_voiced(p)])
@@ -86,7 +86,7 @@ include("synth.jl")
         call = cpp(y, p; voiced_only=false)
         @test all(isfinite, call)
         @test call[get_voiced(p)] ≈ c[get_voiced(p)]
-        @test all(isnan, cpp(zeros(Float32, sr), PitchTrack(zeros(Float32, sr), sr, Rapt)))
+        @test all(isnan, cpp(zeros(Float32, sr), Pitch(zeros(Float32, sr), sr, Rapt)))
         @test_throws ArgumentError cpp(y, p; winsize=512, nfft=256)
     end
 end

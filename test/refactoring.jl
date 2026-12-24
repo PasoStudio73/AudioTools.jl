@@ -8,7 +8,7 @@ base_dir = joinpath(@__DIR__, "test_files")
 file = "spectral_test.wav"
 
 audio = AudioTools.AudioFile(joinpath(base_dir, file); sr, resolution=Float32, norm=true)
-pitch = PitchTrack(audio, Rapt; winsize=512, winstep=256)
+pitch = Pitch(audio, Rapt; winsize=512, winstep=256)
 stft = Stft(audio; winsize=512, winstep=256, nfft=512)
 
 # stats = voice_quality(get_data(audio), pitch, get_spec(stft))

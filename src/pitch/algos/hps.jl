@@ -1,12 +1,12 @@
-# Log-harmonic summation (Hermes 1988).
+# Harmonic product spectrum (Schroeder 1968).
 #
-# Port of audioFlux's PitchLHS (src/mir/_pitch_lhs.c, MIT licence,
-# Copyright (c) 2023 libAudioFlux), via Audio911's `pitch_lhs`.
+# Port of audioFlux's PitchHPS (src/mir/_pitch_hps.c, MIT licence,
+# Copyright (c) 2023 libAudioFlux), via Audio911's `pitch_hps`.
 
 # ---------------------------------------------------------------------------------------- #
 #                                         setup                                            #
 # ---------------------------------------------------------------------------------------- #
-struct LhsSetup{T<:AbstractFloat} <: AbstractSetup{T}
+struct HpsSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
     pitchrange::Tuple{Int,Int}
     winstep::Int
@@ -15,7 +15,7 @@ struct LhsSetup{T<:AbstractFloat} <: AbstractSetup{T}
     harmonics::Int
     voicing_thresh::T
 
-    function LhsSetup{T}(
+    function HpsSetup{T}(
         sr::Int,
         pitchrange::Tuple{Int,Int},
         winstep::Int,
@@ -24,23 +24,23 @@ struct LhsSetup{T<:AbstractFloat} <: AbstractSetup{T}
         harmonics::Int,
         voicing_thresh::Real
     ) where {T<:AbstractFloat}
-        _check_args(Lhs, sr, pitchrange, winstep, winsize, harmonics, voicing_thresh)
+        _check_args(Hps, sr, pitchrange, winstep, winsize, harmonics, voicing_thresh)
         new{T}(sr, pitchrange, winstep, winsize, wintype, harmonics, voicing_thresh)
     end
 end
 
-struct Lhs <: AbstractPitchAlgo end
+struct Hps <: AbstractPitchAlgo end
 
 # ---------------------------------------------------------------------------------------- #
 #                                           show                                           #
 # ---------------------------------------------------------------------------------------- #
-function Base.show(io::IO, s::LhsSetup{T}) where T
-    print(io, "LhsSetup{$T}(sr=$(s.sr) Hz, f0 $(s.pitchrange[1])-$(s.pitchrange[2]) Hz, " *
+function Base.show(io::IO, s::HpsSetup{T}) where T
+    print(io, "HpsSetup{$T}(sr=$(s.sr) Hz, f0 $(s.pitchrange[1])-$(s.pitchrange[2]) Hz, " *
         "winstep=$(s.winstep), winsize=$(s.winsize), harmonics=$(s.harmonics))")
 end
 
-function Base.show(io::IO, ::MIME"text/plain", s::LhsSetup{T}) where T
-    println(io, "LhsSetup{$T}")
+function Base.show(io::IO, ::MIME"text/plain", s::HpsSetup{T}) where T
+    println(io, "HpsSetup{$T}")
     println(io, "  Analysis:")
     println(io, "    Sample rate:         $(s.sr) Hz")
     println(io, "    f0 range:            $(s.pitchrange[1]) - $(s.pitchrange[2]) Hz")
@@ -57,7 +57,7 @@ end
 #                                         utils                                            #
 # ---------------------------------------------------------------------------------------- #
 function _check_args(
-    ::Type{Lhs},
+    ::Type{Hps},
     sr::Int,
     pitchrange::Tuple{Int,Int},
     winstep::Int,
@@ -71,42 +71,50 @@ function _check_args(
     return nothing
 end
 
-# LHS of one magnitude spectrum: (f0, score); the score is the harmonic salience of
-# the winning candidate (see `_harmonic_salience`), as for HPS.
-function _lhs_frame(
+# HPS of one magnitude spectrum: (f0, score); the score is the harmonic salience of
+# the winning candidate (see `_harmonic_salience`).
+function _hps_frame(
     mag::Vector{T},
     bins::UnitRange{Int},
     nharm::Int,
     sr::Int,
     nfft::Int
 ) where {T<:AbstractFloat}
-    best, bj = T(-Inf), 0
-    tiny = floatmin(T)
+    best, bj = -one(T), 0
     @inbounds for j in bins
-        s = zero(T)
+        p = one(T)
         for k in 1:nharm
-            s += log(max(mag[_fold_bin(j * k, nfft)], tiny))
+            p *= mag[_fold_bin(j * k, nfft)]
         end
-        s > best && ((best, bj) = (s, j))
+        p > best && ((best, bj) = (p, j))
     end
-    bj === 0 && return T(NaN), zero(T)
-    score = _harmonic_salience(mag, best / nharm, bins, nharm, nfft)
+    (bj === 0 || best ≤ zero(T)) && return T(NaN), zero(T)
+    # mean log magnitude of the harmonics, recomputed in the log domain (no underflow)
+    lbest = zero(T)
+    @inbounds for k in 1:nharm
+        lbest += log(max(mag[_fold_bin(bj * k, nfft)], floatmin(T)))
+    end
+    score = _harmonic_salience(mag, lbest / nharm, bins, nharm, nfft)
     return T(bj * sr / nfft), score
 end
 
 # ---------------------------------------------------------------------------------------- #
-#                                          lhs                                             #
+#                                          hps                                             #
 # ---------------------------------------------------------------------------------------- #
 """
-    PitchTrack(x::Vector{T}, sr::Int, Lhs; kwargs...) -> PitchTrack{T}
+    Pitch(x::Vector{T}, sr::Int, Hps; kwargs...) -> Pitch{T}
 
-Log-harmonic summation f0 estimator (Hermes 1988; MATLAB and audioFlux
-`LHS`): as [`Hps`](@ref) with the sum of the log magnitudes
-`Σ_{k=1}^{H} log |X[k·j]|` over `harmonics` multiples of every candidate bin
-`j` in `pitchrange[1]:pitchrange[2]`.
+Harmonic product spectrum f0 estimator (Schroeder 1968; audioFlux `PitchHPS`).
+Each frame of `winsize` samples is multiplied by `wintype` (periodic) and
+zero-padded to the power of two nearest to `sr` (about 1 Hz per bin); the
+product `Π_{k=1}^{H} |X[k·j]|` over `harmonics` multiples of every candidate
+bin `j` in `pitchrange[1]:pitchrange[2]` is maximised.
 
 Voicing: the strength is the harmonic salience of the winning candidate, in
-`[0, 1]`, as for [`Hps`](@ref) (the two share it);
+`[0, 1]`: the position of the mean log magnitude of its `H` harmonics between
+the mean log magnitude of the searched spectrum (up to `H · pitchrange[2]`) and the log
+of its peak (1 when the harmonics are all as strong as the peak, 0 when they
+sit at the average level);
 frames below `voicing_thresh`, and silent frames, are unvoiced (`f0 = NaN`).
 Frame `k` is centred on sample `1 + (k - 1) * winstep`.
 
@@ -116,12 +124,12 @@ Frame `k` is centred on sample `1 + (k - 1) * winstep`.
 * `winstep = round(Int, 0.01 * sr)`: frame hop in samples (10 ms).
 * `winsize`: frame length in samples (64 ms, at least two periods of `pitchrange[1]`).
 * `wintype = Hamming`: analysis window type, see [`make_window`](@ref).
-* `harmonics = 5`: number of harmonics in the sum (clamped so that every
+* `harmonics = 5`: number of harmonics in the product (clamped so that every
   harmonic of `pitchrange[2]` stays below the Nyquist frequency).
 * `voicing_thresh = 0.5`: minimum voicing strength of a voiced frame.
 """
 function _calc_pitch(
-    ::Type{Lhs},
+    ::Type{Hps},
     data::Vector{T},
     sr::Int;
     pitchrange::Tuple{Int,Int}=(50, 400),
@@ -131,7 +139,7 @@ function _calc_pitch(
     harmonics::Int=5,
     voicing_thresh::Real=0.5
 ) where {T<:AbstractFloat}
-    setup = LhsSetup{T}(sr, pitchrange, winstep, winsize, wintype, harmonics, voicing_thresh)
+    setup = HpsSetup{T}(sr, pitchrange, winstep, winsize, wintype, harmonics, voicing_thresh)
     thresh = setup.voicing_thresh
 
     nfft = _harmonic_nfft(sr, winsize)
@@ -145,7 +153,7 @@ function _calc_pitch(
 
     f0, voiced, voicing = _track_frames(data, winstep, winsize) do frame
         _frame_mag!(mag, buf, X, plan, frame, win)
-        f, score = _lhs_frame(mag, bins, nharm, sr, nfft)
+        f, score = _hps_frame(mag, bins, nharm, sr, nfft)
         _threshold_voicing(f, score, thresh), score
     end
 
