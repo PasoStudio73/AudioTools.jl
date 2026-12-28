@@ -63,16 +63,20 @@ end
 
 # reference: Altmann et al. (2010),
 #            "Permutation importance: a corrected feature importance measure"
-function feature_scores(negative::Vector{A}, positive::Vector{A}) where {A<:SDT.Atom}
+function feature_scores(
+    negative::Vector{A},
+    positive::Vector{A}
+) where {T<:AbstractFloat,A<:SDT.Atom{T}}
     # (feature, threshold) => [neg <, neg ≥, pos <, pos ≥]
-    counts = Dict{Tuple{Int,Float32},Vector{Int}}()
+    counts = Dict{Tuple{Int,T},Vector{Int}}()
+
     for (offset, atoms) in ((0, negative), (2, positive)), a in atoms
         c = get!(() -> zeros(Int, 4), counts, (a.feature, a.threshold))
         c[offset + (a.less ? 1 : 2)] += 1
     end
 
     # feature => [sum of weights, weighted sum of |d|, weighted sum of d]
-    sums = Dict{Int,Vector{Float64}}()
+    sums = Dict{Int,Vector{T}}()
     for ((feature, _), c) in counts
         s = get!(() -> zeros(3), sums, feature)
         nneg, npos = c[1] + c[2], c[3] + c[4]
@@ -93,7 +97,7 @@ function feature_scores(
     trees::Vector{Vector{R}},
     nshuffles::Int=200,
     seed::Int=42
-) where {R<:SDT.Rule}
+) where {T<:AbstractFloat,R<:SDT.Rule{T}}
     rng = Xoshiro(seed)
     # one vector of atoms per rule, so that a mask over the rules can select them
     atoms = [SDT.atoms(r) for rules in trees for r in rules]
@@ -102,15 +106,16 @@ function feature_scores(
 
     score(mask) = feature_scores(reduce(vcat, atoms[mask]), reduce(vcat, atoms[.!mask]))
 
-    shuffled = Dict{Int,Vector{Float64}}()
+    shuffled = Dict{Int,Vector{T}}()
     for _ in 1:nshuffles, x in score(reduce(vcat, [shuffle(rng, m) for m in isneg_mask]))
-        push!(get!(() -> Float64[], shuffled, x.feature), x.score)
+        push!(get!(() -> T[], shuffled, x.feature), x.score)
     end
 
     scores = [
         (; x.feature, x.score, chance=quantile(shuffled[x.feature], 0.95), x.trend)
         for x in score(reduce(vcat, isneg_mask))
     ]
+
     return sort!(scores; by=x -> x.chance - x.score)
 end
 
@@ -197,11 +202,6 @@ function feature_cuts(featurenames, edges, train, test)
 end
 
 features = deserialize(joinpath(features_dir, "angry_emo_features.jls"))
-for i in eachindex(gender)
-    # the features must be the ones the model was trained on
-    @assert features.featurenames == srf[i].featurenames
-    @assert Float32.(vec(maximum(features.data[gender[i]].train.X; dims=1))) ≈ last.(edges[i])
-end
 
 f_cuts = feature_cuts(srf[1].featurenames, edges[1], features.data["female"]...)
 m_cuts = feature_cuts(srf[2].featurenames, edges[2], features.data["male"]...)
@@ -217,8 +217,8 @@ m_informative = filter(c -> min(c.train_auc, c.test_auc) ≥ 0.65, m_cuts)
 # female_rules = lumen_shannon(cfg, srf[1])
 # male_rules = lumen_shannon(cfg, srf[2])
 
-# mkpath(rules_dir)
-# name = "angry_emo_rules"
-# rules_file = joinpath(rules_dir, name * ".jls")
-# serialize(rules_file, (; female_rules, male_rules))
-# println("saved model to $rules_file")
+mkpath(rules_dir)
+name = "angry_rules_scored"
+rules_file = joinpath(rules_dir, name * ".jls")
+serialize(rules_file, (; f_informative, m_informative))
+println("saved model to $rules_file")

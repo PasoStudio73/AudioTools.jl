@@ -15,4 +15,6 @@ model_builders/age/*.csv
 
 model_builders/emotion/dataset
 model_builders/emotion/models
+model_builders/emotion/features
+model_builders/emotion/rules
 model_builders/emotion/*.csv
