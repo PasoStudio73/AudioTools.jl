@@ -33,6 +33,7 @@ loud = Loudness(lin)
 # 22.988 ms (22 allocations: 2.50 MiB)
 # 23.055 ms (21 allocations: 2.50 MiB)
 # 22.646 ms (20 allocations: 2.50 MiB)
+# 5.076 ms (41 allocations: 608.27 KiB)
 
 # julia> a.spec
 # 2528-element Vector{Float32}:

@@ -56,39 +56,17 @@ abstract type AbstractPeakInterpolation end
 # ---------------------------------------------------------------------------------------- #
 #                                         types                                            #
 # ---------------------------------------------------------------------------------------- #
-"""
-    SUPPORTED_FORMATS
-
-Supported audio container formats, identified by `Symbol`: `:wav`, `:flac`,
-`:ogg` (Vorbis) and `:mp3`. [`detect_format`](@ref) returns one of these from
-a file's extension and magic bytes.
-"""
+# Supported audio container formats, identified by `Symbol`: `:wav`, `:flac`,
+# `:ogg` (Vorbis) and `:mp3`. [`detect_format`](@ref) returns one of these from
+# a file's extension and magic bytes.
 const SUPPORTED_FORMATS = (:wav, :flac, :ogg, :mp3)
 
-"""
-    FreqRange
-
-A frequency range in Hz, as a tuple `(min, max)` of integers.
-
-```julia
-fr::FreqRange = (20, 20000)
-```
-"""
+# A frequency range in Hz, as a tuple `(min, max)` of integers.
 const FreqRange = Tuple{Int,Int}
 
-"""
-    get_low(fr), get_hi(fr)
-
-Lower and upper bound of a [`FreqRange`](@ref), or of any `(low, high)` tuple.
-"""
+# Lower and upper bound of a FreqRange.
 get_low(fr::FreqRange) = fr[1]
 get_hi(fr::FreqRange) = fr[2]
-
-export FreqRange, get_low, get_hi
-
-@inline tNaN(::Type{T}) where {T<:AbstractFloat} = T(NaN)
-@inline half(::Type{T}) where {T<:AbstractFloat} = T(0.5)
-@inline two(::Type{T}) where {T<:AbstractFloat} = T(2.0)
 
 # ---------------------------------------------------------------------------------------- #
 #                                        modules                                           #

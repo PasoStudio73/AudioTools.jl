@@ -76,27 +76,21 @@ end
 # ---------------------------------------------------------------------------------------- #
 #                                          core                                            #
 # ---------------------------------------------------------------------------------------- #
-# Praat's Sound_to_Cochleagram from the per-frame squared magnitudes `P` (bins × frames,
-# |X dx|², bin 1 at 0 Hz, bin width `df`) at time step `dt`: the bands × frames phon
-# matrix. The excitation of every frame is added to the previous frame's, damped by
-# exp(-dt / masking), and the result is scaled by 1 - damping.
-function _pr_cochleagram(P::AbstractMatrix{T}, df::T, dbark::Float64, dt::Float64,
+# Praat's Sound_to_Cochleagram from the excitation `phon` of every frame (frames × bands)
+# at time step `dt`: the bands × frames phon matrix. The excitation of every frame is added
+# to the previous frame's, damped by exp(-dt / masking), and the result is scaled by
+# 1 - damping.
+function _pr_cochleagram(phon::AbstractMatrix{T}, nbands::Int, dt::Float64,
     masking::Float64) where {T<:AbstractFloat}
-    nbins, nframes = size(P)
-    plan = ExcitationPlan(T(dbark), df, nbins, nframes) # TODO è in loudness spostalo e cava qui Float64
-    nbands = min(ceil(Int, 25.6 / dbark - 0.5), plan.nbark)
+    nframes = size(phon, 1)
     damping = T(masking > 0 ? exp(-dt / masking) : 0.0)
-    integration_correction = one(T) - damping
     value = zeros(T, nbands, nframes)
-    for t in 1:nframes
-        excitation!(plan, view(P, :, t))
-        @inbounds for b in 1:nbands
-            previous = t > 1 ? damping * value[b, t-1] : zero(T)
-            value[b, t] = plan.phon[b] + previous
-        end
+    @inbounds for t in 1:nframes, b in 1:nbands
+        previous = t > 1 ? damping * value[b, t-1] : zero(T)
+        value[b, t] = phon[t, b] + previous
     end
-    value .*= integration_correction
-    return value, nbands
+    value .*= one(T) - damping
+    return value
 end
 
 """
@@ -136,9 +130,11 @@ function Cochleagram(
     unit in (:phon, :sone) || throw(ArgumentError("unit must be :phon or :sone, " *
         "got :$unit"))
     dbark = Float64(frequency_resolution)
-    P, df = frame_power(get_sr(s), s)
+    plan = ExcitationPlan(T(dbark), s)
+    nbands = min(ceil(Int, 25.6 / dbark - 0.5), plan.nbark)
     dt = get_winstep(s) / get_sr(s)
-    value, nbands = _pr_cochleagram(P, df, dbark, dt, Float64(forward_masking_time))
+    value = _pr_cochleagram(excitation(plan, get_spec(s)), nbands, dt,
+        Float64(forward_masking_time))
     unit === :sone && (value .= exp2.((value .- T(40)) ./ T(10)))
     bark = T[(i - 0.5) * dbark for i in 1:nbands]
     setup = CochleagramSetup{T}(get_sr(s), dbark, Float64(forward_masking_time), unit)
