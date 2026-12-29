@@ -20,7 +20,7 @@ using AudioTools: excitation_praat, loudness_praat
     @testset "excitation of the whole sound" begin
         e = excitation_praat(tone(0.1), sr)
         @test length(e.excitation) == 256 == length(e.bark)
-        @test e.bark[1] ≈ 0.05 && e.dbark == 0.1
+        @test e.bark[1] ≈ 0.05 && e.delta_bark == 0.1
         # the peak sits at the place of 1 kHz
         @test isapprox(e.bark[argmax(e.excitation)], AudioTools.warp(PraatBark, 1000.0);
             atol=0.3)

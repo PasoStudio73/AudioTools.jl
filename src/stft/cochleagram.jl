@@ -82,18 +82,17 @@ end
 # exp(-dt / masking), and the result is scaled by 1 - damping.
 function _pr_cochleagram(P::AbstractMatrix{T}, df::T, dbark::Float64, dt::Float64,
     masking::Float64) where {T<:AbstractFloat}
-    plan = ExcitationPlan(T, T(dbark), df) # TODO è in loudness spostalo e cava qui Float64
+    nbins, nframes = size(P)
+    plan = ExcitationPlan(T(dbark), df, nbins, nframes) # TODO è in loudness spostalo e cava qui Float64
     nbands = min(ceil(Int, 25.6 / dbark - 0.5), plan.nbark)
-    nframes = size(P, 2)
     damping = T(masking > 0 ? exp(-dt / masking) : 0.0)
     integration_correction = one(T) - damping
-    excitation = zeros(T, plan.nbark)
     value = zeros(T, nbands, nframes)
     for t in 1:nframes
-        _pr_excitation!(excitation, plan, view(P, :, t), df)
+        excitation!(plan, view(P, :, t))
         @inbounds for b in 1:nbands
             previous = t > 1 ? damping * value[b, t-1] : zero(T)
-            value[b, t] = excitation[b] + previous
+            value[b, t] = plan.phon[b] + previous
         end
     end
     value .*= integration_correction

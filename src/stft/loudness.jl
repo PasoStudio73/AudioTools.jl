@@ -126,7 +126,7 @@ function excitation!(
     # convolution with the masking filter
     @inbounds for i in 1:nbark
         v = insig[i]
-        v === zero(T) || begin
+        iszero(v) || begin
             @simd for j in 1:nbark
                 outsig[i+j] += v * plan.filter[j]
             end
