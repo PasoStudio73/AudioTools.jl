@@ -16,8 +16,9 @@ audio = AudioTools.AudioFile(
 
 stft = Stft(audio)
 lin = LinSpec(stft)
+mel = MelSpec(stft)
 
 loud = Loudness(lin)
 
 @btime Loudness(lin)
-# 40.474 ms (23 allocations: 2.50 MiB)
+# 22.988 ms (22 allocations: 2.50 MiB)

@@ -22,16 +22,16 @@
 #   (bin 1 at 0 Hz)
 # - `insig`: energy per band; `outsig`: the energies convolved with the filter
 struct _PrExcitationPlan{T<:AbstractFloat}
-    dbark::Float64
+    dbark::T
     nbark::Int
     filter::Vector{T}
-    rfreqs::Vector{Float64}
+    rfreqs::Vector{T}
     ifreqs::Vector{Int}
     insig::Vector{T}
     outsig::Vector{T}
 end
 
-function _PrExcitationPlan(::Type{T}, dbark::Float64, df::Float64) where {T<:AbstractFloat}
+function _PrExcitationPlan(::Type{T}, dbark::T, df::Float64) where {T<:AbstractFloat}
     nbark = floor(Int, 25.6 / dbark + 0.5)
     half = nbark ÷ 2
     filter = Vector{T}(undef, nbark)
@@ -43,6 +43,37 @@ function _PrExcitationPlan(::Type{T}, dbark::Float64, df::Float64) where {T<:Abs
     ifreqs = [floor(Int, f / df + 1.0 + 0.5) for f in rfreqs]
     return _PrExcitationPlan{T}(dbark, nbark, filter, rfreqs, ifreqs, zeros(T, nbark),
         zeros(T, 2nbark))
+end
+
+# Praat's per-frame squared magnitudes `|X dx|²` of a power spectrogram, bin 1 at 0 Hz,
+# as a (full bins × frames) matrix, and the bin width. An Stft holds `|X|²`; a LinSpec
+# holds `2|X|²` for every bin but DC and Nyquist (taken as doubled too) and may cover a
+# part of the bins only (the others are zero).
+function frame_power(
+    sr::Int,
+    s::AbstractSpectrogram{T}
+) where {T<:AbstractFloat}
+    f = get_freq(s)
+
+    get_spectrum(s) === power || throw(ArgumentError("Loudness needs a " *
+        "power spectrum, got $(get_spectrum(s))"))
+    f = get_freq(s)
+    length(f) ≥ 2 || throw(ArgumentError("Loudness needs at least 2 frequency bins"))
+
+    spec = get_spec(s) # frames × bins
+
+    df = Float64(f[2] - f[1])
+    nbins = round(Int, sr / 2 / df) + 1
+    scale = T((1 / sr)^2 * (spec isa LinSpec ? 0.5 : 1.0))
+    f_power = zeros(T, nbins, size(spec, 1))
+    @inbounds for (j, fj) in enumerate(f)
+        k = round(Int, fj / df) + 1
+        1 ≤ k ≤ nbins || continue
+        for t in axes(spec, 1)
+            f_power[k, t] = spec[t, j] * scale
+        end
+    end
+    return f_power, df
 end
 
 # Praat's NUMsoundPressureToPhon: the loudness level (phon) of the pressure `p` (Pa) at
@@ -101,7 +132,7 @@ function _pr_excitation!(out::AbstractVector{T}, plan::_PrExcitationPlan{T},
 end
 
 # Praat's Excitation_getLoudness: `dbark Σ 2^((phon - 40) / 10)` sones.
-_pr_loudness(phon::AbstractVector{T}, dbark::Float64) where {T<:AbstractFloat} =
+_pr_loudness(phon::AbstractVector{T}, dbark::T) where {T<:AbstractFloat} =
     T(dbark) * sum(p -> exp2((p - T(40)) / T(10)), phon)
 
 # ---------------------------------------------------------------------------------------- #
@@ -121,7 +152,7 @@ Returns a named tuple with `bark` (the band centres, `(i - 0.5) dbark`), `excita
 `dbark`. Its total loudness in sones is [`loudness_praat`](@ref).
 
 # References
-- P. Boersma and D. Weenink, *Praat: doing phonetics by computer*,
+- f_power. Boersma and D. Weenink, *Praat: doing phonetics by computer*,
   `Spectrum: To Excitation...`, `Excitation: Get loudness`.
 """
 function excitation_praat(data::AbstractVector{<:Real}, sr::Int;
@@ -178,73 +209,39 @@ struct LoudnessSetup{T<:AbstractFloat} <: AbstractSetup{T}
     frequency_resolution::T
 
     function LoudnessSetup{T}(
-        sr::Int,
-        frequency_resolution::Real
+        sr::Int;
+        frequency_resolution::Real=0.1
     ) where {T<:AbstractFloat}
         frequency_resolution > 0 || throw(ArgumentError(
-            "frequency_resolution must be positive, got $r"))
+            "frequency_resolution must be positive, got $frequency_resolution"))
         new{T}(sr, frequency_resolution)
     end
 end
 
-# Praat's per-frame squared magnitudes `|X dx|²` of a power spectrogram, bin 1 at 0 Hz,
-# as a (full bins × frames) matrix, and the bin width. An Stft holds `|X|²`; a LinSpec
-# holds `2|X|²` for every bin but DC and Nyquist (taken as doubled too) and may cover a
-# part of the bins only (the others are zero).
-function _frame_power(
-    sr::Int,
+@inline get_frequency_resolution(s::LoudnessSetup) = s.frequency_resolution
+
+# ---------------------------------------------------------------------------------------- #
+#                                        loudness                                          #
+# ---------------------------------------------------------------------------------------- #
+function Loudness(
+    setup::AbstractSetup{T},
     spec::AbstractSpectrogram{T}
 ) where {T<:AbstractFloat}
-    f = get_freq(spec)
+    sr = get_sr(setup)
+    freq_res = get_frequency_resolution(setup)
 
-    get_spectrum(spec) === power || throw(ArgumentError("Loudness needs a " *
-        "power spectrum, got $(get_spectrum(spec))"))
-    f = get_freq(spec)
-    length(f) ≥ 2 || throw(ArgumentError("Loudness needs at least 2 frequency bins"))
+    f_power, df = frame_power(sr, spec)
 
-    S = get_spec(spec) # frames × bins
-
-    df = Float64(f[2] - f[1])
-    nbins = round(Int, sr / 2 / df) + 1
-    scale = T((1 / sr)^2 * (spec isa LinSpec ? 0.5 : 1.0))
-    P = zeros(T, nbins, size(S, 1))
-    @inbounds for (j, fj) in enumerate(f)
-        k = round(Int, fj / df) + 1
-        1 ≤ k ≤ nbins || continue
-        for t in axes(S, 1)
-            P[k, t] = S[t, j] * scale
-        end
-    end
-    return P, df
-end
-
-"""
-    Loudness(spec::Union{Stft,LinSpec}; frequency_resolution=0.1) -> Loudness
-
-Loudness of every frame in sones, by Praat's excitation pattern (see
-[`excitation_praat`](@ref)): the frame's power spectrum in Pa/Hz, summed into bands of
-`frequency_resolution` bark on Praat's bark scale, convolved with the masking filter,
-converted to phon per band and to `dbark Σ 2^((phon - 40) / 10)` sones. This is the
-loudness of Praat's cochleagram frames without forward masking; the frames carry the
-front end's window (Praat's cochleagram uses a 30 ms Hann window). The input must be a
-power spectrum of a signal in Pa; with a [`LinSpec`](@ref) the bins outside its
-frequency range carry no energy.
-"""
-function Loudness(
-    spec::AbstractSpectrogram{T};
-    frequency_resolution::Real=0.1
-) where {T<:AbstractFloat}
-    sr = get_sr(spec)
-    setup = LoudnessSetup{T}(sr, frequency_resolution)
-
-    P, df = _frame_power(sr, spec)
-    plan = _PrExcitationPlan(T, frequency_resolution, df)
+    plan = _PrExcitationPlan(T, freq_res, df)
     phon = zeros(T, plan.nbark)
-    loud = T[_pr_loudness(_pr_excitation!(phon, plan, view(P, :, t), df), frequency_resolution)
-             for t in axes(P, 2)]
+    loud = T[_pr_loudness(_pr_excitation!(phon, plan, view(f_power, :, t), df), freq_res)
+             for t in axes(f_power, 2)]
 
-    return Loudness{typeof(spec),T}(loud, spec, setup)
+    return Loudness{T,typeof(spec)}(loud, spec, setup)
 end
+
+@inline Loudness(spec::AbstractSpectrogram{T}; kwargs...) where {T<:AbstractFloat} =
+    Loudness(LoudnessSetup{T}(get_sr(spec); kwargs...), spec)
 
 # julia> a.spec
 # 2528-element Vector{Float32}:
@@ -256,3 +253,14 @@ end
 #  2.454642
 #  2.8175397
 #  2.2922418
+
+# julia> loud.spec
+# 2528-element Vector{Float32}:
+#  1.6
+#  2.7297626
+#  5.1800756
+#  3.2339535
+#  ⋮
+#  2.4546416
+#  2.8175378
+#  2.2922413

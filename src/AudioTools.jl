@@ -15,7 +15,6 @@ using mpg123_jll: libmpg123
 # ---------------------------------------------------------------------------------------- #
 #                                     abstract types                                       #
 # ---------------------------------------------------------------------------------------- #
-# abstract type AbstractSetup end
 abstract type AbstractSetup{T<:AbstractFloat} end
 abstract type AbstractBuffer{T<:AbstractFloat} end
 abstract type AbstractResult{T<:AbstractFloat} end
@@ -48,6 +47,11 @@ abstract type AbstractPitch{T<:AbstractFloat} end
 abstract type AbstractPitchMethod end
 # Internal: peak refinement methods of `improve_extremum` (utils/numerics.jl).
 abstract type AbstractPeakInterpolation end
+
+# ---------------------------------------------------------------------------------------- #
+#                                        getters                                           #
+# ---------------------------------------------------------------------------------------- #
+@inline get_sr(s::AbstractSetup) = s.sr
 
 # ---------------------------------------------------------------------------------------- #
 #                                         types                                            #
@@ -141,7 +145,8 @@ include("stft/delta.jl")
 export Centroid, Crest, Decrease, Entropy, Flatness, Flux
 export Kurtosis, Rolloff, Skewness, Slope, Spread, BandwidthSpec
 include("stft/spectral.jl")
-export Loudness, excitation_praat, loudness_praat
+include("stft/descriptors.jl")
+export Loudness
 include("stft/loudness.jl")
 export Cochleagram
 include("stft/cochleagram.jl")
