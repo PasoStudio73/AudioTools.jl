@@ -218,14 +218,16 @@ front end's window (Praat's cochleagram uses a 30 ms Hann window). The input mus
 power spectrum of a signal in Pa; with a [`LinSpec`](@ref) the bins outside its
 frequency range carry no energy.
 """
-function Loudness(s::Union{Stft{T},LinSpec{T}};
-    frequency_resolution::Real=0.1) where {T<:AbstractFloat}
+function Loudness(
+    spec::AbstractSpectrogram{T};
+    frequency_resolution::Real=0.1
+) where {T<:AbstractFloat}
     _pr_check_resolution(frequency_resolution)
     dbark = Float64(frequency_resolution)
-    P, df = _pr_frame_power(s)
+    P, df = _pr_frame_power(spec)
     plan = _PrExcitationPlan(T, dbark, df)
     phon = zeros(T, plan.nbark)
     loud = T[_pr_loudness(_pr_excitation!(phon, plan, view(P, :, t), df), dbark)
              for t in axes(P, 2)]
-    return Loudness{typeof(s),T}(loud, s, LoudnessSetup{T}(get_sr(s), dbark))
+    return Loudness{typeof(spec),T}(loud, spec, LoudnessSetup{T}(get_sr(spec), dbark))
 end

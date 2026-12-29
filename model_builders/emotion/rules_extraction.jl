@@ -7,7 +7,7 @@ using Serialization
 using Statistics
 
 const SHUFFLE = 200
-const RNG = 42
+const SEED = 42
 
 # ---------------------------------------------------------------------------------------- #
 #                            directories and file locations                                #
@@ -135,7 +135,7 @@ f_feats_negative = srf[1].featurenames[
     unique(a.feature for a in SDT.informative_atoms(f_atoms_negative))]
 f_feats_positive = srf[1].featurenames[
     unique(a.feature for a in SDT.informative_atoms(f_atoms_positive))]
-f_scores = feature_scores(f_rules, SHUFFLE, RNG)
+f_scores = feature_scores(f_rules, SHUFFLE, SEED)
 f_feats = [srf[1].featurenames[x.feature] for x in f_scores if x.score > x.chance]
 
 # male
@@ -148,7 +148,7 @@ m_feats_negative = srf[2].featurenames[
     unique(a.feature for a in SDT.informative_atoms(m_atoms_negative))]
 m_feats_positive = srf[2].featurenames[
     unique(a.feature for a in SDT.informative_atoms(m_atoms_positive))]
-m_scores = feature_scores(m_rules, SHUFFLE, RNG)
+m_scores = feature_scores(m_rules, SHUFFLE, SEED)
 m_feats = [srf[2].featurenames[x.feature] for x in m_scores if x.score > x.chance]
 
 # ---------------------------------------------------------------------------------------- #
