@@ -104,9 +104,6 @@ end
 _pr_loudness(phon::AbstractVector{T}, dbark::Float64) where {T<:AbstractFloat} =
     T(dbark) * sum(p -> exp2((p - T(40)) / T(10)), phon)
 
-_pr_check_resolution(r::Real) = r > 0 && isfinite(r) || throw(ArgumentError(
-    "frequency_resolution must be positive and finite, got $r"))
-
 # ---------------------------------------------------------------------------------------- #
 #                                  praat: the whole sound                                  #
 # ---------------------------------------------------------------------------------------- #
@@ -178,23 +175,38 @@ loudness_praat(audio::AudioFile; kwargs...) =
 # ---------------------------------------------------------------------------------------- #
 struct LoudnessSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
-    frequency_resolution::Float64
+    frequency_resolution::T
+
+    function LoudnessSetup{T}(
+        sr::Int,
+        frequency_resolution::Real
+    ) where {T<:AbstractFloat}
+        frequency_resolution > 0 || throw(ArgumentError(
+            "frequency_resolution must be positive, got $r"))
+        new{T}(sr, frequency_resolution)
+    end
 end
 
 # Praat's per-frame squared magnitudes `|X dx|²` of a power spectrogram, bin 1 at 0 Hz,
 # as a (full bins × frames) matrix, and the bin width. An Stft holds `|X|²`; a LinSpec
 # holds `2|X|²` for every bin but DC and Nyquist (taken as doubled too) and may cover a
 # part of the bins only (the others are zero).
-function _pr_frame_power(s::Union{Stft{T},LinSpec{T}}) where {T<:AbstractFloat}
-    get_spectrum(s) === power || throw(ArgumentError("Loudness needs a power spectrum, " *
-        "got $(get_spectrum(s))"))
-    f = get_freq(s)
+function _frame_power(
+    sr::Int,
+    spec::AbstractSpectrogram{T}
+) where {T<:AbstractFloat}
+    f = get_freq(spec)
+
+    get_spectrum(spec) === power || throw(ArgumentError("Loudness needs a " *
+        "power spectrum, got $(get_spectrum(spec))"))
+    f = get_freq(spec)
     length(f) ≥ 2 || throw(ArgumentError("Loudness needs at least 2 frequency bins"))
-    S = get_spec(s)                       # frames × bins
-    sr = get_sr(s)
+
+    S = get_spec(spec) # frames × bins
+
     df = Float64(f[2] - f[1])
     nbins = round(Int, sr / 2 / df) + 1
-    scale = T((1 / sr)^2 * (s isa LinSpec ? 0.5 : 1.0))
+    scale = T((1 / sr)^2 * (spec isa LinSpec ? 0.5 : 1.0))
     P = zeros(T, nbins, size(S, 1))
     @inbounds for (j, fj) in enumerate(f)
         k = round(Int, fj / df) + 1
@@ -206,7 +218,7 @@ function _pr_frame_power(s::Union{Stft{T},LinSpec{T}}) where {T<:AbstractFloat}
     return P, df
 end
 
-@descriptor Loudness LoudnessSetup """
+"""
     Loudness(spec::Union{Stft,LinSpec}; frequency_resolution=0.1) -> Loudness
 
 Loudness of every frame in sones, by Praat's excitation pattern (see
@@ -222,12 +234,25 @@ function Loudness(
     spec::AbstractSpectrogram{T};
     frequency_resolution::Real=0.1
 ) where {T<:AbstractFloat}
-    _pr_check_resolution(frequency_resolution)
-    dbark = Float64(frequency_resolution)
-    P, df = _pr_frame_power(spec)
-    plan = _PrExcitationPlan(T, dbark, df)
+    sr = get_sr(spec)
+    setup = LoudnessSetup{T}(sr, frequency_resolution)
+
+    P, df = _frame_power(sr, spec)
+    plan = _PrExcitationPlan(T, frequency_resolution, df)
     phon = zeros(T, plan.nbark)
-    loud = T[_pr_loudness(_pr_excitation!(phon, plan, view(P, :, t), df), dbark)
+    loud = T[_pr_loudness(_pr_excitation!(phon, plan, view(P, :, t), df), frequency_resolution)
              for t in axes(P, 2)]
-    return Loudness{typeof(spec),T}(loud, spec, LoudnessSetup{T}(get_sr(spec), dbark))
+
+    return Loudness{typeof(spec),T}(loud, spec, setup)
 end
+
+# julia> a.spec
+# 2528-element Vector{Float32}:
+#  1.6
+#  2.7297628
+#  5.1800756
+#  3.2339532
+#  ⋮
+#  2.454642
+#  2.8175397
+#  2.2922418
