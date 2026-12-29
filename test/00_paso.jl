@@ -29,9 +29,10 @@ AT.get_spectrum(mel)
 
 loud = Loudness(lin)
 
-@btime Loudness(lin)
+@btime Loudness($lin)
 # 22.988 ms (22 allocations: 2.50 MiB)
 # 23.055 ms (21 allocations: 2.50 MiB)
+# 22.646 ms (20 allocations: 2.50 MiB)
 
 # julia> a.spec
 # 2528-element Vector{Float32}:

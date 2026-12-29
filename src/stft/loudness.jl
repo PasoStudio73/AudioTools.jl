@@ -16,21 +16,32 @@
 #                                     excitation core                                      #
 # ---------------------------------------------------------------------------------------- #
 # Bands and masking filter of an excitation pattern for band width `delta_bark` and spectrum
-# bin width `df`, with the scratch memory of `_pr_excitation!`.
+# bin width `df`, with the scratch memory of `excitation!`.
 # - `filter`: masking filter of `nbark` taps, centred at tap `nbark ÷ 2`
 # - `rfreqs`: band edges in Hz (`nbark + 1`); `ifreqs`: the bin nearest to each edge
 #   (bin 1 at 0 Hz)
 # - `insig`: energy per band; `outsig`: the energies convolved with the filter
+# - `phon`: loudness level per band of the current frame; `loud`: loudness in sones of
+#   every frame (`nframes`)
 struct ExcitationPlan{T<:AbstractFloat}
     delta_bark::T
     nbark::Int
+    nbins::Int
+    nframes::Int
     filter::Vector{T}
     rfreqs::Vector{T}
     ifreqs::Vector{Int}
     insig::Vector{T}
     outsig::Vector{T}
+    phon::Vector{T}
+    loud::Vector{T}
 
-    function ExcitationPlan(delta_bark::T, df::T) where {T<:AbstractFloat}
+    function ExcitationPlan(
+        delta_bark::T,
+        df::T,
+        nbins::Int,
+        nframes::Int
+    ) where {T<:AbstractFloat}
         nbark = floor(Int, 25.6 / delta_bark + 0.5)
         half = nbark ÷ 2
 
@@ -43,7 +54,18 @@ struct ExcitationPlan{T<:AbstractFloat}
         rfreqs = T[unwarp(PraatBark, delta_bark * (i - 1)) for i in 1:nbark+1]
         ifreqs = [floor(Int, f / df + 1.0 + 0.5) for f in rfreqs]
 
-        new{T}(delta_bark, nbark, filter, rfreqs, ifreqs, zeros(T, nbark), zeros(T, 2nbark))
+        new{T}(
+            delta_bark,
+            nbark,
+            nbins,
+            nframes,
+            filter,
+            rfreqs,
+            ifreqs,
+            Vector{T}(undef, nbark),
+            Vector{T}(undef, 2nbark),
+            Vector{T}(undef, nbark),
+            Vector{T}(undef, nframes))
     end
 end
 
@@ -60,74 +82,85 @@ function frame_power(
 
     df = f[2] - f[1]
     nbins = round(Int, sr / 2 / df) + 1
-    scale = T((1 / sr)^2 * (s isa LinSpec ? 0.5 : 1.0))
+    scale = (1 / sr)^2 * (s isa LinSpec ? 0.5 : 1.0)
 
-    f_power = zeros(T, nbins, size(spec, 1))
+    nframes = size(spec, 1)
+    f_power = zeros(T, nbins, nframes)
     @inbounds @simd for i in eachindex(f)
         k = round(Int, f[i] / df) + 1
         1 ≤ k ≤ nbins && (@views f_power[k, :] .= spec[:, i] .* scale)
     end
 
-    return f_power, df
-end
-
-# Praat's NUMsoundPressureToPhon: the loudness level (phon) of the pressure `p` (Pa) at
-# `bark`; NaN for a zero pressure.
-function _pr_sound_pressure_to_phon(p::T, bark::T) where {T<:AbstractFloat}
-    (p ≤ 0 || bark < 0) && return T(NaN)
-    result = T(20) * log10(p / T(2.0e-5))
-    # equal-loudness correction below 90 dB and 8 bark
-    if result < 90 && bark < 8
-        result -= ((T(90) - result) * (T(8) - bark))^2 / T(2500)
-    end
-    # sensitivity peak around 18 bark, roll-off above 20 bark
-    result += T(5) * exp(-(bark / T(3.6) - T(5))^2)
-    bark > 20 && (result -= T(0.5) * (bark - T(20))^2)
-    return max(result, zero(T))
+    return f_power, df, nbins, nframes
 end
 
 # Praat's Spectrum_to_Excitation into `out` (phon per band) from `power[k]`, the squared
 # magnitude `re² + im²` of bin `k` (bin 1 at 0 Hz) of a spectrum in Pa/Hz with bin width
 # `df`. Bands with no energy get 0 phon (Praat reports them as undefined).
-function _pr_excitation!(
-    out::AbstractVector{T},
+function excitation!(
     plan::ExcitationPlan{T},
-    power::AbstractVector{T},
+    f_power::AbstractVector{T},
     df::T
 ) where {T<:AbstractFloat}
     nbark = plan.nbark
-    nbins = length(power)
     insig, outsig = plan.insig, plan.outsig
-    fill!(insig, zero(T))
+
+    # outsig is accumulated below, so clear the previous frame's values
     fill!(outsig, zero(T))
+
     # energy per band, as a density over the band's width in Hz
     @inbounds for i in 1:nbark
-        low = max(1, plan.ifreqs[i])
-        high = min(plan.ifreqs[i+1] - 1, nbins)
+        low = plan.ifreqs[i]
+        high = min(plan.ifreqs[i+1] - 1, plan.nbins)
+
         s = zero(T)
-        for j in low:high
-            s += power[j]
+        @simd for j in low:high
+            s += f_power[j]
         end
         if high ≥ low
-            s *= T(2.0 * (plan.rfreqs[i+1] - plan.rfreqs[i]) / (high - low + 1) * df)
+            s *= 2 * (plan.rfreqs[i+1] - plan.rfreqs[i]) / (high - low + 1) * df
         end
         insig[i] = s
     end
+
     # convolution with the masking filter
     @inbounds for i in 1:nbark
         v = insig[i]
-        v == 0 && continue
-        for j in 1:nbark
-            outsig[i+j] += v * plan.filter[j]
+        v === zero(T) || begin
+            @simd for j in 1:nbark
+                outsig[i+j] += v * plan.filter[j]
+            end
         end
     end
+
     # sound pressure to phon
     half = nbark ÷ 2
-    @inbounds for i in 1:min(nbark, length(out))
-        phon = _pr_sound_pressure_to_phon(sqrt(outsig[i+half]), T((i - 0.5) * plan.delta_bark))
-        out[i] = isnan(phon) ? zero(T) : phon
+    @inbounds for i in 1:nbark
+        plan.phon[i] = sound_pressure_to_phon(
+            sqrt(outsig[i+half]), T(i - 0.5) * plan.delta_bark
+        )
     end
-    return out
+
+    return nothing
+end
+
+# Praat's NUMsoundPressureToPhon: the loudness level (phon) of the pressure `p` (Pa) at
+# `bark`; NaN for a zero pressure.
+function sound_pressure_to_phon(p::T, bark::T) where {T<:AbstractFloat}
+    (p ≤ 0 || bark < 0) && return zero(T)
+
+    result = 20 * log10(p / 2.0e-5)
+
+    # equal-loudness correction below 90 dB and 8 bark
+    if result < 90 && bark < 8
+        result -= ((90 - result) * (8 - bark))^2 / 2500
+    end
+
+    # sensitivity peak around 18 bark, roll-off above 20 bark
+    result += 5 * exp(-(bark / 3.6 - 5)^2)
+    bark > 20 && (result -= 0.5 * (bark - 20)^2)
+
+    return max(result, zero(T))
 end
 
 # Praat's Excitation_getLoudness: `delta_bark Σ 2^((phon - 40) / 10)` sones.
@@ -180,7 +213,7 @@ function excitation_praat(data::AbstractVector{<:Real}, sr::Int;
     end
     df = 1 / (dx * nfft)
     plan = ExcitationPlan(Float64, delta_bark, df)
-    excitation = _pr_excitation!(zeros(plan.nbark), plan, power, df)
+    excitation = excitation!(zeros(plan.nbark), plan, power, df)
     bark = [(i - 0.5) * delta_bark for i in 1:plan.nbark]
     return (; bark, excitation, delta_bark)
 end
@@ -262,15 +295,15 @@ function Loudness(
     sr = get_sr(setup)
     delta_bark = get_frequency_resolution(setup)
 
-    f_power, df = frame_power(sr, spec)
+    f_power, df, nbins, nframes = frame_power(sr, spec)
+    plan = ExcitationPlan(delta_bark, df, nbins, nframes)
 
-    plan = ExcitationPlan(delta_bark, df)
+    for t in 1:nframes
+        excitation!(plan, view(f_power, :, t), df)
+        plan.loud[t] = _pr_loudness(plan.phon, delta_bark)
+    end
 
-    phon = zeros(T, plan.nbark)
-    loud = T[_pr_loudness(_pr_excitation!(phon, plan, view(f_power, :, t), df), delta_bark)
-             for t in axes(f_power, 2)]
-
-    return Loudness{T,typeof(spec)}(loud, spec, setup)
+    return Loudness{T,typeof(spec)}(plan.loud, spec, setup)
 end
 
 @inline Loudness(spec::AbstractSpectrogram{T}; kwargs...) where {T<:AbstractFloat} =
