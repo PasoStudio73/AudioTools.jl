@@ -237,7 +237,7 @@ FFT size. The one-sided spectrum has `nfft ÷ 2 + 1` bins.
 function get_winnorm(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}}
     win = get_window(s)
     isnothing(win) && return one(T)
-    return get_spectrum(s) === magnitude ? winmagnitude(one(T), win) : winpower(one(T), win)
+    return win_norm(get_spectrum(s), one(T), win)
 end
 
 # exact bin arithmetic for the FFT grid (MATLAB parity)

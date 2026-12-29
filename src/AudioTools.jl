@@ -108,21 +108,21 @@ export Blackman, Povey, Point, Bohman, Kaiser, Gauss
 include("windows.jl")
 include("frames.jl")
 
-export Stft
-export get_spec, get_freq, get_setup
-include("stft/stft.jl")
-
-export LinSpec
-include("stft/lin_spec.jl")
-
 export Htk, Slaney, Bark, PraatBark, Erb, LinSpace, LogSpace, Octave
 include("stft/utils/scale.jl")
 export Bandwidth, Area, NoNorm
 include("stft/utils/norm.jl")
 export Linear, Warped, Bins
 include("stft/utils/domain.jl")
-export Power, Magnitude, WinPower, WinMagnitude
+export Power, Magnitude
 include("stft/utils/spec_norm.jl")
+
+export Stft
+export get_spec, get_freq, get_setup
+include("stft/stft.jl")
+
+export LinSpec
+include("stft/lin_spec.jl")
 
 export AuditoryFilterBank, GammatoneFilterBank
 include("stft/fbank.jl")

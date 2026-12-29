@@ -23,7 +23,7 @@ one-sided spectrum and optionally window-normalised (MATLAB's
 - `freq::Vector{T}`: frequency of every kept bin in Hz,
   `length(freq) == size(spec, 2)`
 - `parent::S`: the front end it was computed from (see [`get_parent`](@ref))
-- `info::LinSpecSetup`: sample rate, requested frequency range, spectrum type
+- `setup::LinSpecSetup`: sample rate, requested frequency range, spectrum type
   and window-normalisation flag
 
 Build one with [`LinSpec(spec; freqrange, win_norm)`](@ref LinSpec(::AbstractSpectrogram)).
@@ -31,7 +31,7 @@ Build one with [`LinSpec(spec; freqrange, win_norm)`](@ref LinSpec(::AbstractSpe
 struct LinSpec{T<:AbstractFloat,S<:AbstractSpectrogram{T}} <: AbstractSpectrogram{T}
     spec::Matrix{T}
     freq::Vector{T}
-    info::LinSpecSetup{T}
+    setup::LinSpecSetup{T}
 end
 
 """
@@ -83,8 +83,8 @@ function LinSpec(
         @views spec[:, k] .*= g
     end
 
-    info = LinSpecSetup{T}(get_sr(s), freqrange, get_spectrum(s), win_norm)
-    return LinSpec{T,typeof(s)}(spec, freq, info)
+    setup = LinSpecSetup{T}(get_sr(s), freqrange, get_spectrum(s), win_norm)
+    return LinSpec{T,typeof(s)}(spec, freq, setup)
 end
 
 # ---------------------------------------------------------------------------- #
@@ -113,28 +113,28 @@ get_freq(s::LinSpec) = s.freq
 
 Parameters used to compute the linear spectrum.
 """
-get_setup(s::LinSpec) = s.info
+get_setup(s::LinSpec) = s.setup
 
 """
     get_sr(s::LinSpec) -> Int
 
 Sample rate in Hz.
 """
-get_sr(s::LinSpec) = s.info.sr
+get_sr(s::LinSpec) = s.setup.sr
 
 """
     get_spectrum(s::LinSpec) -> Base.Callable
 
 Spectrum type of the front end, [`power`](@ref) or [`magnitude`](@ref).
 """
-get_spectrum(s::LinSpec) = s.info.spectrum
+get_spectrum(s::LinSpec) = s.setup.spectrum
 
 """
     get_freqrange(s::LinSpec) -> FreqRange
 
 The frequency range requested at construction, in Hz.
 """
-get_freqrange(s::LinSpec) = s.info.freqrange
+get_freqrange(s::LinSpec) = s.setup.freqrange
 
 """
     get_parent(s::LinSpec) -> AbstractSpectrogram
@@ -151,7 +151,7 @@ function Base.show(io::IO, s::LinSpec{T,S}) where {T,S}
     lo, hi = extrema(get_freq(s))
     print(io, "LinSpec{$T,$(nameof(S))}($nframes frames × $nfreqs bins, ")
     print(io, "$(round(Int, lo))-$(round(Int, hi)) Hz, ")
-    print(io, "sr=$(s.info.sr) Hz, win_norm=$(s.info.win_norm))")
+    print(io, "sr=$(s.setup.sr) Hz, win_norm=$(s.setup.win_norm))")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", s::LinSpec{T,S}) where {T,S}
@@ -162,9 +162,9 @@ function Base.show(io::IO, ::MIME"text/plain", s::LinSpec{T,S}) where {T,S}
     println(io, "    Frames:          $nframes")
     println(io, "    Frequency bins:  $nfreqs")
     println(io, "  Configuration:")
-    println(io, "    Sample rate:        $(s.info.sr) Hz")
+    println(io, "    Sample rate:        $(s.setup.sr) Hz")
     println(io, "    Frequency range:    $(round(lo, digits=1)) - " *
         "$(round(hi, digits=1)) Hz")
-    println(io, "    Spectrum type:      $(s.info.spectrum)")
-    print(io,   "    Window normalized:  $(s.info.win_norm)")
+    println(io, "    Spectrum type:      $(s.setup.spectrum)")
+    print(io,   "    Window normalized:  $(s.setup.win_norm)")
 end
