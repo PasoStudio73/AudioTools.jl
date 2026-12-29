@@ -220,6 +220,8 @@ FFT size. The one-sided spectrum has `nfft ÷ 2 + 1` bins.
 """
 @inline get_nfft(s::Stft) = s.setup.nfft
 @inline get_spectrum(s::Stft) = s.setup.spectrum
+# every other spectrogram: the spectrum type of the front end it was computed from
+@inline get_spectrum(s::AbstractSpectrogram) = get_spectrum(get_parent(s))
 @inline get_winsize(s::Stft) = get_winsize(s.frames)
 @inline get_winstep(s::Stft) = get_step(s.frames)
 @inline get_overlap(s::Stft) = get_overlap(s.frames)

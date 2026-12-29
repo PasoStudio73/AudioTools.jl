@@ -190,7 +190,7 @@ function cpp(
 end
 
 function cpp(s::Stft{T}; kwargs...) where {T<:AbstractFloat}
-    spec = get_spectrum(s) === power ? get_spec(s) : get_spec(s) .^ 2
+    spec = get_spectrum(s) === Power ? get_spec(s) : get_spec(s) .^ 2
     return cpp(spec, get_sr(s); nfft=get_nfft(s), kwargs...)
 end
 

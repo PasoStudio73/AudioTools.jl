@@ -257,7 +257,7 @@ Base.show(io::IO, x::SpectralContrast{F,T}) where {F,T} =
     print(io, "SpectralContrast{$(nameof(F)),$T}($(size(x.spec, 2)) frames × $(size(x.spec, 1)) bands)")
 
 # magnitude view of any front end
-_magnitude_spec(s::AbstractSpectrogram) = get_spectrum(s) === power ? sqrt.(_bins_frames(s)) : _bins_frames(s)
+_magnitude_spec(s::AbstractSpectrogram) = get_spectrum(s) === Power ? sqrt.(_bins_frames(s)) : _bins_frames(s)
 
 """
     SpectralContrast(spec; nbands=6, fmin=200, quantile=0.02, linear=false) -> SpectralContrast

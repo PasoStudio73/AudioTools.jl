@@ -1,4 +1,5 @@
 using AudioTools
+const AT = AudioTools
 using BenchmarkTools
 
 sr = 16000
@@ -14,15 +15,42 @@ audio = AudioTools.AudioFile(
     norm=true
 )
 
-stft = Stft(audio; spectrum=Magnitude)
+stft = Stft(audio; spectrum=Power)
 
 @btime Stft($audio);
 # 450.240 μs (109 allocations: 2.53 MiB)
 
-lin = LinSpec(stft; win_norm=true)
-mel = MelSpec(stft; win_norm=true)
+lin = LinSpec(stft; win_norm=false)
+mel = MelSpec(stft; win_norm=false)
+
+AT.get_spectrum(stft)
+AT.get_spectrum(lin)
+AT.get_spectrum(mel)
 
 loud = Loudness(lin)
 
 @btime Loudness(lin)
 # 22.988 ms (22 allocations: 2.50 MiB)
+# 23.055 ms (21 allocations: 2.50 MiB)
+
+# julia> a.spec
+# 2528-element Vector{Float32}:
+#  1.6
+#  2.7297628
+#  5.1800756
+#  3.2339532
+#  ⋮
+#  2.454642
+#  2.8175397
+#  2.2922418
+
+# julia> loud.spec
+# 2528-element Vector{Float32}:
+#  1.6
+#  2.7297626
+#  5.1800756
+#  3.2339535
+#  ⋮
+#  2.4546416
+#  2.8175378
+#  2.2922413

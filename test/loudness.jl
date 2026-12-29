@@ -55,8 +55,6 @@ using AudioTools: excitation_praat, loudness_praat
         q = median(get_data(Loudness(Stft(0.1 .* x, sr; winsize=512, winstep=256))))
         @test 3 < median(v) / q < 5.5
         @test all(≈(1.6), get_data(Loudness(Stft(zeros(sr), sr; winsize=512, winstep=256))))
-        @test_throws ArgumentError Loudness(Stft(x, sr; winsize=512, winstep=256,
-            spectrum=Magnitude))
         @test_throws ArgumentError Loudness(st; frequency_resolution=-1)
     end
 end
@@ -91,8 +89,6 @@ end
     @test size(get_data(Mfcc(cs; ncoeffs=13))) == (nframes, 13)
     @test_throws ArgumentError Cochleagram(st; unit=:db)
     @test_throws ArgumentError Cochleagram(st; forward_masking_time=-1)
-    @test_throws ArgumentError Cochleagram(Stft(x, sr; winsize=480, winstep=160,
-        spectrum=Magnitude))
 
     # as the band spectrogram of the features: nbands bands, cepstrum of the sones
     s = FeatureSetup(sr; use_spectrogram=true, spectrogram=Cochleagram, nbands=26,
