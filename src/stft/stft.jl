@@ -1,16 +1,88 @@
 # ---------------------------------------------------------------------------------------- #
+#                                        utilities                                         #
+# ---------------------------------------------------------------------------------------- #
+# keyword names that belong to `Frames`, wrapped in a `Val` so that the names
+# live in the type and the split below is inferable however it is called
+const FRAMES_KWARGS = Val((
+    :type, :winsize, :winstep, :norm, :periodic, :center,
+    :pad_mode, :pad_end, :preemph, :dc_removal
+))
+
+# split a NamedTuple into (keys in `names`, everything else)
+@inline function _split_kwargs(::Val{names}, kw::NamedTuple) where {names}
+    other = Base.structdiff(kw, NamedTuple{names})
+    return Base.structdiff(kw, other), other
+end
+
+_onesided_length(nfft::Int) = nfft ÷ 2 + 1
+
+# partition 1:n into at most nthreads contiguous chunks
+function _chunks(n::Int)
+    nt = max(1, min(Threads.nthreads(), n))
+    return collect(Iterators.partition(1:n, cld(n, nt)))
+end
+
+# stream the windowed frames through a pre-planned real FFT, one frame at a
+# time, writing `spectrum(X)` straight into row `j` of `spec` (frames × bins).
+# `win` is the analysis window (the frames' own by default; reassignment can
+# pass derivative or time-weighted windows). Allocations: one plan plus one
+# real and one complex buffer per thread chunk; nothing per frame.
+function _stft!(
+    spec::Matrix{T},
+    frames::Frames{T},
+    nfft::Int,
+    spectrum::Type{A},
+    win::Vector{T}
+) where {T<:AbstractFloat,A<:AbstractNormalization}
+    n = size(spec, 1)
+    n === 0 && return spec
+    nwin = length(win)
+
+    plan = plan_rfft(zeros(T, nfft))
+
+    Threads.@threads for chunk in _chunks(n)
+        buf = zeros(T, nfft)
+        out = Vector{Complex{T}}(undef, _onesided_length(nfft))
+        raw = view(buf, 1:nwin)
+        for j in chunk
+            frame!(raw, frames, j)
+            @inbounds @simd for k in 1:nwin
+                buf[k] *= win[k]
+            end
+            mul!(out, plan, buf)
+            @inbounds for k in eachindex(out)
+                spec[j, k] = normalize(spectrum, out[k])
+            end
+        end
+    end
+
+    return spec
+end
+
+
+# ---------------------------------------------------------------------------------------- #
 #                                         setup                                            #
 # ---------------------------------------------------------------------------------------- #
-struct StftSetup{T<:AbstractFloat} <: AbstractSetup{T}
+struct StftSetup{T<:AbstractFloat,A<:AbstractNormalization} <: AbstractSetup{T}
     sr::Int
     nfft::Int
-    winsize::Int
-    winstep::Int
-    overlap::Int
-    spectrum::Base.Callable
-    window::Vector{T}
-    offset::Int
+    spectrum::Type{A}
+
+    function StftSetup{T}(
+        sr::Int,
+        winsize::Int;
+        nfft::Int=512,
+        spectrum::Type{A}=Power
+    ) where {T<:AbstractFloat,A<:AbstractNormalization}
+        nfft < winsize && throw(ArgumentError("nfft must be ≥ window length. " *
+            "Got nfft = $nfft, window length = $winsize"))
+        new{T,A}(sr, nfft, spectrum)
+    end
 end
+
+get_sr(s::StftSetup) = s.sr
+get_nfft(s::StftSetup) = s.nfft
+get_spectrum(s::StftSetup) = s.spectrum
 
 # ---------------------------------------------------------------------------------------- #
 #                                       stft struct                                        #
@@ -37,11 +109,13 @@ Build one with [`Stft(frames; nfft, spectrum)`](@ref Stft(::Frames)) or
 parameter so that [`get_freq`](@ref) is type-stable; write `Stft{T}` to match
 any of them.
 """
-struct Stft{T<:AbstractFloat,R<:AbstractRange{T}} <: AbstractSpectrogram{T}
+struct Stft{
+    T<:AbstractFloat,R<:AbstractRange{T},A<:AbstractNormalization
+} <: AbstractSpectrogram{T}
+    setup::StftSetup{T,A}
     spec::Matrix{T}
     freq::R
     frames::Frames{T}
-    setup::StftSetup{T}
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -81,69 +155,25 @@ stft   = Stft(frames; spectrum=magnitude)
 See also [`Frames`](@ref), [`power`](@ref), [`magnitude`](@ref), [`LinSpec`](@ref).
 """
 function Stft(
-    frames::Frames{T};
-    nfft::Int=get_winsize(frames),
-    spectrum::Base.Callable=power,
-) where {T<:AbstractFloat}
-    sr = get_sr(frames)
-    winsize = get_winsize(frames)
-    overlap = get_overlap(frames)
-
-    nfft < winsize && throw(ArgumentError("nfft must be ≥ window length. " *
-        "Got nfft = $nfft, window length = $winsize"))
-    spectrum in (power, magnitude) || throw(ArgumentError("spectrum must be `power` " *
-        "or `magnitude`, got $spectrum"))
-
+    setup::StftSetup{T,A},
+    frames::Frames{T}
+) where {T<:AbstractFloat,A<:AbstractNormalization}
+    nfft = get_nfft(setup)
     spec = Matrix{T}(undef, length(frames), _onesided_length(nfft))
-    _stft!(spec, frames, nfft, spectrum, get_window(frames))
 
-    freq = range(zero(T); step=T(sr / nfft), length=size(spec, 2))
-    setup = StftSetup{T}(
-        sr,
-        nfft,
-        winsize,
-        get_step(frames),
-        overlap,
-        spectrum,
-        get_window(frames),
-        get_offset(frames)
-    )
+    _stft!(spec, frames, nfft, get_spectrum(setup), get_window(frames))
+    freq = range(zero(T); step=T(get_sr(setup) / nfft), length=size(spec, 2))
 
-    return Stft{T,typeof(freq)}(spec, freq, frames, setup)
+    return Stft{T,typeof(freq),A}(setup, spec, freq, frames)
 end
 
-# keyword names that belong to `Frames`, wrapped in a `Val` so that the names
-# live in the type and the split below is inferable however it is called
-const FRAMES_KWARGS = Val((
-    :type, :winsize, :winstep, :norm, :periodic, :center,
-    :pad_mode, :pad_end, :preemph, :dc_removal
-))
+Stft(frames::Frames{T}; kwargs...) where{T<:AbstractFloat} =
+    Stft(StftSetup{T}(get_sr(frames), get_winsize(frames); kwargs...), frames)
 
-# split a NamedTuple into (keys in `names`, everything else)
-@inline function _split_kwargs(::Val{names}, kw::NamedTuple) where {names}
-    other = Base.structdiff(kw, NamedTuple{names})
-    return Base.structdiff(kw, other), other
-end
-
-"""
-    Stft(audio::AudioFile; kwargs...) -> Stft
-    Stft(x::Vector, sr::Int; kwargs...) -> Stft
-
-Frame the signal and compute its STFT in one call, equivalent to
-`Stft(Frames(x, sr; framing...); nfft, spectrum)`.
-
-Framing keywords go to [`Frames`](@ref), with the same defaults: `type`,
-`winsize`, `winstep`, `norm`, `periodic`, `center`, `pad_mode`, `pad_end`,
-`preemph`, `dc_removal`. Any other keyword (`nfft`, `spectrum`) is forwarded
-to [`Stft(::Frames)`](@ref).
-
-```julia
-stft = Stft(audio; winsize=1024, winstep=512, type=Hamming, nfft=2048, spectrum=magnitude)
-```
-"""
 function Stft(data::Vector{T}, sr::Int; kwargs...) where {T<:AbstractFloat}
     frames_kw, stft_kw = _split_kwargs(FRAMES_KWARGS, NamedTuple(kwargs))
-    return Stft(Frames(data, sr; frames_kw...); stft_kw...)
+    frames = Frames(data, sr; frames_kw...)
+    return Stft(StftSetup{T}(sr, get_winsize(frames); stft_kw...), frames)
 end
 
 Stft(a::AudioFile; kwargs...) = Stft(get_data(a), get_sr(a); kwargs...)
@@ -252,90 +282,7 @@ function Base.show(
     println(io, "  Frames:        $nframes")
     println(io, "  Bins:          $nfreqs")
     println(io, "  FFT size:      $(s.setup.nfft)")
-    println(io, "  Window size:   $(s.setup.winsize) samples")
-    println(io, "  Hop size:      $(s.setup.winstep) samples")
-    println(io, "  Overlap:       $(s.setup.overlap) samples")
+    println(io, "  Window size:   $(s.frames.setup.winsize) samples")
+    println(io, "  Hop size:      $(s.frames.setup.winstep) samples")
     print(io,   "  Spectrum type: $(s.setup.spectrum)")
 end
-
-# ---------------------------------------------------------------------------------------- #
-#                                 spectrum normalizations                                  #
-# ---------------------------------------------------------------------------------------- #
-"""
-    power(z::Complex) -> Real
-
-Power of one complex FFT value, `|z|²`. Pass it as `spectrum=power` to
-[`Stft`](@ref); broadcast it (`power.(Z)`) for arrays.
-"""
-power(z::Complex{T}) where {T<:AbstractFloat} = abs2(z)
-
-"""
-    magnitude(z::Complex) -> Real
-
-Magnitude of one complex FFT value, `|z|`. Pass it as `spectrum=magnitude` to
-[`Stft`](@ref); broadcast it (`magnitude.(Z)`) for arrays.
-"""
-magnitude(z::Complex{T}) where {T<:AbstractFloat} = abs(z)
-
-"""
-    winpower(f, w)
-
-Window normalisation for a power spectrum: `f / sum(w)^2`.
-"""
-winpower(f::T, w::Vector{T}) where {T<:AbstractFloat} = f / sum(w)^2
-
-"""
-    winmagnitude(f, w)
-
-Window normalisation for a magnitude spectrum: `f / sum(w)`.
-"""
-winmagnitude(f::T, w::Vector{T}) where {T<:AbstractFloat} = f / sum(w)
-
-# ---------------------------------------------------------------------------------------- #
-#                                        utilities                                         #
-# ---------------------------------------------------------------------------------------- #
-_onesided_length(nfft::Int) = nfft ÷ 2 + 1
-
-# partition 1:n into at most nthreads contiguous chunks
-function _chunks(n::Int)
-    nt = max(1, min(Threads.nthreads(), n))
-    return collect(Iterators.partition(1:n, cld(n, nt)))
-end
-
-# stream the windowed frames through a pre-planned real FFT, one frame at a
-# time, writing `spectrum(X)` straight into row `j` of `spec` (frames × bins).
-# `win` is the analysis window (the frames' own by default; reassignment can
-# pass derivative or time-weighted windows). Allocations: one plan plus one
-# real and one complex buffer per thread chunk; nothing per frame.
-function _stft!(
-    spec::Matrix{T},
-    frames::Frames{T},
-    nfft::Int,
-    spectrum::Base.Callable,
-    win::Vector{T}
-) where {T<:AbstractFloat}
-    n = size(spec, 1)
-    n === 0 && return spec
-    nwin = length(win)
-
-    plan = plan_rfft(zeros(T, nfft))
-
-    Threads.@threads for chunk in _chunks(n)
-        buf = zeros(T, nfft)
-        out = Vector{Complex{T}}(undef, _onesided_length(nfft))
-        raw = view(buf, 1:nwin)
-        for j in chunk
-            frame!(raw, frames, j)
-            @inbounds @simd for k in 1:nwin
-                buf[k] *= win[k]
-            end
-            mul!(out, plan, buf)
-            @inbounds for k in eachindex(out)
-                spec[j, k] = spectrum(out[k])
-            end
-        end
-    end
-
-    return spec
-end
-

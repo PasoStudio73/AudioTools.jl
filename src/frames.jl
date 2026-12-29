@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------------------- #
-#                                           info                                           #
+#                                           setup                                           #
 # ---------------------------------------------------------------------------------------- #
 struct FramesSetup{T<:AbstractFloat} <: AbstractSetup{T}
     sr::Int
@@ -33,7 +33,7 @@ struct Frames{T<:AbstractFloat} <: AbstractFrame
     signal::Vector{T}
     starts::StepRange{Int,Int}
     window::Vector{T}
-    info::FramesSetup{T}
+    setup::FramesSetup{T}
 end
 
 """
@@ -121,7 +121,7 @@ function Frames(
 
     starts = 1:winstep:(n - winsize + 1)
     window = make_window(T, type, winsize, periodic)
-    info = FramesSetup{T}(
+    setup = FramesSetup{T}(
         sr,
         type,
         winsize,
@@ -136,7 +136,7 @@ function Frames(
         offset
     )
 
-    return Frames{T}(data, starts, window, info)
+    return Frames{T}(data, starts, window, setup)
 end
 
 Frames(a::AudioFile; kwargs...) = Frames(get_data(a), get_sr(a); kwargs...)
@@ -152,7 +152,7 @@ Base.eltype(::Frames{T}) where T = T
 
 Frame length in samples.
 """
-get_size(f::Frames) = f.info.winsize
+get_size(f::Frames) = f.setup.winsize
 
 """
     get_winsize(x) -> Int
@@ -160,7 +160,7 @@ get_size(f::Frames) = f.info.winsize
 Frame length in samples of a stage (frames, front end or anything built
 from them).
 """
-get_winsize(f::Frames) = f.info.winsize
+get_winsize(f::Frames) = f.setup.winsize
 
 """
     get_step(x) -> Int
@@ -168,7 +168,7 @@ get_winsize(f::Frames) = f.info.winsize
 Hop between consecutive frames in samples, for frames and every stage built
 from them.
 """
-get_step(f::Frames) = f.info.winstep
+get_step(f::Frames) = f.setup.winstep
 
 """
     get_overlap(f::Frames) -> Int
@@ -176,9 +176,9 @@ get_step(f::Frames) = f.info.winstep
 Overlap between consecutive frames in samples (`winsize - winstep`).
 """
 get_overlap(f::Frames) = get_size(f) - get_step(f)
-get_sr(f::Frames) = f.info.sr
-get_setup(f::Frames) = f.info
-get_offset(f::Frames) = f.info.offset
+get_sr(f::Frames) = f.setup.sr
+get_setup(f::Frames) = f.setup
+get_offset(f::Frames) = f.setup.offset
 get_nframes(f::Frames) = length(f)
 
 """
@@ -202,11 +202,11 @@ Write frame `i` (raw, after optional DC removal and pre-emphasis, before
 windowing) into `buf`, which must have length `get_size(f)`.
 """
 @inline function frame!(buf::AbstractVector{T}, f::Frames{T}, i::Int) where T
-    n = f.info.winsize
+    n = f.setup.winsize
     s = f.starts[i]
     x = f.signal
     @inbounds copyto!(buf, 1, x, s, n)
-    if f.info.dc_removal
+    if f.setup.dc_removal
         μ = zero(T)
         @inbounds for j in 1:n
             μ += buf[j]
@@ -216,7 +216,7 @@ windowing) into `buf`, which must have length `get_size(f)`.
             buf[j] -= μ
         end
     end
-    k = T(f.info.preemph)
+    k = T(f.setup.preemph)
     if !iszero(k)
         @inbounds for j in n:-1:2
             buf[j] -= k * buf[j-1]
@@ -234,7 +234,7 @@ with DC removal and pre-emphasis applied but without the window.
 """
 function get_data(f::Frames{T}) where T
     n = length(f)
-    out = Matrix{T}(undef, f.info.winsize, n)
+    out = Matrix{T}(undef, f.setup.winsize, n)
     for i in 1:n
         frame!(view(out, :, i), f, i)
     end
@@ -259,12 +259,12 @@ Raw energy `sum(x.^2)` of every frame, computed after DC removal and before
 pre-emphasis and windowing (HTK `RAWENERGY`, Kaldi `raw_energy`).
 """
 function get_energy(f::Frames{T}) where {T<:AbstractFloat}
-    n = f.info.winsize
+    n = f.setup.winsize
     x = f.signal
     e = Vector{T}(undef, length(f))
     @inbounds for (i, s) in enumerate(f.starts)
         acc = zero(T)
-        if f.info.dc_removal
+        if f.setup.dc_removal
             μ = zero(T)
             @inbounds for j in s:s+n-1
                 μ += x[j]
@@ -293,16 +293,16 @@ function Base.show(io::IO, ::MIME"text/plain", f::Frames{T}) where T
     overlap = get_overlap(f)
 
     println(io, "Frames{$T}")
-    println(io, "  Sample rate: $(f.info.sr) Hz")
+    println(io, "  Sample rate: $(f.setup.sr) Hz")
     println(io, "  Frames:      $n_frames")
     println(io, "  Frame size:  $frame_size samples")
     println(io, "  Step:        $step_size samples")
     println(io, "  Overlap:     $overlap samples " *
         "($(round(100 * overlap / frame_size, digits=1))%)")
-    println(io, "  Window:      $(f.info.type)$(f.info.periodic ? " (periodic)" : "")")
-    f.info.center && println(io, "  Centered:    $(f.info.pad_mode) padding")
-    iszero(f.info.preemph) || println(io, "  Pre-emphasis: $(f.info.preemph)")
-    f.info.dc_removal && println(io, "  DC removal:  true")
+    println(io, "  Window:      $(f.setup.type)$(f.setup.periodic ? " (periodic)" : "")")
+    f.setup.center && println(io, "  Centered:    $(f.setup.pad_mode) padding")
+    iszero(f.setup.preemph) || println(io, "  Pre-emphasis: $(f.setup.preemph)")
+    f.setup.dc_removal && println(io, "  DC removal:  true")
 end
 
 function Base.show(io::IO, f::Frames{T}) where T

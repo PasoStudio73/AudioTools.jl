@@ -3,7 +3,7 @@ module AudioTools
 # ---------------------------------------------------------------------------------------- #
 #                                 audio related packages                                   #
 # ---------------------------------------------------------------------------------------- #
-using FFTW: MEASURE, plan_rfft, plan_brfft, plan_irfft, rFFTWPlan, ScaledPlan
+using FFTW: plan_rfft, plan_brfft, plan_irfft
 using DSP
 using LinearAlgebra: mul!, dot, LAPACK
 using Statistics: mean, std, median, quantile
@@ -108,7 +108,7 @@ export Blackman, Povey, Point, Bohman, Kaiser, Gauss
 include("windows.jl")
 include("frames.jl")
 
-export Stft, power, magnitude, winpower, winmagnitude
+export Stft
 export get_spec, get_freq, get_setup
 include("stft/stft.jl")
 
@@ -121,6 +121,8 @@ export Bandwidth, Area, NoNorm
 include("stft/utils/norm.jl")
 export Linear, Warped, Bins
 include("stft/utils/domain.jl")
+export Power, Magnitude, WinPower, WinMagnitude
+include("stft/utils/spec_norm.jl")
 
 export AuditoryFilterBank, GammatoneFilterBank
 include("stft/fbank.jl")

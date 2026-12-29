@@ -14,7 +14,12 @@ audio = AudioTools.AudioFile(
     norm=true
 )
 
-stft = Stft(audio)
+stft = Stft(audio; spectrum=WinPower)
+
+@btime Stft($audio);
+# 450.240 μs (109 allocations: 2.53 MiB)
+# 838.208 μs (110 allocations: 5.03 MiB)
+
 lin = LinSpec(stft)
 mel = MelSpec(stft)
 

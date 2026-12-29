@@ -117,19 +117,6 @@ centroid (MATLAB `spectralKurtosis`).
 Kurtosis(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
     Kurtosis{T,typeof(s)}(_kurtosis(_bins_frames(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
 
-@descriptor Loudness LoudnessSetup """
-#     Loudness(spec::Union{Stft,LinSpec}; frequency_resolution=0.1) -> Loudness
-
-# Loudness of every frame in sones, by Praat's excitation pattern (see
-# [`excitation_praat`](@ref)): the frame's power spectrum in Pa/Hz, summed into bands of
-# `frequency_resolution` bark on Praat's bark scale, convolved with the masking filter,
-# converted to phon per band and to `dbark Σ 2^((phon - 40) / 10)` sones. This is the
-# loudness of Praat's cochleagram frames without forward masking; the frames carry the
-# front end's window (Praat's cochleagram uses a 30 ms Hann window). The input must be a
-# power spectrum of a signal in Pa; with a [`LinSpec`](@ref) the bins outside its
-# frequency range carry no energy.
-# """
-
 @descriptor Rolloff SpectralRolloffSetup """
     Rolloff(spec::AbstractSpectrogram{T}; threshold=0.95) -> Rolloff
 
