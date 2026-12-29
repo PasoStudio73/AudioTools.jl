@@ -2,6 +2,7 @@
 # Praat's bark scale. Bit-exact agreement with JuliaPraat was checked when porting; these
 # tests pin the definitions.
 using Test, AudioTools, Statistics
+using AudioTools: excitation_praat, loudness_praat
 
 @testset "Praat loudness" begin
     sr = 16000
@@ -55,7 +56,7 @@ using Test, AudioTools, Statistics
         @test 3 < median(v) / q < 5.5
         @test all(≈(1.6), get_data(Loudness(Stft(zeros(sr), sr; winsize=512, winstep=256))))
         @test_throws ArgumentError Loudness(Stft(x, sr; winsize=512, winstep=256,
-            spectrum=magnitude))
+            spectrum=Magnitude))
         @test_throws ArgumentError Loudness(st; frequency_resolution=-1)
     end
 end
@@ -91,7 +92,7 @@ end
     @test_throws ArgumentError Cochleagram(st; unit=:db)
     @test_throws ArgumentError Cochleagram(st; forward_masking_time=-1)
     @test_throws ArgumentError Cochleagram(Stft(x, sr; winsize=480, winstep=160,
-        spectrum=magnitude))
+        spectrum=Magnitude))
 
     # as the band spectrogram of the features: nbands bands, cepstrum of the sones
     s = FeatureSetup(sr; use_spectrogram=true, spectrogram=Cochleagram, nbands=26,

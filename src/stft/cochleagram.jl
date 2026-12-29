@@ -82,7 +82,7 @@ end
 # exp(-dt / masking), and the result is scaled by 1 - damping.
 function _pr_cochleagram(P::AbstractMatrix{T}, df::Float64, dbark::Float64, dt::Float64,
     masking::Float64) where {T<:AbstractFloat}
-    plan = _PrExcitationPlan(T, dbark, df) # TODO è in loudness spostalo e cava qui Float64
+    plan = _PrExcitationPlan(T, T(dbark), df) # TODO è in loudness spostalo e cava qui Float64
     nbands = min(ceil(Int, 25.6 / dbark - 0.5), plan.nbark)
     nframes = size(P, 2)
     damping = T(masking > 0 ? exp(-dt / masking) : 0.0)
@@ -137,8 +137,8 @@ function Cochleagram(
     unit in (:phon, :sone) || throw(ArgumentError("unit must be :phon or :sone, " *
         "got :$unit"))
     dbark = Float64(frequency_resolution)
-    P, df = _pr_frame_power(s)
-    dt = s.setup.winstep / get_sr(s)
+    P, df = frame_power(get_sr(s), s)
+    dt = get_winstep(s) / get_sr(s)
     value, nbands = _pr_cochleagram(P, df, dbark, dt, Float64(forward_masking_time))
     unit === :sone && (value .= exp2.((value .- T(40)) ./ T(10)))
     bark = T[(i - 0.5) * dbark for i in 1:nbands]

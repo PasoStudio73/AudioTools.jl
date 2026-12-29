@@ -220,11 +220,11 @@ FFT size. The one-sided spectrum has `nfft ÷ 2 + 1` bins.
 """
 @inline get_nfft(s::Stft) = s.setup.nfft
 @inline get_spectrum(s::Stft) = s.setup.spectrum
-@inline get_winsize(s::Stft) = s.setup.winsize
-@inline get_winstep(s::Stft) = s.setup.winstep
-@inline get_overlap(s::Stft) = s.setup.overlap
-@inline get_offset(s::Stft) = s.setup.offset
-@inline get_window(s::Stft) = s.setup.window
+@inline get_winsize(s::Stft) = get_winsize(s.frames)
+@inline get_winstep(s::Stft) = get_step(s.frames)
+@inline get_overlap(s::Stft) = get_overlap(s.frames)
+@inline get_offset(s::Stft) = get_offset(s.frames)
+@inline get_window(s::Stft) = get_window(s.frames)
 @inline get_frames(s::Stft) = s.frames
 
 @inline get_energy(s::Stft) = get_energy(s.frames)

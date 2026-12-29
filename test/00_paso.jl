@@ -18,7 +18,6 @@ stft = Stft(audio; spectrum=Magnitude)
 
 @btime Stft($audio);
 # 450.240 μs (109 allocations: 2.53 MiB)
-# 838.208 μs (110 allocations: 5.03 MiB)
 
 lin = LinSpec(stft; win_norm=true)
 mel = MelSpec(stft; win_norm=true)

@@ -55,7 +55,7 @@ function frame_power(
 ) where {T<:AbstractFloat}
     f = get_freq(s)
 
-    get_spectrum(s) === power || throw(ArgumentError("Loudness needs a " *
+    get_spectrum(s) === Power || throw(ArgumentError("Loudness needs a " *
         "power spectrum, got $(get_spectrum(s))"))
     f = get_freq(s)
     length(f) ≥ 2 || throw(ArgumentError("Loudness needs at least 2 frequency bins"))
@@ -64,7 +64,7 @@ function frame_power(
 
     df = Float64(f[2] - f[1])
     nbins = round(Int, sr / 2 / df) + 1
-    scale = T((1 / sr)^2 * (spec isa LinSpec ? 0.5 : 1.0))
+    scale = T((1 / sr)^2 * (s isa LinSpec ? 0.5 : 1.0))
     f_power = zeros(T, nbins, size(spec, 1))
     @inbounds for (j, fj) in enumerate(f)
         k = round(Int, fj / df) + 1
@@ -134,6 +134,9 @@ end
 # Praat's Excitation_getLoudness: `dbark Σ 2^((phon - 40) / 10)` sones.
 _pr_loudness(phon::AbstractVector{T}, dbark::T) where {T<:AbstractFloat} =
     T(dbark) * sum(p -> exp2((p - T(40)) / T(10)), phon)
+
+_pr_check_resolution(r::Real) = r > 0 && isfinite(r) || throw(ArgumentError(
+    "frequency_resolution must be positive and finite, got $r"))
 
 # ---------------------------------------------------------------------------------------- #
 #                                  praat: the whole sound                                  #

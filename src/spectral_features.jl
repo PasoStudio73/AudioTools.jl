@@ -39,7 +39,7 @@ function spectral_features(
 
     # rebuild stft after vad
     stft_spec = get_spec(stft)[keep, :]
-    stft = Stft(stft_spec, stft.freq, stft.frames, stft.setup)
+    stft = Stft(stft.setup, stft_spec, stft.freq, stft.frames)
 
     speech_coeffs = if audiosetup.use_spectrogram
         # band spectrogram (MelSpec, BarkSpec or ErbSpec)
