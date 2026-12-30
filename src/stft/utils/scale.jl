@@ -49,7 +49,7 @@ struct Bark <: AbstractScale end
     PraatBark <: AbstractScale
 
 Praat's (Schroeder's) bark scale, `z = 7 asinh(f/650)` (`NUMhertzToBark`), used by
-[`Loudness`](@ref) and [`excitation_praat`](@ref). The frequency range gives the
+[`Loudness`](@ref) and [`Cochleagram`](@ref). The frequency range gives the
 outer band edges.
 """
 struct PraatBark <: AbstractScale end

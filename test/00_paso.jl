@@ -7,6 +7,7 @@ base_dir = joinpath(@__DIR__, "test_files")
 file = "spectral_test.wav"
 winsize = 512
 winstep = 256
+T = Float32
 
 audio = AudioTools.AudioFile(
     joinpath(base_dir, file);
@@ -26,6 +27,9 @@ mel = MelSpec(stft; win_norm=false)
 AT.get_spectrum(stft)
 AT.get_spectrum(lin)
 AT.get_spectrum(mel)
+
+setup = AT.LoudnessSetup{T}(sr; frequency_resolution=0.1)
+loud = Loudness(setup, lin)
 
 loud = Loudness(lin)
 

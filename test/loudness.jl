@@ -1,8 +1,8 @@
-# Praat's excitation pattern and loudness (excitation_praat, loudness_praat, Loudness) and
-# Praat's bark scale. Bit-exact agreement with JuliaPraat was checked when porting; these
+# Praat's excitation pattern (ExcitationPlan, excitation), loudness (Loudness) and
+# bark scale. Bit-exact agreement with JuliaPraat was checked when porting; these
 # tests pin the definitions.
 using Test, AudioTools, Statistics
-using AudioTools: excitation_praat, loudness_praat
+using AudioTools: ExcitationPlan, excitation
 
 @testset "Praat loudness" begin
     sr = 16000
@@ -17,28 +17,17 @@ using AudioTools: excitation_praat, loudness_praat
         @test AudioTools.unwarp(PraatBark, 25.6) ≈ 650sinh(25.6 / 7)
     end
 
-    @testset "excitation of the whole sound" begin
-        e = excitation_praat(tone(0.1), sr)
-        @test length(e.excitation) == 256 == length(e.bark)
-        @test e.bark[1] ≈ 0.05 && e.delta_bark == 0.1
+    @testset "excitation pattern" begin
+        st = Stft(tone(0.1), sr; winsize=512, winstep=256)
+        plan = ExcitationPlan(0.1, st)
+        phon = excitation(plan, get_spec(st))
+        @test size(phon) == (size(get_spec(st), 1), 256)
         # the peak sits at the place of 1 kHz
-        @test isapprox(e.bark[argmax(e.excitation)], AudioTools.warp(PraatBark, 1000.0);
-            atol=0.3)
-        @test length(excitation_praat(tone(0.1), sr; frequency_resolution=0.5).bark) == 51
-        # silence: 0 phon everywhere, 25.6 / 16 sones
-        z = excitation_praat(zeros(sr), sr)
-        @test all(iszero, z.excitation)
-        @test loudness_praat(z) ≈ 1.6
-        @test_throws ArgumentError excitation_praat(Float64[], sr)
-        @test_throws ArgumentError excitation_praat(tone(0.1), sr; frequency_resolution=0)
-        @test_throws ArgumentError excitation_praat([0.0, NaN], sr)
-    end
-
-    @testset "loudness grows with level" begin
-        l = [loudness_praat(tone(A), sr) for A in (0.02, 0.2)]
-        # +20 dB: about four times as loud (Stevens: doubling per 10 dB)
-        @test 3 < l[2] / l[1] < 5.5
-        @test loudness_praat(AudioFile(Float32.(tone(0.2)), sr)) ≈ l[2] rtol=1e-5
+        peak = (argmax(phon[5, :]) - 0.5) * 0.1
+        @test isapprox(peak, AudioTools.warp(PraatBark, 1000.0); atol=0.3)
+        @test ExcitationPlan(0.5, st).nbark == 51
+        # silence: 0 phon everywhere
+        @test all(iszero, excitation(plan, zero(get_spec(st))))
     end
 
     @testset "Loudness per frame" begin
@@ -54,6 +43,10 @@ using AudioTools: excitation_praat, loudness_praat
         # -20 dB: about a quarter
         q = median(get_data(Loudness(Stft(0.1 .* x, sr; winsize=512, winstep=256))))
         @test 3 < median(v) / q < 5.5
+        # Float32 agrees with Float64
+        l32 = Loudness(Stft(Float32.(x), sr; winsize=512, winstep=256))
+        @test get_data(l32) ≈ get_data(l) rtol=1e-4
+        # silence: 25.6 / 16 sones
         @test all(≈(1.6), get_data(Loudness(Stft(zeros(sr), sr; winsize=512, winstep=256))))
         @test_throws ArgumentError Loudness(st; frequency_resolution=-1)
     end

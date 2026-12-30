@@ -124,7 +124,8 @@ function Cochleagram(
     forward_masking_time::Real=0.03,
     unit::Symbol=:phon
 ) where {T<:AbstractFloat}
-    _pr_check_resolution(frequency_resolution)
+    frequency_resolution > 0 || throw(ArgumentError(
+        "frequency_resolution must be positive, got $frequency_resolution"))
     forward_masking_time ≥ 0 && isfinite(forward_masking_time) || throw(ArgumentError(
         "forward_masking_time must be ≥ 0 and finite, got $forward_masking_time"))
     unit in (:phon, :sone) || throw(ArgumentError("unit must be :phon or :sone, " *

@@ -29,9 +29,9 @@ const EXP2_SERIES = ntuple(k -> log(2)^(k - 1) / factorial(k - 1), 14)
 # converted to loudness level (phon) per place on the basilar membrane; the loudness in
 # sones is `delta_bark Σ 2^((phon - 40) / 10)`.
 
-# Two front ends: `excitation_praat`, Praat's analysis of the whole sound (one FFT), and
-# the spectral descriptor `Loudness`, the loudness of every frame of an `Stft` or
-# `LinSpec`, as Praat's cochleagram computes it per frame (without forward masking).
+# Used by the spectral descriptor `Loudness`, the loudness of every frame of an `Stft` or
+# `LinSpec`, as Praat's cochleagram computes it per frame (without forward masking), and by
+# `Cochleagram` (cochleagram.jl), the excitation pattern of every frame.
 
 # Everything about an excitation pattern that does not depend on the signal, for spectra of
 # `nbins` bins of width `df` (bin 1 at 0 Hz) and bands of `delta_bark`. The spectra may hold
@@ -41,6 +41,10 @@ const EXP2_SERIES = ntuple(k -> log(2)^(k - 1) / factorial(k - 1), 14)
 #   factor from the summed bins to the band's energy (Pa²)
 # - `correction`, `offset`: the terms of the phon conversion that depend on bark only (see
 #   `energy_to_phon`)
+
+# ---------------------------------------------------------------------------------------- #
+#                                      ExcitationPlan                                      #
+# ---------------------------------------------------------------------------------------- #
 struct ExcitationPlan{T<:AbstractFloat}
     nbark::Int
     bins::Vector{UnitRange{Int}}
@@ -109,6 +113,9 @@ function ExcitationPlan(
     return ExcitationPlan(delta_bark, df, nbins; stored=start:start+length(f)-1, scale)
 end
 
+# ---------------------------------------------------------------------------------------- #
+#                                     core functions                                       #
+# ---------------------------------------------------------------------------------------- #
 # Praat's Spectrum_to_Excitation of every row of `spec` (frames × bins): the frames ×
 # `nbark` matrix of phon. Bands with no energy get 0 phon (Praat reports them as undefined).
 function excitation(
@@ -164,12 +171,21 @@ end
     return max(level + offset, zero(T))
 end
 
-@inline function simd_log2(x::T) where {T<:Union{Float32,Float64}}
+# Why not Base's log2 and exp2: both run once per frame and bark band, in the innermost
+# loops of `excitation!` and `total_loudness!`. Base's versions have branches (special
+# cases, range checks) that keep `@simd` from vectorizing those loops, so they compute one
+# value at a time. These use only arithmetic and bit operations, so several frames are
+# computed per instruction: about 20x faster in Float32 and 6x in Float64, with a relative
+# error of about `eps(T)`. The price is a restricted domain (see `LOG2_SERIES` and
+# `EXP2_SERIES`), which finite spectra never leave here.
+@inline function simd_log2(x::T) where {T<:AbstractFloat}
     U = Base.uinttype(T)
     shift, bias = Base.significand_bits(T), Base.exponent_bias(T)
+
     low = reinterpret(U, T(sqrt(0.5)))
     bits = reinterpret(U, max(x, floatmin(T))) - low + reinterpret(U, one(T))
     m = reinterpret(T, (bits & Base.significand_mask(T)) + low)
+
     # e + bias as a float: put in the low bits of 2^shift, faster than a conversion
     big = T(2)^shift
     e = reinterpret(T, (bits >> shift) | reinterpret(U, big)) - (big + bias)
@@ -178,19 +194,17 @@ end
     return e + s * (@inline evalpoly(s * s, log2_series(T))) + (x - x) # x - x: keeps NaN
 end
 
-@inline function simd_exp2(x::T) where {T<:Union{Float32,Float64}}
+@inline function simd_exp2(x::T) where {T<:AbstractFloat}
     U = Base.uinttype(T)
     shift = Base.significand_bits(T)
+
     # adding `big` rounds x to an integer and leaves n + bias in the low bits
-    big = T(1.5) * T(2)^shift + Base.exponent_bias(T)
+    big = T(1.5) * 2^shift + Base.exponent_bias(T)
     y = x + big
     power = reinterpret(T, reinterpret(U, y) << shift)
 
     return power * @inline evalpoly(x - (y - big), exp2_series(T))
 end
-
-# phon to sones per bark
-@inline phon_to_sone(phon::T) where {T<:AbstractFloat} = simd_exp2((phon - 40) / 10)
 
 # Praat's Excitation_getLoudness of every row of `phon` (frames × bands) into `loud`:
 # `delta_bark Σ 2^((phon - 40) / 10)` sones.
@@ -202,82 +216,11 @@ function total_loudness!(
     fill!(loud, zero(T))
     @inbounds for k in axes(phon, 2)
         @simd for t in axes(phon, 1)
-            loud[t] += phon_to_sone(phon[t, k])
+            loud[t] += simd_exp2((phon[t, k] - 40) / 10)
         end
     end
     return loud .*= delta_bark
 end
-
-check_resolution(r::Real) = r > 0 && isfinite(r) || throw(ArgumentError(
-    "frequency_resolution must be positive and finite, got $r"))
-
-# ---------------------------------------------------------------------------------------- #
-#                                  praat: the whole sound                                  #
-# ---------------------------------------------------------------------------------------- #
-"""
-    excitation_praat(data, sr::Int; frequency_resolution=0.1) -> 
-        (bark, excitation, delta_bark)
-
-Praat's excitation pattern of the whole sound `data` (in Pa) at `sr` Hz
-(`Sound: To Spectrum (fast)` then `Spectrum: To Excitation...`). The spectrum of the
-sound, zero-padded to a power of two, is summed into bands of `frequency_resolution`
-bark on Praat's bark scale ([`PraatBark`](@ref), up to 25.6 bark), convolved with an
-auditory masking filter and converted to loudness level per band.
-
-Returns a named tuple with `bark` (the band centres, `(i - 0.5) delta_bark`), `excitation`
-(phon per band; 0 for a band without energy, which Praat reports as undefined) and
-`delta_bark`. Its total loudness in sones is [`loudness_praat`](@ref).
-
-# References
-- f_power. Boersma and D. Weenink, *Praat: doing phonetics by computer*,
-  `Spectrum: To Excitation...`, `Excitation: Get loudness`.
-"""
-function excitation_praat(data::AbstractVector{<:Real}, sr::Int;
-    frequency_resolution::Real=0.1)
-    sr > 0 || throw(ArgumentError("sampling rate sr must be positive, got $sr"))
-    isempty(data) && throw(ArgumentError("data must not be empty"))
-    all(isfinite, data) || throw(ArgumentError("data must be finite"))
-    check_resolution(frequency_resolution)
-    delta_bark = Float64(frequency_resolution)
-    dx = 1 / sr
-    # Praat's Sound_to_Spectrum (fast): DFT of the zero-padded sound times dx, real
-    # first and (even length) last bins
-    nfft = nextpow(2, length(data))
-    padded = zeros(nfft)
-    copyto!(padded, data)
-    X = _pr_rfft(padded)
-    nbins = length(X)
-    power = Vector{Float64}(undef, nbins)
-    @inbounds for k in 1:nbins
-        re = real(X[k]) * dx
-        im = (k == 1 || (iseven(nfft) && k == nbins)) ? 0.0 : imag(X[k]) * dx
-        power[k] = re * re + im * im
-    end
-    df = 1 / (dx * nfft)
-    plan = ExcitationPlan(delta_bark, df, nbins; stored=1:nbins, scale=1)
-    phon = vec(excitation(plan, reshape(power, 1, :)))
-    bark = [(i - 0.5) * delta_bark for i in 1:plan.nbark]
-    return (; bark, excitation=phon, delta_bark)
-end
-
-excitation_praat(audio::AudioFile; kwargs...) =
-    excitation_praat(get_data(audio), get_sr(audio); kwargs...)
-
-"""
-    loudness_praat(e) -> Float64
-    loudness_praat(data, sr::Int; frequency_resolution=0.1) -> Float64
-
-Total loudness in sones of an excitation pattern `e` from [`excitation_praat`](@ref)
-(Praat's `Excitation: Get loudness`), `delta_bark Σ 2^((phon - 40) / 10)`, or of the
-excitation pattern of `data`. Every band counts, so silence gives `25.6 / 16 = 1.6`
-sones (0 phon per band).
-"""
-loudness_praat(e::NamedTuple) =
-    only(total_loudness!([0.0], reshape(e.excitation, 1, :), e.delta_bark))
-loudness_praat(data::AbstractVector{<:Real}, sr::Int; kwargs...) =
-    loudness_praat(excitation_praat(data, sr; kwargs...))
-loudness_praat(audio::AudioFile; kwargs...) =
-    loudness_praat(excitation_praat(audio; kwargs...))
 
 # ---------------------------------------------------------------------------------------- #
 #                                 descriptor: every frame                                  #
@@ -296,13 +239,19 @@ struct LoudnessSetup{T<:AbstractFloat} <: AbstractSetup{T}
     end
 end
 
+@inline get_frequency_resolution(s::LoudnessSetup) = s.frequency_resolution
+
+# ---------------------------------------------------------------------------------------- #
+#                                        loudness                                          #
+# ---------------------------------------------------------------------------------------- #
 @descriptor Loudness LoudnessSetup """
     Loudness(spec::AbstractSpectrogram; frequency_resolution=0.1) -> Loudness
 
-Loudness of every frame in sones, by Praat's excitation pattern (see
-[`excitation_praat`](@ref)): the frame's power spectrum in Pa/Hz, summed into bands of
-`frequency_resolution` bark on Praat's bark scale, convolved with the masking filter,
-converted to phon per band and to `delta_bark Σ 2^((phon - 40) / 10)` sones. This is the
+Loudness of every frame in sones, by Praat's excitation pattern (`Spectrum: To
+Excitation...`, `Excitation: Get loudness`): the frame's power spectrum in Pa/Hz,
+summed into bands of `frequency_resolution` bark on Praat's bark scale, convolved with
+the masking filter, converted to phon per band and to
+`delta_bark Σ 2^((phon - 40) / 10)` sones. This is the
 loudness of Praat's cochleagram frames without forward masking; the frames carry the
 front end's window (Praat's cochleagram uses a 30 ms Hann window). With a
 [`LinSpec`](@ref) the bins outside its frequency range carry no energy.
@@ -326,17 +275,13 @@ loud = Loudness(LinSpec(stft))  # win_norm=false
 ```
 """
 
-@inline get_frequency_resolution(s::LoudnessSetup) = s.frequency_resolution
-
-# ---------------------------------------------------------------------------------------- #
-#                                        loudness                                          #
-# ---------------------------------------------------------------------------------------- #
 function Loudness(
     setup::AbstractSetup{T},
     spec::AbstractSpectrogram{T}
 ) where {T<:AbstractFloat}
     delta_bark = get_frequency_resolution(setup)
     plan = ExcitationPlan(delta_bark, spec)
+
     power = get_spec(spec) # frames × bins
     nframes = size(power, 1)
 
@@ -345,6 +290,8 @@ function Loudness(
     bands = Matrix{T}(undef, block, length(plan.bins))
     loud = Vector{T}(undef, nframes)
 
+    # Blocks of frames, not single frames: `mul!` in `excitation!` is then a matrix-matrix
+    # product (about 10x faster), and the scratch memory stays that of one block.
     @views for frames in Iterators.partition(1:nframes, LOUDNESS_BLOCK)
         rows = 1:length(frames)
         excitation!(phon[rows, :], bands[rows, :], plan, power[frames, :])
