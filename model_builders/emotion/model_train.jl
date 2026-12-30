@@ -225,4 +225,9 @@ for g in gender
     model_file = joinpath(model_dir, name * ".jls")
     serialize(model_file, (; sdt, edges))
     println("saved model to $model_file")
+
+    name = "dataset_$g"
+    ds_file = joinpath(model_dir, name * ".jls")
+    serialize(ds_file, (; Xtrain_bin, y_train))
+    println("saved dataset to $ds_file")
 end

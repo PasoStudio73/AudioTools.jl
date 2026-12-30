@@ -8,6 +8,7 @@ using Statistics
 
 const SHUFFLE = 200
 const SEED = 42
+const NBEST = 9 # features kept by `bestfeatures`
 
 # ---------------------------------------------------------------------------------------- #
 #                            directories and file locations                                #
@@ -175,40 +176,53 @@ function balanced_accuracy(x::AbstractVector, ispos::AbstractVector{Bool}, cut::
     return (mean(hit[ispos]) + mean(.!hit[.!ispos])) / 2
 end
 
-# One row per feature, most informative first:
+# One row for each of the `n` best features of `model` (`bestfeatures`), in that order:
 # - `positive`: the side of `cut` that points to positive, the other points to negative;
 # - `cut`: suggested value in real units, the bin edge with the best balanced accuracy on
 #   `train`;
 # - `train_auc`, `test_auc`: how well the feature alone separates the classes in the
 #   direction seen on `train`, 0.5 = not at all, < 0.5 on `test` = direction reversed;
 # - `test_acc`: balanced accuracy of `cut` on `test`.
-# Sorted by the worse of the two AUCs, so a feature must work on both to rank high.
-function feature_cuts(featurenames, edges, train, test)
+# The features are chosen and ranked by the model alone, so `test` only checks them.
+function feature_cuts(model, edges, train, test, n)
     train_pos, test_pos = train.y .== "positive", test.y .== "positive"
 
-    cuts = map(eachindex(featurenames)) do j
+    return map(bestfeatures(model, n)) do feature
+        j = findfirst(==(feature), model.featurenames)
         x, xt = train.X[:, j], test.X[:, j]
         a = auc(x, train_pos)
         high = a ≥ 0.5
         cut = argmax(c -> balanced_accuracy(x, train_pos, c, high), edges[j][1:end-1])
         at = auc(xt, test_pos)
         (;
-            feature=featurenames[j], positive=high ? '>' : '≤', cut,
+            feature, positive=high ? '>' : '≤', cut,
             train_auc=high ? a : 1 - a, test_auc=high ? at : 1 - at,
             test_acc=balanced_accuracy(xt, test_pos, cut, high)
         )
     end
-    return sort!(cuts; by=c -> -min(c.train_auc, c.test_auc))
 end
 
 features = deserialize(joinpath(features_dir, "angry_emo_features.jls"))
 
-f_cuts = feature_cuts(srf[1].featurenames, edges[1], features.data["female"]...)
-m_cuts = feature_cuts(srf[2].featurenames, edges[2], features.data["male"]...)
+f_cuts = feature_cuts(srf[1], edges[1], features.data["female"]..., NBEST)
+m_cuts = feature_cuts(srf[2], edges[2], features.data["male"]..., NBEST)
 
 # informative: separates the classes on both the training datasets and Crema-D
 f_informative = filter(c -> min(c.train_auc, c.test_auc) ≥ 0.65, f_cuts)
+# "ltas_0_500"
+# "alpha_ratio"
+# "ltas_slope"
+# "ltas_2000_4000"
+# "median_f0"
+# "ltas_500_1000"
+# "ltas_1000_2000"
 m_informative = filter(c -> min(c.train_auc, c.test_auc) ≥ 0.65, m_cuts)
+# "ltas_slope"
+# "alpha_ratio"
+# "median_f0"
+# "ltas_2000_4000"
+# "ltas_slope_0_500"
+# "hammarberg"
 
 # ---------------------------------------------------------------------------------------- #
 #                                       extraction                                         #
