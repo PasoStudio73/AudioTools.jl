@@ -1,8 +1,8 @@
 # Spectral pitch estimators ported from Audio911 (audioFlux PitchHPS, PitchLHS,
-# PitchPEF, PitchSTFT): Hps, Lhs, Pef, SpecPeak.
+# PitchPEF, PitchSTFT): Hps, Pef, SpecPeak.
 isdefined(@__MODULE__, :check_track) || include("pitch_common.jl")
 
-const SPECTRAL_ALGOS = (Pef, Hps, Lhs, Shs, Spinet, SpecPeak)
+const SPECTRAL_ALGOS = (Pef, Hps, Shs, Spinet, SpecPeak)
 
 @testset "spectral pitch estimators" begin
     sr = 16000
@@ -115,7 +115,6 @@ const SPECTRAL_ALGOS = (Pef, Hps, Lhs, Shs, Spinet, SpecPeak)
             @test_throws TypeError Pitch(x, sr, A; wintype=sin)
         end
         @test_throws ArgumentError Pitch(x, sr, Hps; harmonics=0)
-        @test_throws ArgumentError Pitch(x, sr, Lhs; harmonics=0)
         @test_throws ArgumentError Pitch(x, sr, Pef; gamma=1)
         @test_throws ArgumentError Pitch(x, sr, Pef; pitchrange=(5, 400))
         @test_throws ArgumentError Pitch(x, sr, Shs; harmonics=0)

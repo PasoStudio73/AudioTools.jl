@@ -67,7 +67,7 @@ end
         @test isapprox(vec(median(get_data(l); dims=1)), [-1.5, 0.8]; atol=0.05)
     end
     # the frames of an Stft, and their window
-    st = Stft(x, sr; winsize=1024, winstep=512)
+    st = Stft(x, sr; winsize=1024, winstep=512, nfft=1024)
     @test get_data(Lpc(st)) == get_data(Lpc(AudioTools.get_frames(st)))
     @test size(get_data(Lpc(st; order=16))) == (size(get_spec(st), 1), 16)
     # silent frames: all coefficients 0

@@ -118,17 +118,19 @@ ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
         @test mb isa Mfcc{T,typeof(bark)}
         @test size(get_spec(mb)) == (ncoeffs, nframes)
         @test all(isfinite, get_spec(mb))
+        @test_throws ArgumentError Gtcc(mel)     # Gtcc only takes an ErbSpec
+        @test_throws ArgumentError Gtcc(bark)
+    end
 
-        erb = ErbSpec(stft)
+    erb = ErbSpec(stft)
+    @testset "gammatone filterbank" begin
         g = Gtcc(erb; ncoeffs)
         @test g isa Gtcc{T,typeof(erb)}
         @test AudioTools.get_parent(g) === erb
         nb_erb = size(get_spec(erb), 1)
         @test get_spec(g) ≈ AudioTools.dct(OrthoDct, T, nb_erb)[1:ncoeffs, :] *
                             log10.(max.(get_spec(erb), floatmin(T)))
-        # Gtcc only takes an ErbSpec, Mfcc takes any band spectrogram
-        @test_throws ArgumentError Gtcc(mel)
-        @test_throws ArgumentError Gtcc(bark)
+        # Mfcc takes any band spectrogram
         @test Mfcc(erb; ncoeffs) isa Mfcc
     end
 
@@ -144,8 +146,7 @@ ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
     end
 
     @testset "show" begin
-        for m in (Mfcc(mel; ncoeffs), Mfcc(mel; ncoeffs, lifter=22),
-                  Gtcc(ErbSpec(stft); ncoeffs))
+        for m in (Mfcc(mel; ncoeffs), Mfcc(mel; ncoeffs, lifter=22), Gtcc(erb; ncoeffs))
             s = sprint(show, m)
             @test occursin("$nframes frames", s)
             @test occursin("rect=Mlog", s)

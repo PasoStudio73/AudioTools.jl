@@ -71,7 +71,7 @@ struct StftSetup{T<:AbstractFloat,A<:AbstractNormalization} <: AbstractSetup{T}
     function StftSetup{T}(
         sr::Int,
         winsize::Int;
-        nfft::Int=512,
+        nfft::Int=winsize,
         spectrum::Type{A}=Power
     ) where {T<:AbstractFloat,A<:AbstractNormalization}
         nfft < winsize && throw(ArgumentError("nfft must be ≥ window length. " *

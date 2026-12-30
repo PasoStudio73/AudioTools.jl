@@ -31,7 +31,7 @@ include("synth.jl")
         @test c ≈ cpp(AudioFile(tone, sr); winsize=960, winstep=160)
         # magnitude spectrogram: squared before use
         sm = Stft(tone, sr; type=Hanning, winsize=960, winstep=160, nfft=1024,
-            spectrum=magnitude)
+            spectrum=Magnitude)
         @test cpp(sm) ≈ c
         # Float64 spectrogram keeps its type
         @test cpp(Float64.(get_spec(s)), sr) isa Vector{Float64}

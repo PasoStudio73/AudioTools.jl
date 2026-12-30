@@ -18,7 +18,6 @@ AT.Pitch(x32, sr, Rapt)
 AT.Pitch(x32, sr, Pyin)
 AT.Pitch(x32, sr, Yin)
 AT.Pitch(x32, sr, Hps)
-AT.Pitch(x32, sr, Lhs)
 AT.Pitch(x32, sr, Ncf)
 AT.Pitch(x32, sr, Pef)
 AT.Pitch(x32, sr, SpecPeak)
@@ -47,7 +46,6 @@ AT.Pitch(x32, sr, SpecPeak)
 #   Frames:      215
 #   Voiced:      72 (33.5%)
 #   f0 range:    50.8 - 232.4 Hz
-@btime AT.Pitch(x32, sr, Lhs)
 #   8.213 ms (34 allocations: 166.05 KiB)
 # Pitch{Float32}
 #   Frames:      215

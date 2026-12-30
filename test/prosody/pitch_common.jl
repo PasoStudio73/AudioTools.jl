@@ -30,6 +30,6 @@ function check_track(p::Pitch{T}, ::Type{S}) where {T,S}
     @test p.setup isa S
 end
 
-const NEW_PITCH_ALGOS = (Yin, Ncf, Hps, Lhs, Pef, Shs, Spinet, SpecPeak)
+const NEW_PITCH_ALGOS = (Yin, Ncf, Hps, Pef, Shs, Spinet, SpecPeak)
 const PITCH_SETUPS = Dict(Yin => AT.YinSetup, Ncf => AT.NcfSetup, Hps => AT.HpsSetup,
-    Lhs => AT.LhsSetup, Pef => AT.PefSetup, Shs => AT.ShsSetup, Spinet => AT.SpinetSetup, SpecPeak => AT.SpecPeakSetup)
+    Pef => AT.PefSetup, Shs => AT.ShsSetup, Spinet => AT.SpinetSetup, SpecPeak => AT.SpecPeakSetup)

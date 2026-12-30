@@ -28,10 +28,10 @@ _vq_stem(name::String, kind::Symbol) = kind === :local ? name : "$(name)_$(kind)
 """
     voice_quality_names(; jitter=:local, shimmer=:local) -> Vector{String}
 
-Names of the values [`voice_quality`](@ref) returns with the same `jitter` and
-`shimmer` kinds, in order: `median_<m>` and `iqr_<m>` for every jitter kind, every
-shimmer kind, `hnr` and `cpp`. The `:local` kinds are named `jitter` and `shimmer`,
-the others `jitter_<kind>` and `shimmer_<kind>` (e.g. `median_jitter_rap`).
+Names of the median and interquartile range of the given `jitter` and `shimmer` kinds,
+in order: `median_<m>` and `iqr_<m>` for every jitter kind, then every shimmer kind.
+The `:local` kinds are named `jitter` and `shimmer`, the others `jitter_<kind>` and
+`shimmer_<kind>` (e.g. `median_jitter_rap`).
 """
 function voice_quality_names(; jitter=:local, shimmer=:local)
     stems = String[]
@@ -50,8 +50,7 @@ end
 """
     VOICE_QUALITY_NAMES
 
-Names of the eight values [`voice_quality`](@ref) returns by default:
-`median_jitter`, `iqr_jitter`, `median_shimmer`, `iqr_shimmer`, `median_hnr`,
-`iqr_hnr`, `median_cpp`, `iqr_cpp`.
+The [`voice_quality_names`](@ref) of the default kinds: `median_jitter`, `iqr_jitter`,
+`median_shimmer`, `iqr_shimmer`.
 """
 const VOICE_QUALITY_NAMES = voice_quality_names()

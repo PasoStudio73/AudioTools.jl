@@ -15,28 +15,28 @@ audiofile = AT.AudioFile(wav_file; sr=8000, norm=false)
 # ---------------------------------------------------------------------------------------- #
 #                                        frames                                            #
 # ---------------------------------------------------------------------------------------- #
-@test_nowarn Frames(audiofile)
-@test_nowarn Frames(audiofile; winsize=256, winstep=128, type=Hamming, periodic=true)
+@test_nowarn AT.Frames(audiofile)
+@test_nowarn AT.Frames(audiofile; winsize=256, winstep=128, type=Hamming, periodic=true)
 
-frames_data = Frames(audiofile; winsize=256, winstep=128, type=Hamming)
+frames_data = AT.Frames(audiofile; winsize=256, winstep=128, type=Hamming)
 @test length(frames_data) == 132
 
 audiofile = AudioFile(wav_file; sr=6000)
-frames = Frames(audiofile)
+frames = AT.Frames(audiofile)
 @test_nowarn get_data(frames)
-@test get_size(frames) == 256
-@test get_step(frames) == 128
+@test AT.get_size(frames) == 256
+@test AT.get_step(frames) == 128
 @test get_overlap(frames) == 128
 
 audiofile = AudioFile(wav_file; sr=10000)
-frames = Frames(audiofile)
+frames = AT.Frames(audiofile)
 @test_nowarn get_data(frames)
-@test get_size(frames) == 512
-@test get_step(frames) == 256
+@test AT.get_size(frames) == 512
+@test AT.get_step(frames) == 256
 @test get_overlap(frames) == 256
 
 audiofile = AT.AudioFile(mp3_file)
-frames = Frames(audiofile)
+frames = AT.Frames(audiofile)
 @test_nowarn get_data(frames)
 
 # ---------------------------------------------------------------------------------------- #
@@ -59,7 +59,6 @@ section("frames.jl — windows")
 @code_warntype AT.make_window(Float32, Kaiser, 256, false)
 @code_warntype AT.make_window(Float32, Gauss{2.5}, 256, false)
 @code_warntype AT.make_window(Float32, Point, 256, false)
-@code_warntype AT.make_window(Float32, AT.Etsi, 256, false)
 @code_warntype AT.make_window(Float32, Hanning, 256, true)
 
 section("frames.jl — pre-emphasis / padding")
@@ -69,11 +68,11 @@ section("frames.jl — pre-emphasis / padding")
 @code_warntype AT._pad_center(v32, 128, :reflect)
 
 section("frames.jl — Frames")
-frames = Frames(v32, 8000)
-@code_warntype Frames(v32, 8000; center=true)
-@code_warntype Frames(v32, 8000; winsize=400, winstep=160, type=Povey,
+frames = AT.Frames(v32, 8000)
+@code_warntype AT.Frames(v32, 8000; center=true)
+@code_warntype AT.Frames(v32, 8000; winsize=400, winstep=160, type=Povey,
     periodic=false, preemph=0.97, dc_removal=true, center=true)
-@code_warntype Frames(af)
+@code_warntype AT.Frames(af)
 @code_warntype AT.get_size(frames)
 @code_warntype AT.get_step(frames)
 @code_warntype AT.get_overlap(frames)

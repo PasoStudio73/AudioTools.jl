@@ -191,7 +191,7 @@ keywords.
 `ArgumentError` if the input is not an `ErbSpec`, or for the same invalid
 keywords as [`Mfcc`](@ref).
 """
-function Gtcc(erb::ErbSpec{S,B,T}; kwargs...) where {S,B,T<:AbstractFloat}
+function Gtcc(erb::ErbSpec{T}; kwargs...) where {T<:AbstractFloat}
     coeffs, setup = cepstrum(erb; kwargs...)
     Gtcc{T,typeof(erb)}(coeffs, erb, setup)
 end

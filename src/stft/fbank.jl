@@ -369,7 +369,7 @@ function gammatone_fbank(
 
     # centre frequencies, equally spaced on the ERB scale (design in Float64)
     erbrange = @. log(10) * 1000 / (24.673 * 4.368) * log10(1 + 0.004368 * freqrange)
-    erb = LinRange(get_low(erbrange), get_hi(erbrange), nbands)
+    erb = LinRange(first(erbrange), last(erbrange), nbands)
     cf  = @. (10 ^ (erb / (log(10) * 1000 / (24.673 * 4.368))) - 1) / 0.004368
     coeffs = compute_gammatone_coeffs(sr, collect(Float64, cf))
 

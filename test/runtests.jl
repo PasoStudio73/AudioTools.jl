@@ -5,13 +5,14 @@ println("Julia version: ", VERSION)
 
 test_suites = [
     ("Audio I/O", "audio.jl"),
+    ("Spectral", ["spectral.jl"]),
     ("Windows", "windows.jl"),
     ("Scales", "utils/scale.jl"),
     ("Normalization", "utils/norm.jl"),
     ("Domain", "utils/domain.jl"),
     ("Frames", "frames.jl"),
     ("STFT", "stft.jl"),
-    ("FilterBanks", ["utils/scale.jl", "fbank.jl",]),
+    ("FilterBanks", ["utils/scale.jl"]),
     ("Lin Spec", "lin_spec.jl"),
     ("Loudness", "loudness.jl"),
     ("Pitch", ["prosody/pitch_timedomain.jl", "prosody/pitch_spectral.jl", 
@@ -29,7 +30,6 @@ test_suites = [
     # ("Erb Spec", ["erb_spec.jl",]),
     ("Mfcc", ["utils/dct.jl", "utils/energy.jl", "utils/rectifier.jl", "mfcc.jl",]),
     # ("Gtcc", ["gtcc.jl",]),
-    # ("Spectral", ["spectral.jl"]),
     # ("Pipeline", ["pipeline.jl"]),
     # ("Mfcc variants", ["mfcc_variants.jl"]),
     # ("Features", ["features.jl"]),

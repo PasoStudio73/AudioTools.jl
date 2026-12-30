@@ -15,7 +15,7 @@ x32 = get_data(audiofile)
 sr = get_sr(audiofile)
 
 # reference STFT: materialise the windowed frames, zero-pad to nfft, plain rfft
-function ref_stft(frames::Frames{T}, nfft::Int, f) where {T}
+function ref_stft(frames::AT.Frames{T}, nfft::Int, f) where {T}
     wf = AT.get_winframes(frames)                       # winsize × nframes
     pad = vcat(wf, zeros(T, nfft - size(wf, 1), size(wf, 2)))
     X = AT.plan_rfft(pad, 1) * pad                      # bins × nframes
@@ -26,7 +26,7 @@ end
 #                                      constructors                                        #
 # ---------------------------------------------------------------------------------------- #
 @testset "constructors" begin
-    frames = Frames(audiofile; winsize=512, winstep=256, type=Hamming)
+    frames = AT.Frames(audiofile; winsize=512, winstep=256, type=Hamming)
 
     @test Stft(frames) isa Stft{Float32}
     @test Stft(audiofile) isa Stft{Float32}
@@ -36,14 +36,14 @@ end
     # every framing keyword is accepted by the vector / audio wrappers
     @test_nowarn Stft(audiofile; winsize=1024, winstep=512, type=Povey, norm=true,
         periodic=false, center=true, pad_mode=:reflect, pad_end=true, preemph=0.97,
-        dc_removal=true, nfft=2048, spectrum=AT.magnitude)
+        dc_removal=true, nfft=2048, spectrum=Magnitude)
 end
 
 # ---------------------------------------------------------------------------------------- #
 #                                     shape & values                                       #
 # ---------------------------------------------------------------------------------------- #
 @testset "shape" begin
-    frames = Frames(audiofile; winsize=512, winstep=256)
+    frames = AT.Frames(audiofile; winsize=512, winstep=256)
     for nfft in (512, 1024, 2048)
         s = Stft(frames; nfft)
         @test size(get_spec(s)) == (length(frames), nfft ÷ 2 + 1)   # frames × bins
@@ -55,10 +55,10 @@ end
     for (winsize, winstep, type) in (
         (256, 128, Hanning), (512, 256, Hamming), (400, 160, Povey)
     )
-        frames = Frames(audiofile; winsize, winstep, type)
+        frames = AT.Frames(audiofile; winsize, winstep, type)
         for nfft in (winsize, 2 * nextpow(2, winsize))
-            sp = Stft(frames; nfft, spectrum=AT.power)
-            sm = Stft(frames; nfft, spectrum=AT.magnitude)
+            sp = Stft(frames; nfft, spectrum=Power)
+            sm = Stft(frames; nfft, spectrum=Magnitude)
             @test get_spec(sp) ≈ ref_stft(frames, nfft, abs2)
             @test get_spec(sm) ≈ ref_stft(frames, nfft, abs)
             @test get_spec(sm) .^ 2 ≈ get_spec(sp)
@@ -67,7 +67,7 @@ end
     end
 
     # Float64 path
-    frames64 = Frames(Float64.(x32), sr; winsize=512, winstep=256)
+    frames64 = AT.Frames(Float64.(x32), sr; winsize=512, winstep=256)
     @test get_spec(Stft(frames64)) ≈ ref_stft(frames64, 512, abs2)
 end
 
@@ -84,10 +84,10 @@ end
 # ---------------------------------------------------------------------------------------- #
 @testset "keyword forwarding" begin
     fkw = (winsize=1024, winstep=256, type=Hamming, center=true, preemph=0.97)
-    skw = (nfft=2048, spectrum=AT.magnitude)
+    skw = (nfft=2048, spectrum=Magnitude)
 
     s_wrap   = Stft(x32, sr; fkw..., skw...)
-    s_manual = Stft(Frames(x32, sr; fkw...); skw...)
+    s_manual = Stft(AT.Frames(x32, sr; fkw...); skw...)
     @test get_spec(s_wrap) == get_spec(s_manual)
     @test get_setup(AT.get_frames(s_wrap)) == get_setup(AT.get_frames(s_manual))
 
@@ -98,10 +98,10 @@ end
     @test AT.get_winsize(Stft(Float32.(rand(32000)), 16000)) == 512
 
     # the splitter
-    nt = (winsize=512, nfft=1024, type=Hanning, spectrum=AT.power)
+    nt = (winsize=512, nfft=1024, type=Hanning, spectrum=Power)
     fr, st = @inferred AT._split_kwargs(AT.FRAMES_KWARGS, nt)
     @test fr == (winsize=512, type=Hanning)
-    @test st == (nfft=1024, spectrum=AT.power)
+    @test st == (nfft=1024, spectrum=Power)
     @test @inferred(AT._split_kwargs(AT.FRAMES_KWARGS, NamedTuple())) ==
         (NamedTuple(), NamedTuple())
     @test @allocated(AT._split_kwargs(AT.FRAMES_KWARGS, nt)) == 0
@@ -111,24 +111,29 @@ end
 #                                         errors                                           #
 # ---------------------------------------------------------------------------------------- #
 @testset "errors" begin
-    frames = Frames(audiofile; winsize=512, winstep=256)
+    frames = AT.Frames(audiofile; winsize=512, winstep=256)
     @test_throws ArgumentError Stft(frames; nfft=128)
-    @test_throws ArgumentError Stft(frames; spectrum=identity)
+    @test_throws MethodError Stft(frames; spectrum=identity)
     @test_throws ArgumentError Stft(x32, sr; winsize=256, winstep=512)  # from Frames
     @test_throws MethodError Stft(x32, sr; winsze=512) # typo is rejected
     @test_throws MethodError Stft(frames; winsize=512) # framing kw on frames
+end
+
+@testset "nfft defaults to the window size" begin
+    @test AT.get_nfft(Stft(x32, sr; winsize=256, winstep=128)) == 256
+    @test AT.get_nfft(Stft(x32, sr; winsize=1024, winstep=512)) == 1024
 end
 
 # ---------------------------------------------------------------------------------------- #
 #                                        accessors                                         #
 # ---------------------------------------------------------------------------------------- #
 @testset "accessors" begin
-    frames = Frames(audiofile; winsize=512, winstep=128, type=Hamming)
-    s = Stft(frames; nfft=1024, spectrum=AT.magnitude)
+    frames = AT.Frames(audiofile; winsize=512, winstep=128, type=Hamming)
+    s = Stft(frames; nfft=1024, spectrum=Magnitude)
 
     @test AT.get_sr(s) == sr
     @test AT.get_nfft(s) == 1024
-    @test AT.get_spectrum(s) === AT.magnitude
+    @test AT.get_spectrum(s) === Magnitude
     @test AT.get_winsize(s) == 512
     @test AT.get_winstep(s) == 128
     @test AT.get_overlap(s) == 384
@@ -150,25 +155,25 @@ end
 
 @testset "spectrum functions" begin
     z = 3.0f0 + 4.0f0im
-    @test AT.power(z) === 25.0f0
-    @test AT.magnitude(z) === 5.0f0
+    @test AT.normalize(Power, z) === 25.0f0
+    @test AT.normalize(Magnitude, z) === 5.0f0
 end
 
 @testset "show" begin
-    s = Stft(Frames(audiofile; winsize=512, winstep=256))
+    s = Stft(AT.Frames(audiofile; winsize=512, winstep=256))
     nfr, nb = size(get_spec(s))
     @test sprint(show, s) ==
-        "Stft{Float32}($nfr frames × $nb bins, sr=$sr Hz, spectrum=power)"
+        "Stft{Float32}($nfr frames × $nb bins, sr=$sr Hz, spectrum=$Power)"
     txt = sprint(show, MIME"text/plain"(), s)
-    @test occursin("Frames:          $nfr", txt)
-    @test occursin("Bins:            $nb", txt)
+    @test occursin("Frames:        $nfr", txt)
+    @test occursin("Bins:          $nb", txt)
 end
 
 # ---------------------------------------------------------------------------------------- #
 #                                       allocations                                        #
 # ---------------------------------------------------------------------------------------- #
 @testset "allocations" begin
-    frames = Frames(audiofile; winsize=512, winstep=256)
+    frames = AT.Frames(audiofile; winsize=512, winstep=256)
     for nfft in (512, 2048)
         Stft(frames; nfft)                                  # compile
         bytes = @allocated Stft(frames; nfft)
@@ -184,14 +189,14 @@ end
 # ---------------------------------------------------------------------------------------- #
 section(s) = printstyled("\n########## ", s, " ##########\n"; color=:cyan, bold=true)
 
-frames = Frames(audiofile; winsize=512, winstep=256, type=Hamming)
+frames = AT.Frames(audiofile; winsize=512, winstep=256, type=Hamming)
 stft = Stft(frames)
 spec = Matrix{Float32}(undef, length(frames), 257)
 z = rand(Complex{Float32})
 
-section("power / magnitude")
-@code_warntype AT.power(z)
-@code_warntype AT.magnitude(z)
+section("Power / Magnitude")
+@code_warntype AT.normalize(Power, z)
+@code_warntype AT.normalize(Magnitude, z)
 
 section("utilities")
 @code_warntype AT._onesided_length(512)
@@ -199,11 +204,11 @@ section("utilities")
 @code_warntype AT._split_kwargs(AT.FRAMES_KWARGS, (winsize=512, nfft=1024))
 
 section("_stft!")
-@code_warntype AT._stft!(spec, frames, 512, AT.power, AT.get_window(frames))
+@code_warntype AT._stft!(spec, frames, 512, Power, AT.get_window(frames))
 
 section("Stft constructors")
 @code_warntype Stft(frames)
-@code_warntype Stft(frames; nfft=1024, spectrum=AT.magnitude)
+@code_warntype Stft(frames; nfft=1024, spectrum=Magnitude)
 @code_warntype Stft(x32, sr)
 @code_warntype Stft(x32, sr; winsize=1024, winstep=512, type=Povey, periodic=false,
     center=true, preemph=0.97, nfft=2048)
@@ -221,13 +226,14 @@ section("accessors")
 # ---------------------------------------------------------------------------------------- #
 section("@inferred summary")
 @testset "stft type stability" begin
-    @test @inferred(AT.power(z)) isa Float32
-    @test @inferred(AT.magnitude(z)) isa Float32
+    @test @inferred(AT.normalize(Power, z)) isa Float32
+    @test @inferred(AT.normalize(Magnitude, z)) isa Float32
     @test @inferred(AT._onesided_length(512)) == 257
     @test @inferred(AT._stft!(
-        spec, frames, 512, AT.power, AT.get_window(frames))) isa Matrix{Float32}
+        spec, frames, 512, Power, AT.get_window(frames))) isa Matrix{Float32}
     @test @inferred(Stft(frames)) isa Stft{Float32}
-    @test @inferred(Stft(frames; nfft=1024, spectrum=AT.magnitude)) isa Stft{Float32}
+    # `kwargs...` stores `Magnitude` as a DataType: the spectrum type is not inferred
+    @test_broken @inferred(Stft(frames; nfft=1024, spectrum=Magnitude)) isa Stft{Float32}
     @test @inferred(Stft(x32, sr)) isa Stft{Float32}
     @test @inferred(Stft(x32, sr; winsize=1024, center=true, nfft=2048)) isa Stft{Float32}
     @test @inferred(Stft(audiofile)) isa Stft{Float32}

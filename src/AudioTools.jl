@@ -75,7 +75,7 @@ get_hi(fr::FreqRange) = fr[2]
 # ---------------------------------------------------------------------------------------- #
 #                                        modules                                           #
 # ---------------------------------------------------------------------------------------- #
-export Wav, Flac, Ogg, Mp3, AudioFile, save
+export AudioFile, save
 export Polyphase, Sinc
 export detect_format, get_origin_sr, is_norm, get_path
 export to_mono, normalize_peak, preemphasis, deemphasis
@@ -193,7 +193,7 @@ include("statistics/gne_praat.jl")
 include("statistics/voice_report_praat.jl")
 export cpp
 include("statistics/cpp.jl")
-export voice_quality, voice_quality_names, VOICE_QUALITY_NAMES
+export voice_quality_names, VOICE_QUALITY_NAMES
 include("statistics/voice_quality.jl")
 
 # ---------------------------------------------------------------------------------------- #
@@ -202,10 +202,9 @@ include("statistics/voice_quality.jl")
 export FeatureSetup, spectral_features
 export get_spectrogram, get_cepstrum, spectral_name, get_winsize, get_winstep, get_preemph
 export get_nbands, get_freqrange, get_ncoeffs, get_deltas
-export get_delta_length, get_ncontrast, get_spectrals, get_nformants, get_maximum_formant
+export get_spectrals, get_nformants, get_maximum_formant
 export get_vad, get_vad_db
-export get_min_frames, get_max_length, get_pitch_algo, get_pitchrange, get_pitch_kwargs
-export get_voice_quality
+export get_min_frames, get_pitch_algo, get_pitchrange, get_pitch_kwargs
 export get_jitter, get_shimmer, get_not_measured, get_hnr_not_measured, get_cpp_not_measured
 export get_period_range, get_max_period_factor, get_max_amplitude_factor, get_min_pairs
 export get_min_correlation, get_lag_range, get_hnr_periods, get_cpp_kwargs

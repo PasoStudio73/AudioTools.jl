@@ -106,7 +106,7 @@ bin(f) = findfirst(==(f), GRID)
                 lo, c, hi = bin.(EDGES[k:k+2])
                 @test fb[k, c] ≈ 1
                 @test all(iszero, fb[k, 1:lo-1]) && all(iszero, fb[k, hi+1:end])
-                w = make_window(Float64, W, 2(c - lo) + 1, false)
+                w = AT.make_window(Float64, W, 2(c - lo) + 1, false)
                 @test fb[k, lo:c] ≈ w[1:c-lo+1]
             end
         end
