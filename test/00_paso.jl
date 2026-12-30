@@ -39,6 +39,11 @@ loud = Loudness(lin)
 # 22.646 ms (20 allocations: 2.50 MiB)
 # 5.076 ms (41 allocations: 608.27 KiB)
 
+coc = Cochleagram(stft)
+
+@btime Cochleagram(stft)
+# 6.570 ms (44 allocations: 3.05 MiB)
+
 # julia> a.spec
 # 2528-element Vector{Float32}:
 #  1.6

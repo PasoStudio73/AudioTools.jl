@@ -1,10 +1,6 @@
 # ---------------------------------------------------------------------------------------- #
 #                                          consts                                          #
 # ---------------------------------------------------------------------------------------- #
-# Frames are processed in blocks that share the scratch memory, so that it does not grow
-# with the length of the audio.
-const LOUDNESS_BLOCK = 256
-
 # log2 without branches, so that loops over it vectorize (Base's does not). Values below
 # `floatmin` count as `floatmin`; NaN and Inf give NaN. With `x = m 2^e`, `m` in
 # [√½, √2), it is `e + 2 atanh(s) / log(2)`, `s = (m - 1) / (m + 1)`, as a series in `s²`.

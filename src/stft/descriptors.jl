@@ -53,7 +53,7 @@ end
 Spectral centroid `Σ f·S / Σ S` of every frame, in Hz (MATLAB `spectralCentroid`).
 """
 Centroid(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
-    Centroid{T,typeof(s)}(_centroid(_bins_frames(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
+    Centroid{T,typeof(s)}(_centroid(get_spec(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Crest SpectralSetup """
     Crest(spec::AbstractSpectrogram{T}) -> Crest
@@ -61,7 +61,7 @@ Centroid(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
 Spectral crest `max(S) / mean(S)` of every frame (MATLAB `spectralCrest`).
 """
 Crest(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
-    Crest{T,typeof(s)}(_crest(_bins_frames(s)), s, SpectralSetup{T}(get_sr(s)))
+    Crest{T,typeof(s)}(_crest(get_spec(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Decrease SpectralSetup """
     Decrease(spec::AbstractSpectrogram{T}) -> Decrease
@@ -69,7 +69,7 @@ Crest(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
 Spectral decrease `Σ_{k≥2} (S_k - S_1)/(k-1) / Σ_{k≥2} S_k` (MATLAB `spectralDecrease`).
 """
 Decrease(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
-    Decrease{T,typeof(s)}(_decrease(_bins_frames(s)), s, SpectralSetup{T}(get_sr(s)))
+    Decrease{T,typeof(s)}(_decrease(get_spec(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Entropy SpectralEntropySetup """
     Entropy(spec::AbstractSpectrogram{T}; normalize=true) -> Entropy
@@ -79,7 +79,7 @@ Normalised spectral entropy `-Σ p log2 p / log2(nbins)` with `p = S/ΣS`
 `log2(nbins)` (audioFlux `entropy(is_norm=False)`). Empty frames give 0.
 """
 Entropy(s::AbstractSpectrogram{T}; normalize::Bool=true) where {T<:AbstractFloat} =
-    Entropy{T,typeof(s)}(_entropy(_bins_frames(s); normalize), s, SpectralEntropySetup{T}(get_sr(s), normalize))
+    Entropy{T,typeof(s)}(_entropy(get_spec(s); normalize), s, SpectralEntropySetup{T}(get_sr(s), normalize))
 
 @descriptor Flatness SpectralSetup """
     Flatness(spec::AbstractSpectrogram{T}) -> Flatness
@@ -87,7 +87,7 @@ Entropy(s::AbstractSpectrogram{T}; normalize::Bool=true) where {T<:AbstractFloat
 Spectral flatness, geometric over arithmetic mean of the bins (MATLAB `spectralFlatness`).
 """
 Flatness(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
-    Flatness{T,typeof(s)}(_flatness(_bins_frames(s)), s, SpectralSetup{T}(get_sr(s)))
+    Flatness{T,typeof(s)}(_flatness(get_spec(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Flux SpectralFluxSetup """
     Flux(spec::AbstractSpectrogram{T}; p=2, step=1, positive=false, root=true, mean=false) -> Flux
@@ -104,7 +104,7 @@ Flux(s::AbstractSpectrogram{T}; p::Real=2, step::Int=1, positive::Bool=false,
              root::Bool=true, mean::Bool=false) where {T<:AbstractFloat} = begin
     step ≥ 1 || throw(ArgumentError("step must be ≥ 1"))
     p > 0 || throw(ArgumentError("p must be positive"))
-    Flux{T,typeof(s)}(_flux(_bins_frames(s), p; step, positive, root, mean), s,
+    Flux{T,typeof(s)}(_flux(get_spec(s), p; step, positive, root, mean), s,
                                       SpectralFluxSetup{T}(get_sr(s), Float64(p), step, positive, root, mean))
 end
 
@@ -115,7 +115,7 @@ Spectral kurtosis, fourth standardised moment of the spectrum around its
 centroid (MATLAB `spectralKurtosis`).
 """
 Kurtosis(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
-    Kurtosis{T,typeof(s)}(_kurtosis(_bins_frames(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
+    Kurtosis{T,typeof(s)}(_kurtosis(get_spec(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Rolloff SpectralRolloffSetup """
     Rolloff(spec::AbstractSpectrogram{T}; threshold=0.95) -> Rolloff
@@ -124,7 +124,7 @@ Roll-off frequency: the bin below which `threshold` of the frame energy lies
 (MATLAB `spectralRolloffPoint`), in Hz.
 """
 Rolloff(s::AbstractSpectrogram{T}; threshold::Real=0.95) where {T<:AbstractFloat} =
-    Rolloff{T,typeof(s)}(_rolloff(_bins_frames(s), get_freq(s), threshold), s,
+    Rolloff{T,typeof(s)}(_rolloff(get_spec(s), get_freq(s), threshold), s,
                                          SpectralRolloffSetup{T}(get_sr(s), Float64(threshold)))
 
 @descriptor Skewness SpectralSetup """
@@ -133,7 +133,7 @@ Rolloff(s::AbstractSpectrogram{T}; threshold::Real=0.95) where {T<:AbstractFloat
 Spectral skewness, third standardised moment around the centroid (MATLAB `spectralSkewness`).
 """
 Skewness(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
-    Skewness{T,typeof(s)}(_skewness(_bins_frames(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
+    Skewness{T,typeof(s)}(_skewness(get_spec(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Slope SpectralSetup """
     Slope(spec::AbstractSpectrogram{T}) -> Slope
@@ -142,7 +142,7 @@ Spectral slope, the linear regression slope of the spectrum against
 frequency (MATLAB `spectralSlope`).
 """
 Slope(s::AbstractSpectrogram{T}) where {T<:AbstractFloat} =
-    Slope{T,typeof(s)}(_slope(_bins_frames(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
+    Slope{T,typeof(s)}(_slope(get_spec(s), get_freq(s)), s, SpectralSetup{T}(get_sr(s)))
 
 @descriptor Spread SpectralSetup """
     Spread(spec::AbstractSpectrogram{T}) -> Spread
@@ -151,7 +151,7 @@ Spectral spread, standard deviation of the spectrum around its centroid in
 Hz (MATLAB `spectralSpread`).
 """
 function Spread(s::AbstractSpectrogram{T}) where {T<:AbstractFloat}
-    S, f = _bins_frames(s), get_freq(s)
+    S, f = get_spec(s), get_freq(s)
     Spread{T,typeof(s)}(_spread(S, f, _centroid(S, f)), s, SpectralSetup{T}(get_sr(s)))
 end
 
@@ -163,7 +163,7 @@ spectrum normalised to unit sum. For `p=2` it equals [`Spread`](@ref).
 `normalize=false` weights by the spectrum itself (audioFlux `band_width`).
 """
 BandwidthSpec(s::AbstractSpectrogram{T}; p::Real=2, normalize::Bool=true) where {T<:AbstractFloat} =
-    BandwidthSpec{T,typeof(s)}(_bandwidth(_bins_frames(s), get_freq(s), p; normalize), s,
+    BandwidthSpec{T,typeof(s)}(_bandwidth(get_spec(s), get_freq(s), p; normalize), s,
                                            SpectralBandwidthSetup{T}(get_sr(s), Float64(p), normalize))
 
 # ---------------------------------------------------------------------------- #

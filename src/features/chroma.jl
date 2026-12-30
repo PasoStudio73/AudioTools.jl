@@ -161,7 +161,7 @@ function Chroma(
     size(get_data(fbank), 2) == get_nbins(s) || throw(DimensionMismatch(
         "chroma filterbank has $(size(get_data(fbank), 2)) bins, the spectrogram $(get_nbins(s))"))
     fb = eltype(fbank) === T ? get_data(fbank) : Matrix{T}(get_data(fbank))
-    C  = fb * _bins_frames(s)
+    C  = fb * get_spec(s)
     isnothing(norm) || _normalize_columns!(C, norm)
     return Chroma{typeof(s),typeof(fbank),T}(C, fbank, s, ChromaSetup{T}(get_sr(s), isnothing(norm) ? nothing : Float64(norm)))
 end
@@ -257,7 +257,7 @@ Base.show(io::IO, x::SpectralContrast{F,T}) where {F,T} =
     print(io, "SpectralContrast{$(nameof(F)),$T}($(size(x.spec, 2)) frames × $(size(x.spec, 1)) bands)")
 
 # magnitude view of any front end
-_magnitude_spec(s::AbstractSpectrogram) = get_spectrum(s) === Power ? sqrt.(_bins_frames(s)) : _bins_frames(s)
+_magnitude_spec(s::AbstractSpectrogram) = get_spectrum(s) === Power ? sqrt.(get_spec(s)) : get_spec(s)
 
 """
     SpectralContrast(spec; nbands=6, fmin=200, quantile=0.02, linear=false) -> SpectralContrast
@@ -341,7 +341,7 @@ coefficient.
 """
 function PolyFeatures(s::AbstractSpectrogram; order::Int=1)
     T = eltype(s)
-    S = _bins_frames(s)
+    S = get_spec(s)
     f = Vector{T}(get_freq(s))
     order ≥ 0 || throw(ArgumentError("order must be ≥ 0"))
     V = Matrix{T}(undef, length(f), order + 1)
@@ -352,5 +352,3 @@ function PolyFeatures(s::AbstractSpectrogram; order::Int=1)
     return PolyFeatures{typeof(s),T}(Matrix{T}(coeffs), s, PolySetup{T}(get_sr(s), order))
 end
 
-# these features already store (rows × frames), as the kernels expect: no transpose
-_bins_frames(s::Union{Chroma,Tonnetz,SpectralContrast,PolyFeatures}) = get_spec(s)

@@ -42,8 +42,8 @@ end
 # The kernels need (bins × frames). Front ends and LinSpec store frames × bins,
 # so they are transposed; the filterbank outputs (MelSpec, BarkSpec, ErbSpec)
 # already store bands × frames and are passed as they are.
-_bins_frames(s::AbstractSpectrogram) = permutedims(get_spec(s))
-_bins_frames(s::Union{MelSpec,BarkSpec,ErbSpec}) = get_spec(s)
+get_spec(s::AbstractSpectrogram) = permutedims(get_spec(s))
+get_spec(s::Union{MelSpec,BarkSpec,ErbSpec}) = get_spec(s)
 
 function _centroid(S::AbstractMatrix{T}, f::AbstractVector) where T
     nb, nf = size(S)

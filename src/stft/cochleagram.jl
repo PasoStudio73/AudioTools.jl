@@ -165,9 +165,9 @@ Base.eltype(::Cochleagram{T}) where {T} = T
 @inline get_sr(c::Cochleagram) = c.setup.sr
 @inline get_parent(c::Cochleagram) = c.parent
 
-# the spectral descriptors take it as it is stored (bands × frames)
-_bins_frames(c::Cochleagram) = get_spec(c)
-
+# ---------------------------------------------------------------------------------------- #
+#                                        base show                                         #
+# ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, c::Cochleagram{T,S}) where {T,S}
     nbands, nframes = size(c.spec)
     print(io, "Cochleagram{$(nameof(S)),$T}($nframes frames x $nbands bands of " *

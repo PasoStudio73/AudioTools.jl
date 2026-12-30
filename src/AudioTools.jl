@@ -61,6 +61,10 @@ abstract type AbstractPeakInterpolation end
 # a file's extension and magic bytes.
 const SUPPORTED_FORMATS = (:wav, :flac, :ogg, :mp3)
 
+# Frames are processed in blocks that share the scratch memory, so that it does not grow
+# with the length of the audio.
+const LOUDNESS_BLOCK = 256
+
 # A frequency range in Hz, as a tuple `(min, max)` of integers.
 const FreqRange = Tuple{Int,Int}
 
