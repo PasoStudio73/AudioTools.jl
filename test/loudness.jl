@@ -61,7 +61,7 @@ end
     nframes = size(get_spec(st), 1)
     @test size(get_spec(c)) == (256, nframes)
     @test size(get_data(c)) == (nframes, 256)
-    @test AudioTools.get_bark(c)[1] ≈ 0.05 && length(get_freq(c)) == 256
+    @test c.bark[1] ≈ 0.05 && length(get_freq(c)) == 256
     # without forward masking every frame is its excitation pattern: its loudness is the
     # Loudness descriptor
     c0 = Cochleagram(st; forward_masking_time=0)
@@ -74,6 +74,12 @@ end
     @test get_spec(c)[peak, k+1] < get_spec(c)[peak, k]
     # steady part: masking scales by 1 - d and adds d times the previous, so it agrees
     @test get_spec(c)[peak, 25] ≈ get_spec(c0)[peak, 25] rtol=1e-3
+    # frames are computed in blocks: the masking runs on across them
+    long = Stft(repeat(x, 6), sr; winsize=480, winstep=160)
+    p, p0 = get_spec(Cochleagram(long)), get_spec(Cochleagram(long; forward_masking_time=0))
+    d = exp(-160 / sr / 0.03)
+    @test size(p, 2) > 2AudioTools.LOUDNESS_BLOCK
+    @test p[:, 2:end] ≈ (1 - d) .* p0[:, 2:end] .+ d .* p[:, 1:end-1]
     # sones and fewer bands
     cs = Cochleagram(st; unit=:sone, frequency_resolution=25.6 / 26)
     @test size(get_spec(cs), 1) == 26
