@@ -160,8 +160,10 @@ include("pitch/algos/spinet.jl")
 include("pitch/algos/specpeak.jl")
 include("pitch/algos/praat.jl")
 
-export speech_mask, syllables, rhythm
+export speech_mask, syllables, rhythm, intensity_change, spectral_change
 include("features/rhythm.jl")
+export semitones, pitch_jumps, pitch_dynamics
+include("features/pitch_dynamics.jl")
 
 # voice quality statistics
 export hnr, formants
@@ -195,6 +197,8 @@ export cpp
 include("statistics/cpp.jl")
 export voice_quality_names, VOICE_QUALITY_NAMES
 include("statistics/voice_quality.jl")
+export voice_dynamics, VOICE_DYNAMICS
+include("features/voice_dynamics.jl")
 
 # ---------------------------------------------------------------------------------------- #
 #                                 features extraction                                      #

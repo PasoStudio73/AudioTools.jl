@@ -17,6 +17,7 @@ makedocs(;
     pages=[
         "Home" => "index.md",
         "Voice quality" => "voice_quality.md",
+        "Voice dynamics" => "voice_dynamics.md",
     ],
 )
 
