@@ -2,7 +2,7 @@
 #                                    AudioFile struct                                      #
 # ---------------------------------------------------------------------------------------- #
 """
-    AudioFile{T} <: AbstractAudioFile
+    AudioFile{T} <: AbstractAudioFile{T}
 
 A mono audio signal with its sample rate, as loaded by [`load`](@ref) or
 wrapped from an in-memory array with
@@ -15,7 +15,7 @@ Accessors: [`get_data`](@ref), [`get_sr`](@ref), [`get_origin_sr`](@ref),
 [`is_norm`](@ref), [`get_path`](@ref), [`get_duration`](@ref),
 `length`, `eltype`.
 """
-struct AudioFile{T<:AbstractFloat} <: AbstractAudioFile
+struct AudioFile{T<:AbstractFloat} <: AbstractAudioFile{T}
     data::Vector{T}
     sr::Int
     origin_sr::Int
@@ -93,7 +93,7 @@ function AudioFile(
     start::Int=1,
     duration::Int=0,
     resolution::Type{T}=Float32
-)::AudioFile{T} where {T<:AbstractFloat}
+) where {T<:AbstractFloat}
     resolution <: AbstractFloat ||
         throw(ArgumentError("resolution must be Float32 or Float64, got $resolution"))
 
@@ -111,55 +111,11 @@ end
 Base.eltype(::AudioFile{T}) where T = T
 Base.length(f::AudioFile) = length(f.data)
 
-"""
-    get_data(a::AudioFile) -> Vector
+duration(a::AudioFile) = length(a) / a.sr
 
-The mono samples.
-"""
-@inline get_data(a::AudioFile) = a.data
-
-"""
-    get_sr(a::AudioFile) -> Int
-
-Sample rate in Hz (after resampling, if any).
-"""
-@inline get_sr(a::AudioFile) = a.sr
-
-"""
-    get_origin_sr(a::AudioFile) -> Int
-
-Sample rate of the source before any resampling.
-"""
-@inline get_origin_sr(a::AudioFile) = a.origin_sr
-
-"""
-    is_norm(a::AudioFile) -> Bool
-
-Whether the samples were peak-normalised on load.
-"""
-@inline is_norm(a::AudioFile) = a.norm
-
-"""
-    get_path(a::AudioFile) -> String
-
-Path of the source file (empty for in-memory audio).
-"""
-@inline get_path(a::AudioFile) = a.path
-
-"""
-    get_duration(a::AudioFile) -> Float64
-
-Duration in seconds.
-"""
-get_duration(a::AudioFile) = length(a) / a.sr
-
-"""
-    get_resolution(a::AudioFile) -> Type
-
-Float resolution.
-"""
-get_resolution(::AudioFile{T}) where T = T
-
+# ---------------------------------------------------------------------------------------- #
+#                                        base show                                         #
+# ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, a::AudioFile{T}) where T
     print(io, "AudioFile{$T}($(length(a)) samples, sr=$(a.sr) Hz)")
 end
@@ -169,7 +125,7 @@ function Base.show(io::IO, ::MIME"text/plain", a::AudioFile{T}) where T
     println(io, "  Samples:     $(length(a))")
     println(io, "  Sample rate: $(a.sr) Hz" * (a.sr == a.origin_sr ?
         "" : " (resampled from $(a.origin_sr) Hz)"))
-    println(io, "  Duration:    $(round(get_duration(a), digits=3)) s")
+    println(io, "  Duration:    $(round(duration(a), digits=3)) s")
     print(io,   "  Normalized:  $(a.norm)")
 end
 
@@ -250,4 +206,4 @@ function save(path::String, data::Vector{T}, sr::Int) where {T<:AbstractFloat}
     return path
 end
 
-save(path::String, a::AudioFile{T}) where T = save(path, get_data(a), get_sr(a))
+save(path::String, a::AudioFile{T}) where T = save(path, a.data, a.sr)

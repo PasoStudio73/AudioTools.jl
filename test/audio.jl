@@ -30,32 +30,32 @@ ogg_file = test_file("test.ogg")
     @test_nowarn AT.AudioFile(ogg_file)
 
     audiofile = AT.AudioFile(wav_file; resolution=Float64)
-    @test AT.get_data(audiofile) isa Array{Float64}
-    @test AT.get_sr(audiofile) == 16000
-    @test AT.get_origin_sr(audiofile) == 16000
-    @test AT.is_norm(audiofile) == false
-    @test AT.get_path(audiofile) == wav_file
-    @test AT.get_duration(audiofile) ≈ length(audiofile) / 16000
-    @test AT.get_resolution(audiofile) == Float64
+    @test audiofile.data isa Array{Float64}
+    @test audiofile.sr == 16000
+    @test audiofile.origin_sr == 16000
+    @test audiofile.norm == false
+    @test audiofile.path == wav_file
+    @test AT.duration(audiofile) ≈ length(audiofile) / 16000
+    @test eltype(audiofile) == Float64
 
     audiofile = AT.AudioFile(mp3_file; norm=true)
-    @test AT.get_data(audiofile) isa Array{Float32}
-    @test AT.get_sr(audiofile) == 44100
-    @test AT.get_origin_sr(audiofile) == 44100
-    @test AT.is_norm(audiofile) == true
-    @test maximum(abs, AT.get_data(audiofile)) ≈ 1
+    @test audiofile.data isa Array{Float32}
+    @test audiofile.sr == 44100
+    @test audiofile.origin_sr == 44100
+    @test audiofile.norm == true
+    @test maximum(abs, audiofile.data) ≈ 1
 
     audiofile = AT.AudioFile(mp3_file)
-    @test AT.get_data(audiofile) isa Array{Float32}
-    @test AT.get_sr(audiofile) == 44100
-    @test AT.get_origin_sr(audiofile) == 44100
-    @test AT.is_norm(audiofile) == false
+    @test audiofile.data isa Array{Float32}
+    @test audiofile.sr == 44100
+    @test audiofile.origin_sr == 44100
+    @test audiofile.norm == false
 
     audiofile = AT.AudioFile(wav_file; sr=48000)
-    @test AT.get_data(audiofile) isa Array{Float32}
-    @test AT.get_sr(audiofile) == 48000
-    @test AT.get_origin_sr(audiofile) == 16000
-    @test AT.is_norm(audiofile) == false
+    @test audiofile.data isa Array{Float32}
+    @test audiofile.sr == 48000
+    @test audiofile.origin_sr == 16000
+    @test audiofile.norm == false
 
     audiofile = AT.AudioFile(mp3_file, sr=8000)
     @test eltype(audiofile) == Float32
@@ -64,11 +64,11 @@ ogg_file = test_file("test.ogg")
     # lossless and lossy containers of the same 44.1 kHz recording
     flac = AT.AudioFile(flac_file; resolution=Float64)
     ogg  = AT.AudioFile(ogg_file)
-    @test AT.get_sr(flac) == 44100 && AT.get_sr(ogg) == 44100
+    @test flac.sr == 44100 && ogg.sr == 44100
     @test eltype(flac) == Float64 && eltype(ogg) == Float32
     @test length(ogg) > 44100 && length(flac) > 44100
-    @test all(isfinite, AT.get_data(ogg))
-    @test maximum(abs, AT.get_data(flac)) <= 1
+    @test all(isfinite, ogg.data)
+    @test maximum(abs, flac.data) <= 1
     @test_throws MethodError AT.AudioFile(wav_file; resolution=Int16)
 end
 
@@ -95,24 +95,21 @@ end
     x = rand(Float32, 8000, 2) .- 0.5f0
     data = vec(AT.to_mono(x))
     a = AT.AudioFile(data, 8000)
-    @test length(a) == 8000 && AT.get_sr(a) == 8000
-    @test AT.get_data(a) ≈ vec(sum(x, dims=2) ./ 2)
-    @test AT.get_path(a) == ""
+    @test length(a) == 8000 && a.sr == 8000
+    @test a.data ≈ vec(sum(x, dims=2) ./ 2)
+    @test a.path == ""
     b = AT.AudioFile(Float64.(data), 8000; norm=true, new_sr=4000)
-    @test AT.get_sr(b) == 4000 && AT.get_origin_sr(b) == 8000
-    @test eltype(b) == Float64 && AT.is_norm(b)
-    @test maximum(abs, AT.get_data(b)) ≈ 1
+    @test b.sr == 4000 && b.origin_sr == 8000
+    @test eltype(b) == Float64 && b.norm
+    @test maximum(abs, b.data) ≈ 1
     c = AT.AudioFile(vec(x[:, 1]), 8000)
-    @test AT.get_data(c) isa Vector{Float32}
+    @test c.data isa Vector{Float32}
     # signal utilities
     @test AT.to_mono(x) ≈ sum(x, dims=2) ./ 2
     @test AT.normalize_peak([0.5, -0.25]) == [1.0, -0.5]
     @test AT.normalize_peak(zeros(3)) == zeros(3)
     @test length(AT.resample(data, 8000, 16000)) == 16000
     @test AT.resample(data, 8000, 8000) === data
-    # the whole pipeline accepts in-memory audio
-    # @test AT.Stft(a) isa Stft
-    # @test AT.Frames(AT.get_data(a), 8000) isa Frames
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -129,7 +126,7 @@ matlab_file(filename) = joinpath(matlab_files_dir(), filename)
     wav_data_mat = mat_wav["audio_wav"]
 
     a911_wav = AT.AudioFile(wav_file, resolution=Float64)
-    wav_data_a911 = AT.get_data(a911_wav)
+    wav_data_a911 = a911_wav.data
 
     @test isapprox(wav_data_a911, wav_data_mat)
 
@@ -137,7 +134,7 @@ matlab_file(filename) = joinpath(matlab_files_dir(), filename)
     mp3_data_mat = mat_mp3["audio_mp3"]
 
     a911_mp3 = AT.AudioFile(mp3_file)
-    mp3_data_a911 = AT.get_data(a911_mp3)
+    mp3_data_a911 = a911_mp3.data
     mp3_data_mat_mono = sum(mp3_data_mat, dims=2) ./ 2
 
     @test isapprox(mp3_data_mat_mono, mp3_data_a911)
@@ -150,14 +147,11 @@ end
     orig_file = AT.AudioFile(wav_file)
     res_file  = AT.AudioFile(wav_file, sr=8000)
     @test length(res_file) == length(orig_file) ÷ 2
-    @test AT.get_sr(res_file) == 8000
+    @test res_file.sr == 8000
     # a resampled tone keeps its frequency
     sr, f0 = 16000, 440.0
     t = (0:sr-1) ./ sr
     tone = AT.AudioFile(Float64.(sin.(2π * f0 .* t)), sr; new_sr=48000)
-    # spec = Stft(tone; winsize=4096, winstep=2048)
-    # peak = get_freq(spec)[argmax(vec(sum(get_spec(spec), dims=2)))]
-    # @test isapprox(peak, f0; atol=get_freq(spec)[2])
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -174,26 +168,26 @@ end
         @test isfile(out)
         @test AT.detect_format(out) === :wav
         a = AT.AudioFile(out)
-        @test AT.get_sr(a) == 8000
+        @test a.sr == 8000
         @test length(a) == 8000
-        @test maximum(abs.(AT.get_data(a) .- x)) ≤ q
+        @test maximum(abs.(a.data .- x)) ≤ q
 
         # round-trip a vector
         out_vec = joinpath(dir, "out_vec.wav")
         v = 0.9 .* sin.(2π * 100 .* (0:999) ./ 4000)
         AT.save(out_vec, v, 4000)
         b = AT.AudioFile(out_vec; resolution=Float64)
-        @test length(b) == 1000 && AT.get_sr(b) == 4000
-        @test maximum(abs.(vec(AT.get_data(b)) .- v)) ≤ q
+        @test length(b) == 1000 && b.sr == 4000
+        @test maximum(abs.(vec(b.data) .- v)) ≤ q
 
         # save an AudioFile directly
         out_af = joinpath(dir, "out_af.wav")
         orig = AT.AudioFile(wav_file)
         AT.save(out_af, orig)
         c = AT.AudioFile(out_af)
-        @test AT.get_sr(c) == AT.get_sr(orig)
+        @test c.sr == orig.sr
         @test length(c) == length(orig)
-        @test maximum(abs.(AT.get_data(c) .- AT.get_data(orig))) ≤ q
+        @test maximum(abs.(c.data .- orig.data)) ≤ q
 
         # invalid arguments
         @test_throws ArgumentError AT.save(joinpath(dir, "bad.wav"), v, 0)
@@ -236,16 +230,6 @@ section("AudioFile constructor")
 @code_warntype AT.AudioFile(v32, 8000)
 @code_warntype AT.AudioFile(v64, 8000; norm=true, new_sr=4000, resolution=Float64)
 
-section("AudioFile accessors")
-@code_warntype AT.get_data(af)
-@code_warntype AT.get_sr(af)
-@code_warntype AT.get_origin_sr(af)
-@code_warntype AT.is_norm(af)
-@code_warntype AT.get_path(af)
-@code_warntype AT.get_duration(af)
-@code_warntype length(af)
-@code_warntype eltype(af)
-
 # formats
 section("resolution detection")
 @code_warntype AT.detect_format(wav_file)
@@ -271,8 +255,7 @@ section("@inferred summary")
     @test @inferred(AT.to_mono(m32)) isa Matrix{Float32}
     @test @inferred(AT.normalize_peak(v32)) isa Vector{Float32}
     @test @inferred(AT.resample(v32, 8000, 16000)) isa Vector{Float32}
-    @test @inferred(AT.get_data(af)) isa Vector{Float32}
-    @test @inferred(AT.get_duration(af)) isa Float64
+    @test @inferred(AT.duration(af)) isa Float64
     @test @inferred(AT.detect_format(wav_file)) isa Symbol
     @test @inferred(AT._read_sndfile(Float32, wav_file)) isa Tuple{Vector{Float32}, Int}
     @test @inferred(AT._read_mp3(Float32, mp3_file)) isa Tuple{Vector{Float32}, Int}

@@ -4,7 +4,7 @@ module AudioTools
 #                                 audio related packages                                   #
 # ---------------------------------------------------------------------------------------- #
 using FFTW: plan_rfft, plan_brfft, plan_irfft
-using DSP
+import DSP: resample
 using LinearAlgebra: mul!, dot, LAPACK
 using Statistics: mean, std, median, quantile
 
@@ -15,12 +15,12 @@ using mpg123_jll: libmpg123
 # ---------------------------------------------------------------------------------------- #
 #                                     abstract types                                       #
 # ---------------------------------------------------------------------------------------- #
+abstract type AbstractAudioFile{T<:AbstractFloat} end
+abstract type AbstractFrame end
+
 abstract type AbstractSetup{T<:AbstractFloat} end
 abstract type AbstractBuffer{T<:AbstractFloat} end
 abstract type AbstractResult{T<:AbstractFloat} end
-
-abstract type AbstractAudioFile end
-abstract type AbstractFrame end
 
 abstract type AbstractWindow end
 
@@ -49,11 +49,6 @@ abstract type AbstractPitchMethod end
 abstract type AbstractPeakInterpolation end
 
 # ---------------------------------------------------------------------------------------- #
-#                                        getters                                           #
-# ---------------------------------------------------------------------------------------- #
-@inline get_sr(s::AbstractSetup) = s.sr
-
-# ---------------------------------------------------------------------------------------- #
 #                                         types                                            #
 # ---------------------------------------------------------------------------------------- #
 # Supported audio container formats, identified by `Symbol`: `:wav`, `:flac`,
@@ -77,8 +72,8 @@ get_hi(fr::FreqRange) = fr[2]
 # ---------------------------------------------------------------------------------------- #
 export AudioFile, save
 export Polyphase, Sinc
-export detect_format, get_origin_sr, is_norm, get_path
-export to_mono, normalize_peak, preemphasis, deemphasis
+# export detect_format, get_origin_sr, is_norm, get_path
+# export to_mono, normalize_peak, preemphasis, deemphasis
 include("audio/utils.jl")
 include("audio/resample.jl")
 include("audio/libsndfile.jl")
@@ -100,7 +95,7 @@ export Power, Magnitude
 include("stft/utils/spec_norm.jl")
 
 export Stft
-export get_spec, get_freq, get_setup
+# export get_spec, get_freq, get_setup
 include("stft/stft.jl")
 
 export LinSpec
@@ -130,14 +125,15 @@ export Centroid, Crest, Decrease, Entropy, Flatness, Flux
 export Kurtosis, Rolloff, Skewness, Slope, Spread, BandwidthSpec
 include("stft/spectral.jl")
 include("stft/descriptors.jl")
-export Loudness
+
+export Loudness, Cochleagram
 include("stft/loudness.jl")
-export Cochleagram
 include("stft/cochleagram.jl")
+
 export Lpc, lpcc
 include("stft/lpc.jl")
 
-export Chroma, ChromaFBank, chroma_fbank, hz_to_octs
+export Chroma, ChromaFBank, chroma_fbank #, hz_to_octs
 export Tonnetz, SpectralContrast, PolyFeatures
 include("features/chroma.jl")
 
@@ -146,7 +142,7 @@ include("features/chroma.jl")
 # include("praat/shimmer.jl")
 
 export Pitch, Rapt, Pyin, Yin, Ncf, Hps, Pef, Shs, Spinet, SpecPeak, PraatAc, PraatCc
-export get_f0, get_voiced, get_amp
+# export get_f0, get_voiced, get_amp
 include("pitch/pitch.jl")
 include("pitch/common.jl")
 include("pitch/algos/rapt.jl")
@@ -169,13 +165,15 @@ include("features/pitch_dynamics.jl")
 export hnr, formants
 include("statistics/hnr.jl")
 include("statistics/formants.jl")
-export PeriodMarks, period_marks, get_periods
+export PeriodMarks, period_marks #, get_periods
 include("statistics/period_marks.jl")
 include("statistics/perturbation.jl")
+
 export jitter, JITTER_KINDS
 include("statistics/jitter.jl")
 export shimmer, SHIMMER_KINDS
 include("statistics/shimmer.jl")
+
 export praat_pulses, jitter_praat, shimmer_praat, breaks_praat, formants_praat
 export harmonicity_praat, intensity_praat, mean_intensity_praat
 export ltas_praat, ltas_mean_praat, ltas_slope_praat, ltas_max_praat
@@ -204,16 +202,16 @@ include("features/voice_dynamics.jl")
 #                                 features extraction                                      #
 # ---------------------------------------------------------------------------------------- #
 export FeatureSetup, spectral_features
-export get_spectrogram, get_cepstrum, spectral_name, get_winsize, get_winstep, get_preemph
-export get_nbands, get_freqrange, get_ncoeffs, get_deltas
-export get_spectrals, get_nformants, get_maximum_formant
-export get_vad, get_vad_db
-export get_min_frames, get_pitch_algo, get_pitchrange, get_pitch_kwargs
-export get_jitter, get_shimmer, get_not_measured, get_hnr_not_measured, get_cpp_not_measured
-export get_period_range, get_max_period_factor, get_max_amplitude_factor, get_min_pairs
-export get_min_correlation, get_lag_range, get_hnr_periods, get_cpp_kwargs
-export get_cepstrum_names, get_spectral_names, get_formant_names, get_voice_quality_names
-export get_lpc_names
+# export get_spectrogram, get_cepstrum, spectral_name, get_winsize, get_winstep, get_preemph
+# export get_nbands, get_freqrange, get_ncoeffs, get_deltas
+# export get_spectrals, get_nformants, get_maximum_formant
+# export get_vad, get_vad_db
+# export get_min_frames, get_pitch_algo, get_pitchrange, get_pitch_kwargs
+# export get_jitter, get_shimmer, get_not_measured, get_hnr_not_measured, get_cpp_not_measured
+# export get_period_range, get_max_period_factor, get_max_amplitude_factor, get_min_pairs
+# export get_min_correlation, get_lag_range, get_hnr_periods, get_cpp_kwargs
+# export get_cepstrum_names, get_spectral_names, get_formant_names, get_voice_quality_names
+# export get_lpc_names
 include("feature_setup.jl")
 include("spectral_features.jl")
 
@@ -221,6 +219,6 @@ include("spectral_features.jl")
 #                                   general methods                                        #
 # ---------------------------------------------------------------------------------------- #
 # general
-export get_data, get_setup, get_sr, get_overlap, get_nfft
+# export get_data, get_setup, get_sr, get_overlap, get_nfft
 
 end

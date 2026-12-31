@@ -177,7 +177,7 @@ function resample(
 ) where {T<:AbstractFloat}
     isempty(kwargs) || throw(ArgumentError("quality, nzeros, rolloff, " *
         "window and beta only apply to method=Sinc"))
-    convert(Vector{T}, DSP.resample(data, Rational(new_sr, sr); dims=1))::Vector{T}
+    convert(Vector{T}, resample(data, Rational(new_sr, sr); dims=1))::Vector{T}
 end
 
 function resample(
