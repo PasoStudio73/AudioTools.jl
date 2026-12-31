@@ -1,6 +1,6 @@
 name = "AudioTools"
 uuid = "eab2e8e7-0f2a-484d-9b51-4ff783797bf6"
-version = "0.1.1-DEV"
+version = "0.1.2-DEV"
 authors = ["Riccardo PASINI"]
 
 [deps]
