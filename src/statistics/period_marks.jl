@@ -28,11 +28,7 @@ end
 
 Base.length(m::PeriodMarks) = length(m.pos)
 
-"""
-    get_periods(m::PeriodMarks) -> Vector{Float64}
-
-Lengths in seconds of the periods between consecutive marks, `diff(m.pos) ./ m.sr`.
-"""
+# lengths in seconds of the periods between consecutive marks
 get_periods(m::PeriodMarks) = diff(m.pos) ./ m.sr
 
 function Base.show(io::IO, m::PeriodMarks)
@@ -185,7 +181,7 @@ function period_marks(
     # pitch.setup is abstractly typed: read the scalars once, with concrete types
     setup = pitch.setup
     sr::Int, winstep::Int = setup.sr, setup.winstep
-    return _period_marks(data, get_f0(pitch), get_voiced(pitch), sr, winstep,
+    return _period_marks(data, pitch.f0, pitch.voiced, sr, winstep,
         Float64(lag_range[1]), Float64(lag_range[2]), Float64(min_correlation))
 end
 

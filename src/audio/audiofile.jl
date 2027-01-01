@@ -11,9 +11,9 @@ wrapped from an in-memory array with
 The samples are stored as a `Vector` of `T` (`AbstractFloat`);
 multi-channel sources are averaged to mono at load time.
 
-Accessors: [`get_data`](@ref), [`get_sr`](@ref), [`get_origin_sr`](@ref),
-[`is_norm`](@ref), [`get_path`](@ref), [`get_duration`](@ref),
-`length`, `eltype`.
+Read the samples and their description from the fields: `data`, `sr`, `origin_sr` (the rate
+before any resampling), `norm` (whether it was peak-normalised) and `path`. `length` is the
+number of samples, `eltype` their type.
 """
 struct AudioFile{T<:AbstractFloat} <: AbstractAudioFile{T}
     data::Vector{T}
@@ -83,7 +83,7 @@ Processing order: format conversion, mono mixdown, resampling, normalisation.
 audio = AudioFile("speech.wav")                               # Float32, original rate
 audio = AudioFile("speech.wav"; sr=16000, resolution=Float64) # resampled, Float64
 audio = AudioFile("music.mp3"; norm=true)                     # peak-normalised
-get_data(audio), get_sr(audio)
+audio.data, audio.sr
 ```
 """
 function AudioFile(
@@ -197,7 +197,7 @@ samples in `[-1, 1]`.
 # Examples
 ```julia
 save("out.wav", audio)
-save("out.wav", get_data(audio), get_sr(audio))
+save("out.wav", audio.data, audio.sr)
 ```
 """
 function save(path::String, data::Vector{T}, sr::Int) where {T<:AbstractFloat}

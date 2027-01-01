@@ -1,5 +1,6 @@
 using Test
 using AudioTools
+using AudioTools: get_data, get_freq
 const AT = AudioTools
 
 const ALL_DOMAINS = (Linear, Warped, Bins)
@@ -131,7 +132,7 @@ bin(f) = findfirst(==(f), GRID)
     @testset "auditory_fbank, $D" for D in ALL_DOMAINS
         for T in (Float32, Float64)
             fb = AT.auditory_fbank(16000; nbands=26, domain=D, norm=NoNorm, T)
-            @test AT.get_domain(fb) === D
+            @test fb.setup.domain === D
             @test get_data(fb) isa Matrix{T}
             @test all(isfinite, get_data(fb))
             @test maximum(get_data(fb)) ≤ 1
@@ -142,7 +143,7 @@ bin(f) = findfirst(==(f), GRID)
         fbs = [AT.auditory_fbank(16000; nbands=26, domain=D) for D in ALL_DOMAINS]
         for fb in fbs[2:end]
             @test get_freq(fb) == get_freq(fbs[1])
-            @test AT.get_bandwidth(fb) == AT.get_bandwidth(fbs[1])
+            @test fb.bw == fbs[1].bw
         end
         # but different band shapes
         @test get_data(fbs[1]) != get_data(fbs[2]) != get_data(fbs[3])
@@ -168,7 +169,7 @@ bin(f) = findfirst(==(f), GRID)
     @testset "Bins with every window" begin
         for W in BIN_WINDOWS
             fb = AT.auditory_fbank(16000; nbands=26, domain=Bins, window=W)
-            @test AT.get_window(fb) === W
+            @test fb.setup.window === W
             @test all(isfinite, get_data(fb))
         end
         @test_throws ArgumentError AT.auditory_fbank(16000; window=Hanning) # Linear default

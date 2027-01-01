@@ -17,7 +17,7 @@ is and roughly how long its periods are.
 using AudioTools
 
 audio = AudioFile("voice.wav")
-x, sr = get_data(audio), get_sr(audio)
+x, sr = audio.data, audio.sr
 pitch = Pitch(x, sr, Rapt; pitchrange=(60, 400))
 
 jitter(x, pitch)                     # local jitter of every voiced stretch
@@ -36,7 +36,7 @@ local periods, `(0.8, 1.2)` by default) at which one period of waveform best mat
 current one, refined by parabolic interpolation. The chain stops where the best
 correlation falls below `min_correlation` (`0.45`). Each stretch gives a
 [`PeriodMarks`](@ref): sub-sample mark positions, the peak amplitude at every mark and
-the sample rate; [`get_periods`](@ref) returns the period lengths in seconds.
+the sample rate; `diff(m.pos) ./ m.sr` are the period lengths in seconds.
 
 Computing the marks once and passing them to [`jitter`](@ref) and [`shimmer`](@ref)
 avoids repeating the search when several measures are needed.

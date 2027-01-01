@@ -2,6 +2,7 @@
 # agreement with JuliaPraat (all four methods, gains, residual) was checked when porting;
 # these tests pin the behaviour on known all-pole processes.
 using Test, AudioTools, Statistics, Random
+using AudioTools: get_data, get_spec, get_lpc_names
 
 # x[n] = 1.5 x[n-1] - 0.8 x[n-2] + e[n]: A(z) = 1 - 1.5 z⁻¹ + 0.8 z⁻²
 function ar2(n; rng=MersenneTwister(3))
@@ -68,11 +69,11 @@ end
     end
     # the frames of an Stft, and their window
     st = Stft(x, sr; winsize=1024, winstep=512, nfft=1024)
-    @test get_data(Lpc(st)) == get_data(Lpc(AudioTools.get_frames(st)))
+    @test get_data(Lpc(st)) == get_data(Lpc(st.frames))
     @test size(get_data(Lpc(st; order=16))) == (size(get_spec(st), 1), 16)
     # silent frames: all coefficients 0
     s = Lpc(AudioTools.Frames(zeros(sr), sr; winsize=1024, winstep=512))
-    @test all(iszero, get_data(s)) && all(iszero, AudioTools.get_gain(s))
+    @test all(iszero, get_data(s)) && all(iszero, s.gain)
     @test_throws ArgumentError Lpc(frames; order=1024)
     @test_throws ArgumentError Lpc(frames; method=:foo)
 

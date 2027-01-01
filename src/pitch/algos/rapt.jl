@@ -112,9 +112,9 @@ function _digitalfilter(data::Vector{T}, decim::Int) where {T<:AbstractFloat}
     half = 8decim
     win = hanning(2half + 3)[2:(end-1)] # Hann without zero ends
     # cutoff relative to Nyquist
-    h = T.(DSP.digitalfilter(DSP.Lowpass(0.9 / decim), DSP.FIRWindow(win)))
+    h = T.(digitalfilter(Lowpass(0.9 / decim), FIRWindow(win)))
     # DSP.resample is inferred as AbstractVector: assert the concrete type
-    return DSP.resample(data, 1 // decim, h)::Vector{T}
+    return resample(data, 1 // decim, h)::Vector{T}
 end
 
 # Copy x[start:start+span-1] into y (zero outside the array), subtract the mean of the

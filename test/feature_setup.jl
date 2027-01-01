@@ -53,15 +53,15 @@ audio = AudioTools.AudioFile(
 
 stft = Stft(
     audio;
-    winsize=get_winsize(audio_setup),
-    winstep=get_winstep(audio_setup),
-    nfft=get_nfft(audio_setup)
+    winsize=audio_setup.winsize,
+    winstep=audio_setup.winstep,
+    nfft=audio_setup.nfft
 )
 
 # bands = get_spectrogram(audio_setup)(
 #     stft;
-#     nbands=get_nbands(audio_setup),
-#     freqrange=get_freqrange(audio_setup)
+#     nbands=audio_setup.nbands,
+#     freqrange=audio_setup.freqrange
 # )
 
 # @btime AudioTools.cepstrum(bands; ncoeffs=20);

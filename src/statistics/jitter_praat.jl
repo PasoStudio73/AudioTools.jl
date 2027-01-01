@@ -163,4 +163,4 @@ function jitter_praat(
 end
 
 jitter_praat(audio::AudioFile, pitch::Pitch; kwargs...) =
-    jitter_praat(get_data(audio), pitch; kwargs...)
+    jitter_praat(audio.data, pitch; kwargs...)

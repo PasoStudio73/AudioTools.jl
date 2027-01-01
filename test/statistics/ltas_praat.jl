@@ -1,6 +1,7 @@
 # Praat's long-term average spectrum (ltas_praat and its queries). Bit-exact agreement
 # with JuliaPraat was checked when porting; these tests pin the definitions.
 using Test, AudioTools, Statistics, Random
+using AudioTools: get_voice_quality_names
 
 @testset "Praat LTAS" begin
     sr = 16000

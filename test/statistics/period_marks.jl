@@ -1,4 +1,5 @@
 using Test, AudioTools, Statistics, Random
+using AudioTools: get_periods
 include("synth.jl")
 
 @testset "Period marks" begin

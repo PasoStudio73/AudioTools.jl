@@ -1,5 +1,6 @@
 using Test
 using AudioTools
+using AudioTools: get_spec
 const AT = AudioTools
 
 using MAT
@@ -12,9 +13,9 @@ wav_file = test_file("test.wav")
 mp3_file = test_file("test.mp3")
 
 audiofile = AT.AudioFile(wav_file, resolution=Float64)
-@test get_sr(audiofile) == 16000
-@test is_norm(audiofile) == false
-@test size(get_data(audiofile), 2) == 1
+@test audiofile.sr == 16000
+@test audiofile.norm == false
+@test size(audiofile.data, 2) == 1
 
 # ---------------------------------------------------------------------------- #
 #                            test against matlab                               #

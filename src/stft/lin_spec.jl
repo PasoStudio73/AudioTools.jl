@@ -22,7 +22,6 @@ one-sided spectrum and optionally window-normalised (MATLAB's
 - `spec::Matrix{T}`: the scaled spectrogram, stored as `frames × bins`
 - `freq::Vector{T}`: frequency of every kept bin in Hz,
   `length(freq) == size(spec, 2)`
-- `parent::S`: the front end it was computed from (see [`get_parent`](@ref))
 - `setup::LinSpecSetup`: sample rate, requested frequency range, spectrum type
   and window-normalisation flag
 
@@ -51,7 +50,7 @@ The output is a new `frames × bins` matrix; the front end is not modified.
 
 # Keyword Arguments
 - `freqrange::FreqRange=(0, sr÷2)`: frequency range to keep, in Hz. The
-  requested range is stored as is; [`get_freq`](@ref) gives the bins actually
+  requested range is stored as is; `freq` holds the bins actually
   kept.
 - `win_norm::Bool=false`: window normalisation (MATLAB `WindowNormalization`)
 
@@ -62,8 +61,8 @@ The output is a new `frames × bins` matrix; the front end is not modified.
 ```julia
 stft    = Stft(audio; winsize=512, winstep=256, type=Hamming)
 linspec = LinSpec(stft; freqrange=(100, 8000), win_norm=true)
-get_spec(linspec)   # frames × bins
-get_freq(linspec)   # bin frequencies in Hz
+linspec.spec   # frames × bins
+linspec.freq   # bin frequencies in Hz
 ```
 """
 function LinSpec(
@@ -92,63 +91,16 @@ end
 # ---------------------------------------------------------------------------- #
 Base.eltype(::LinSpec{T,S}) where {T,S} = T
 
-"""
-    get_spec(s::LinSpec) -> Matrix
-
-The linear spectrogram as stored, `frames × bins` (not a copy).
-"""
-get_spec(s::LinSpec) = s.spec
-
-"""
-    get_freq(s::LinSpec) -> Vector
-
-Frequency of every kept bin in Hz, one per column of the spectrogram. It is
-taken from the front end, so it inherits its rounding (see
-[`get_freq(::Stft)`](@ref)).
-"""
-get_freq(s::LinSpec) = s.freq
-
-"""
-    get_setup(s::LinSpec) -> LinSpecSetup
-
-Parameters used to compute the linear spectrum.
-"""
-get_setup(s::LinSpec) = s.setup
-
-"""
-    get_sr(s::LinSpec) -> Int
-
-Sample rate in Hz.
-"""
-get_sr(s::LinSpec) = s.setup.sr
-
-"""
-    get_spectrum(s::LinSpec) -> Base.Callable
-
-Spectrum type of the front end, [`power`](@ref) or [`magnitude`](@ref).
-"""
-get_spectrum(s::LinSpec) = s.setup.spectrum
-
-"""
-    get_freqrange(s::LinSpec) -> FreqRange
-
-The frequency range requested at construction, in Hz.
-"""
-get_freqrange(s::LinSpec) = s.setup.freqrange
-
-"""
-    get_parent(s::LinSpec) -> AbstractSpectrogram
-
-The front end the linear spectrum was computed from.
-"""
-get_parent(s::LinSpec) = s.parent
+# Internal, see interface.jl. The front end is not kept, only its normalization.
+@inline get_freq(s::LinSpec) = s.freq
+@inline get_spectrum(s::LinSpec) = s.setup.spectrum
 
 # ---------------------------------------------------------------------------- #
 #                                     show                                     #
 # ---------------------------------------------------------------------------- #
 function Base.show(io::IO, s::LinSpec{T,S}) where {T,S}
     nframes, nfreqs = size(s.spec)
-    lo, hi = extrema(get_freq(s))
+    lo, hi = extrema(s.freq)
     print(io, "LinSpec{$T,$(nameof(S))}($nframes frames × $nfreqs bins, ")
     print(io, "$(round(Int, lo))-$(round(Int, hi)) Hz, ")
     print(io, "sr=$(s.setup.sr) Hz, win_norm=$(s.setup.win_norm))")
@@ -156,7 +108,7 @@ end
 
 function Base.show(io::IO, ::MIME"text/plain", s::LinSpec{T,S}) where {T,S}
     nframes, nfreqs = size(s.spec)
-    lo, hi = extrema(get_freq(s))
+    lo, hi = extrema(s.freq)
     println(io, "LinSpec{$T,$(nameof(S))}")
     println(io, "  Dimensions:")
     println(io, "    Frames:          $nframes")

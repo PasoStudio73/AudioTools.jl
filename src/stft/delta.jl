@@ -58,7 +58,7 @@ end
 First-order temporal derivative of a feature (cepstrum, delta, spectrogram),
 computed with MATLAB's `audioDelta` regression filter of odd length
 `delta_length` (`DeltaWindowLength`), causal with zero initial state.
-A raw matrix is taken in `frames × coeffs` orientation, like `get_data`.
+A raw matrix is taken in `frames × coeffs` orientation.
 
 - `source=:transposed` differentiates along the coefficient axis instead
   (audioflux convention).
@@ -96,16 +96,9 @@ end
 # ---------------------------------------------------------------------------- #
 Base.eltype(::Delta{F,T}) where {F,T} = T
 
-"""
-    get_data(d::Delta) -> AbstractMatrix
-
-Deltas transposed to `frames × coeffs` (MATLAB orientation).
-"""
-@inline get_data(d::Delta)   = d.spec'
-@inline get_spec(d::Delta)   = d.spec
-@inline get_setup(d::Delta)  = d.info
-@inline get_sr(d::Delta)     = d.info.sr
-@inline get_parent(d::Delta) = d.parent
+# Internal, see interface.jl: `frames × coeffs` (MATLAB orientation), and the setup, in `info`
+@inline get_data(d::Delta) = d.spec'
+@inline get_setup(d::Delta) = d.info
 
 function Base.show(io::IO, d::Delta{F,T}) where {F,T}
     nc, nf = size(d.spec)

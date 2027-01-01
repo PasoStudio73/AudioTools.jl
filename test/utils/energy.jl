@@ -1,5 +1,6 @@
 using Test
 using AudioTools
+using AudioTools: get_data, get_spec, get_sr
 
 sr = 16000
 base_dir = joinpath(@__DIR__, "..", "test_files")
@@ -17,11 +18,11 @@ audio = AudioTools.AudioFile(
 # same front end as spectral_features
 stft = Stft(
     audio;
-    winsize=get_winsize(fs),
-    winstep=get_winstep(fs),
-    nfft=get_nfft(fs)
+    winsize=fs.winsize,
+    winstep=fs.winstep,
+    nfft=fs.nfft
 )
-mel = MelSpec(stft; nbands=get_nbands(fs), freqrange=get_freqrange(fs))
+mel = MelSpec(stft; nbands=fs.nbands, freqrange=fs.freqrange)
 
 T = Float32
 logfloor(e) = T[log(max(v, eps(T))) for v in e]
@@ -52,19 +53,19 @@ nframes   = length(raw_log_e)
 
     @testset "setup" begin
         e = Energy(mel; source=SpecEnergy)
-        s = get_setup(e)
+        s = e.setup
         @test s isa AudioTools.EnergySetup{T,SpecEnergy}
-        @test AudioTools.get_energy_source(s) === SpecEnergy
-        @test AudioTools.get_floor(s) == eps(T)
+        @test AudioTools.energy_source(s) === SpecEnergy
+        @test s.floor == eps(T)
         @test get_sr(e) == sr
-        @test AudioTools.get_energy_source(get_setup(Energy(stft))) === RawEnergy
+        @test AudioTools.energy_source(Energy(stft).setup) === RawEnergy
     end
 
     @testset "floor" begin
         hi = T(1e6)    # above every frame energy: the log energy becomes constant
         e = Energy(stft; floor=hi)
         @test all(==(log(hi)), get_data(e))
-        @test AudioTools.get_floor(get_setup(e)) == hi
+        @test e.setup.floor == hi
     end
 
     @testset "mfcc has no energy row" begin

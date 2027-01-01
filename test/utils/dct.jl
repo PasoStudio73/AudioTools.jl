@@ -1,5 +1,6 @@
 using Test
 using AudioTools
+using AudioTools: get_spec
 
 eye(n) = [Float64(i == j) for i in 1:n, j in 1:n]
 
@@ -71,7 +72,7 @@ naive_dct(x) = [sum(x[n+1] * cos(π * k * (n + 0.5) / length(x)) for n in 0:leng
 
     @testset "Mfcc default is OrthoDct" begin
         @test mfcc() == mfcc(; dct=OrthoDct)
-        @test AudioTools.get_dct(get_setup(Mfcc(mel; ncoeffs))) === OrthoDct
+        @test AudioTools.get_dct(Mfcc(mel; ncoeffs).setup) === OrthoDct
     end
 
     @testset "Mfcc matches D * rectified bands" begin
@@ -95,7 +96,7 @@ naive_dct(x) = [sum(x[n+1] * cos(π * k * (n + 0.5) / length(x)) for n in 0:leng
 
     @testset "setup records dct" begin
         for D in (OrthoDct, HtkDct, PlainDct)
-            @test AudioTools.get_dct(get_setup(Mfcc(mel; ncoeffs, dct=D))) === D
+            @test AudioTools.get_dct(Mfcc(mel; ncoeffs, dct=D).setup) === D
         end
     end
 

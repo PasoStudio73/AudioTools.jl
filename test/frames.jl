@@ -1,5 +1,6 @@
 using Test
 using AudioTools
+using AudioTools: get_data, get_overlap
 const AT = AudioTools
 
 using InteractiveUtils
@@ -24,15 +25,15 @@ frames_data = AT.Frames(audiofile; winsize=256, winstep=128, type=Hamming)
 audiofile = AudioFile(wav_file; sr=6000)
 frames = AT.Frames(audiofile)
 @test_nowarn get_data(frames)
-@test AT.get_size(frames) == 256
-@test AT.get_step(frames) == 128
+@test frames.setup.winsize == 256
+@test frames.setup.winstep == 128
 @test get_overlap(frames) == 128
 
 audiofile = AudioFile(wav_file; sr=10000)
 frames = AT.Frames(audiofile)
 @test_nowarn get_data(frames)
-@test AT.get_size(frames) == 512
-@test AT.get_step(frames) == 256
+@test frames.setup.winsize == 512
+@test frames.setup.winstep == 256
 @test get_overlap(frames) == 256
 
 audiofile = AT.AudioFile(mp3_file)
@@ -73,11 +74,7 @@ frames = AT.Frames(v32, 8000)
 @code_warntype AT.Frames(v32, 8000; winsize=400, winstep=160, type=Povey,
     periodic=false, preemph=0.97, dc_removal=true, center=true)
 @code_warntype AT.Frames(af)
-@code_warntype AT.get_size(frames)
-@code_warntype AT.get_step(frames)
 @code_warntype AT.get_overlap(frames)
-@code_warntype AT.get_window(frames)
-@code_warntype AT.get_signal(frames)
 @code_warntype AT.get_energy(frames)
 buf = view(Matrix{Float32}(undef, 256, 1), :, 1)
 @code_warntype AT.frame!(buf, frames, 1)
@@ -87,8 +84,8 @@ buf = view(Matrix{Float32}(undef, 256, 1), :, 1)
 # automated pass
 section("@inferred summary")
 @testset "type stability" begin
-    @test @inferred(AT.get_data(af)) isa Vector{Float32}
-    @test @inferred(AT.get_duration(af)) isa Float64
+    @test af.data isa Vector{Float32}
+    @test @inferred(AT.duration(af)) isa Float64
     @test @inferred(AT.preemphasis(v32)) isa Vector{Float32}
     @test @inferred(AT.deemphasis(v32)) isa Vector{Float32}
     @test @inferred(AT._pad_center(v32, 128, :constant)) isa Vector{Float32}

@@ -20,25 +20,25 @@ function spectral_features(
 }
     check_args(audio, audiosetup)
 
-    data, sr = get_data(audio), get_sr(audio)
-    winsize, winstep = get_winsize(audiosetup), get_winstep(audiosetup)
+    data, sr = audio.data, audio.sr
+    winsize, winstep = audiosetup.winsize, audiosetup.winstep
 
     stft = Stft(
         data, sr;
         winsize,
         winstep,
-        nfft=get_nfft(audiosetup)
+        nfft=audiosetup.nfft
     )
 
     # natural-log frame energy
-    log_energy = get_data(Energy(stft; source=get_energy_source(audiosetup)))
+    log_energy = Energy(stft; source=energy_source(audiosetup)).energy
 
-    keep = get_vad(audiosetup) ?
-        vad_mask(log_energy, get_vad_db(audiosetup), get_min_frames(audiosetup)) :
-        axes(get_spec(stft), 1)
+    keep = audiosetup.vad ?
+        vad_mask(log_energy, audiosetup.vad_db, audiosetup.min_frames) :
+        axes(stft.spec, 1)
 
     # rebuild stft after vad
-    stft_spec = get_spec(stft)[keep, :]
+    stft_spec = stft.spec[keep, :]
     stft = Stft(stft.setup, stft_spec, stft.freq, stft.frames)
 
     speech_coeffs = if audiosetup.use_spectrogram
@@ -48,19 +48,19 @@ function spectral_features(
         # cepstrum (Mfcc or Gtcc)
         cepstrum = get_cepstrum(audiosetup)(
             bands;
-            ncoeffs=get_ncoeffs(audiosetup),
+            ncoeffs=audiosetup.ncoeffs,
             rect=get_rect(audiosetup),
-            dither=get_dither(audiosetup),
+            dither=audiosetup.dither,
             dct=get_dct(audiosetup),
-            lifter=get_lifter(audiosetup),
-            lifter_offset=get_lifter_offset(audiosetup),
-            first=get_first(audiosetup),
-            top_db=get_top_db(audiosetup)
+            lifter=audiosetup.lifter,
+            lifter_offset=audiosetup.lifter_offset,
+            first=audiosetup.first,
+            top_db=audiosetup.top_db
         )
         coeffs = get_data(cepstrum)
 
         # deltas on the full frame sequence, appended as extra columns
-        get_deltas(audiosetup) > 0 && (coeffs = add_deltas(coeffs, audiosetup))
+        audiosetup.deltas > 0 && (coeffs = add_deltas(coeffs, audiosetup))
 
         coeffs
     else
@@ -68,7 +68,7 @@ function spectral_features(
     end
 
     speech_descr = if audiosetup.use_spectrals
-        lin = AudioTools.LinSpec(stft, freqrange=get_freqrange(audiosetup))
+        lin = AudioTools.LinSpec(stft, freqrange=audiosetup.freqrange)
 
         # frames × descriptors, one column per type in `get_spectrals(audiosetup)`
         # `Sp` is the type Tuple{Centroid,...}: `fieldtypes` turns it into the tuple
@@ -79,11 +79,11 @@ function spectral_features(
             hcat(map(s -> AudioTools.get_data(s(lin)), spectrals)...)
         # deltas of the chosen descriptors over the frames kept by the VAD (as the
         # cepstrum deltas), appended as one block per delta order
-        dsp = get_delta_spectrals(audiosetup)
-        if !isempty(dsp) && get_spectral_deltas(audiosetup) > 0
+        dsp = audiosetup.delta_spectrals
+        if !isempty(dsp) && audiosetup.spectral_deltas > 0
             cols = [findfirst(==(s), spectrals) for s in dsp]
             d = add_deltas(spectral_feats[:, cols], audiosetup,
-                get_spectral_deltas(audiosetup))
+                audiosetup.spectral_deltas)
             spectral_feats = hcat(spectral_feats, d[:, length(cols)+1:end])
         end
         spectral_feats
@@ -94,15 +94,15 @@ function spectral_features(
     speech_lpc = if audiosetup.use_lpc
         # linear-prediction coefficients of the STFT frames (same starts, so the same
         # VAD selection), pre-emphasised by the setup's `preemph`: frames × order
-        frames = Frames(data, sr; winsize, winstep, preemph=get_preemph(audiosetup))
-        lpc = Lpc(frames; order=get_lpc_order(audiosetup),
-            method=get_lpc_method(audiosetup))
+        frames = Frames(data, sr; winsize, winstep, preemph=audiosetup.preemph)
+        lpc = Lpc(frames; order=audiosetup.lpc_order,
+            method=audiosetup.lpc_method)
         # or their cepstrum
-        coeffs = get_lpc_cepstrum(audiosetup) ?
-            lpcc(lpc; ncoeffs=get_lpcc_ncoeffs(audiosetup)) : get_data(lpc)
+        coeffs = audiosetup.lpc_cepstrum ?
+            lpcc(lpc; ncoeffs=audiosetup.lpcc_ncoeffs) : get_data(lpc)
         # deltas on the full frame sequence, before the VAD selection
-        get_lpc_deltas(audiosetup) > 0 &&
-            (coeffs = add_deltas(coeffs, audiosetup, get_lpc_deltas(audiosetup)))
+        audiosetup.lpc_deltas > 0 &&
+            (coeffs = add_deltas(coeffs, audiosetup, audiosetup.lpc_deltas))
         Matrix{T}(coeffs[keep, :])
     else
         Matrix{T}(undef, size(stft_spec, 1), 0)
@@ -111,18 +111,18 @@ function spectral_features(
     pitch = if (audiosetup.use_pitch || audiosetup.use_statistics)
         Pitch(
             data, sr,
-            get_pitch_algo(audiosetup);
+            audiosetup.pitch_algo;
             winsize,
             winstep,
-            pitchrange=get_pitchrange(audiosetup),
-            get_pitch_kwargs(audiosetup)...
+            pitchrange=audiosetup.pitchrange,
+            audiosetup.pitch_kwargs...
         )
     end
 
     speech_pitch = if audiosetup.use_pitch
-        voiced = get_voiced(pitch)
-        f0 = get_f0(pitch)[voiced]
-        strength = get_voicing(pitch)[voiced]
+        voiced = pitch.voiced
+        f0 = pitch.f0[voiced]
+        strength = pitch.voicing[voiced]
         # no voiced frame: aggregate two zeros for both, so that every aggregation (std
         # included, NaN on a single value) gives 0
         if isempty(f0)
@@ -138,7 +138,7 @@ function spectral_features(
         end
 
         # formants: median of each track over the frames where it was found (0 if never)
-        nformants = get_nformants(audiosetup)
+        nformants = audiosetup.nformants
         fmt = if nformants == 0
             T[]
         else
@@ -156,22 +156,22 @@ function spectral_features(
     speech_statistics = if audiosetup.use_statistics
         # voice quality: jitter, shimmer and hnr on the voiced part of the pitch track,
         # cpp on the speech (VAD) frames of the stft
-        # vq = voice_quality(data, pitch, get_spec(stft))
+        # vq = voice_quality(data, pitch, stft.spec)
         # Praat's own pitch track (PraatAc, Praat's defaults, over the setup's pitch range;
         # the voice report uses 40-450 Hz), independent of the pitch algorithm of the
         # features: it gives the glottal pulses (and the voice report)
-        praat_pitch = Pitch(data, sr, PraatAc; pitchrange=get_pitchrange(audiosetup))
+        praat_pitch = Pitch(data, sr, PraatAc; pitchrange=audiosetup.pitchrange)
 
         # Praat's jitter and shimmer: one value per kind over the whole file, on Praat's
         # glottal pulses (computed once); NaN (too few periods) becomes `not_measured`
-        jkinds, skinds = _kinds(get_jitter(audiosetup)), _kinds(get_shimmer(audiosetup))
+        jkinds, skinds = _kinds(audiosetup.jitter), _kinds(audiosetup.shimmer)
         pulses = praat_pulses(data, praat_pitch)
-        period_range = get_period_range(audiosetup)
+        period_range = audiosetup.period_range
         all(iszero.(period_range)) && (period_range = praat_period_range(praat_pitch))
 
         vq = Float64[]
-        max_period_factor = get_max_period_factor(audiosetup)
-        not_measured = Float64(get_not_measured(audiosetup))
+        max_period_factor = audiosetup.max_period_factor
+        not_measured = Float64(audiosetup.not_measured)
         measured(v) = isnan(v) ? not_measured : v
         for k in jkinds
             v = jitter_praat(pulses; kind=k, period_range, max_period_factor)
@@ -186,7 +186,7 @@ function spectral_features(
                 kind=k,
                 period_range,
                 max_period_factor,
-                max_amplitude_factor=get_max_amplitude_factor(audiosetup)
+                max_amplitude_factor=audiosetup.max_amplitude_factor
             )
             push!(vq, measured(v))
         end
@@ -204,7 +204,7 @@ function spectral_features(
         duration = length(data) / sr
         h = duration ≥ 2 / floor ?
             filter(!=(-200.0), harmonicity_praat(data, praat_pitch).hnr) : Float64[]
-        push!(vq, isempty(h) ? Float64(get_hnr_not_measured(audiosetup)) : mean(h))
+        push!(vq, isempty(h) ? Float64(audiosetup.hnr_not_measured) : mean(h))
         push!(vq, length(h) < 2 ? not_measured : std(h))
 
         # Praat's long-term average spectrum of the file (100 Hz bands), in dB:
@@ -247,13 +247,13 @@ function spectral_features(
         # push!(vq, measured(vr.mean_autocorrelation))
         # push!(vq, measured(vr.mean_nhr))
 
-        # h = filter(isfinite, hnr(data, pitch; periods=get_hnr_periods(audiosetup)))
-        # push!(vq, _med_iqr(h, get_hnr_not_measured(audiosetup), not_measured)...)
+        # h = filter(isfinite, hnr(data, pitch; periods=audiosetup.hnr_periods))
+        # push!(vq, _med_iqr(h, audiosetup.hnr_not_measured, not_measured)...)
 
-        # stft_spec = get_spec(stft)
-        # cpp_kwargs = get_cpp_kwargs(audiosetup)
+        # stft_spec = stft.spec
+        # cpp_kwargs = audiosetup.cpp_kwargs
         # c = cpp(stft_spec, pitch.setup.sr; pitchrange=pitch.setup.pitchrange, cpp_kwargs...)
-        # push!(vq, _med_iqr(c, get_cpp_not_measured(audiosetup), not_measured)...)
+        # push!(vq, _med_iqr(c, audiosetup.cpp_not_measured, not_measured)...)
 
         vq
     else
@@ -275,8 +275,7 @@ end
 #                                       check args                                         #
 # ---------------------------------------------------------------------------------------- #
 function check_args(audio::AudioFile, audiosetup::FeatureSetup)
-    get_sr(audio) === get_sr(audiosetup) || throw(
-        ArgumentError("audio and setup sr mismatch"))
+    audio.sr == audiosetup.sr || throw(ArgumentError("audio and setup sr mismatch"))
 end
 
 # ---------------------------------------------------------------------------------------- #

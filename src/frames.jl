@@ -24,8 +24,8 @@ end
 
 A framed mono signal. The frames are **lazy**: the object stores the signal,
 the start index of every frame and the analysis window; consumers stream
-through the frames with a single buffer ([`frame!`](@ref)) and
-[`get_data`](@ref) materialises the `winsize × nframes` matrix on demand.
+through the frames with a single buffer ([`frame!`](@ref)), so the
+`winsize × nframes` matrix is never stored.
 
 Build one with [`Frames(audio; kwargs...)`](@ref Frames(::AudioFile)).
 """
@@ -71,8 +71,8 @@ segment shorter than `winsize` is dropped (MATLAB behaviour) unless
 audio  = load("speech.wav"; sr=16000)
 frames = Frames(audio; winsize=512, winstep=256, type=Hamming, periodic=true)
 length(frames)        # number of frames
-get_data(frames)      # 512 × nframes matrix
-get_window(frames)    # the Hamming window as a Vector{Float32}
+frames.window         # the Hamming window as a Vector{Float32}
+frames.setup.winstep  # 256
 
 # Kaldi-style framing
 frames = Frames(audio; winsize=400, winstep=160, type=Povey, periodic=false,
@@ -139,7 +139,7 @@ function Frames(
     return Frames{T}(data, starts, window, setup)
 end
 
-Frames(a::AudioFile; kwargs...) = Frames(get_data(a), get_sr(a); kwargs...)
+Frames(a::AudioFile; kwargs...) = Frames(a.data, a.sr; kwargs...)
 
 # ---------------------------------------------------------------------------------------- #
 #                                          methods                                         #
@@ -147,59 +147,14 @@ Frames(a::AudioFile; kwargs...) = Frames(get_data(a), get_sr(a); kwargs...)
 Base.length(f::Frames) = length(f.starts)
 Base.eltype(::Frames{T}) where T = T
 
-"""
-    get_size(f::Frames) -> Int
-
-Frame length in samples.
-"""
-get_size(f::Frames) = f.setup.winsize
-
-"""
-    get_winsize(x) -> Int
-
-Frame length in samples of a stage (frames, front end or anything built
-from them).
-"""
-get_winsize(f::Frames) = f.setup.winsize
-
-"""
-    get_step(x) -> Int
-
-Hop between consecutive frames in samples, for frames and every stage built
-from them.
-"""
-get_step(f::Frames) = f.setup.winstep
-
-"""
-    get_overlap(f::Frames) -> Int
-
-Overlap between consecutive frames in samples (`winsize - winstep`).
-"""
-get_overlap(f::Frames) = get_size(f) - get_step(f)
-get_sr(f::Frames) = f.setup.sr
-get_setup(f::Frames) = f.setup
-get_offset(f::Frames) = f.setup.offset
-get_nframes(f::Frames) = length(f)
-
-"""
-    get_window(f::Frames) -> Vector
-
-The analysis window, already converted to the element type of the frames.
-"""
-get_window(f::Frames) = f.window
-
-"""
-    get_signal(f::Frames) -> Vector
-
-The mono signal the frames were cut from (padded when `center=true`).
-"""
-get_signal(f::Frames) = f.signal
+# overlap between consecutive frames, in samples
+get_overlap(f::Frames) = f.setup.winsize - f.setup.winstep
 
 """
     frame!(buf, f::Frames, i) -> buf
 
 Write frame `i` (raw, after optional DC removal and pre-emphasis, before
-windowing) into `buf`, which must have length `get_size(f)`.
+windowing) into `buf`, which must have length `f.setup.winsize`.
 """
 @inline function frame!(buf::AbstractVector{T}, f::Frames{T}, i::Int) where T
     n = f.setup.winsize
@@ -226,12 +181,8 @@ windowing) into `buf`, which must have length `get_size(f)`.
     return buf
 end
 
-"""
-    get_data(f::Frames) -> Matrix
-
-Materialise the frames as a `winsize × nframes` matrix (one frame per column),
-with DC removal and pre-emphasis applied but without the window.
-"""
+# The frames as a `winsize × nframes` matrix (one frame per column), with DC removal and
+# pre-emphasis applied but without the window.
 function get_data(f::Frames{T}) where T
     n = length(f)
     out = Matrix{T}(undef, f.setup.winsize, n)
@@ -241,23 +192,15 @@ function get_data(f::Frames{T}) where T
     return out
 end
 
-"""
-    get_winframes(f::Frames) -> Matrix
-
-Materialise the windowed frames (`get_data(f) .* get_window(f)`).
-"""
+# the windowed frames, as a `winsize × nframes` matrix
 function get_winframes(f::Frames{T}) where T
     out = get_data(f)
     out .*= f.window
     return out
 end
 
-"""
-    get_energy(f::Frames) -> Vector
-
-Raw energy `sum(x.^2)` of every frame, computed after DC removal and before
-pre-emphasis and windowing (HTK `RAWENERGY`, Kaldi `raw_energy`).
-"""
+# Raw energy `sum(x.^2)` of every frame, computed after DC removal and before pre-emphasis
+# and windowing (HTK `RAWENERGY`, Kaldi `raw_energy`).
 function get_energy(f::Frames{T}) where {T<:AbstractFloat}
     n = f.setup.winsize
     x = f.signal
@@ -288,8 +231,8 @@ end
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, ::MIME"text/plain", f::Frames{T}) where T
     n_frames = length(f)
-    frame_size = get_size(f)
-    step_size = get_step(f)
+    frame_size = f.setup.winsize
+    step_size = f.setup.winstep
     overlap = get_overlap(f)
 
     println(io, "Frames{$T}")
@@ -306,7 +249,7 @@ function Base.show(io::IO, ::MIME"text/plain", f::Frames{T}) where T
 end
 
 function Base.show(io::IO, f::Frames{T}) where T
-    print(io, "Frames{$T}($(length(f)) frames × $(get_size(f)) samples)")
+    print(io, "Frames{$T}($(length(f)) frames × $(f.setup.winsize) samples)")
 end
 
 # ---------------------------------------------------------------------------------------- #

@@ -130,4 +130,4 @@ function shimmer(
 end
 
 shimmer(audio::AudioFile, pitch::Pitch; kwargs...) =
-    shimmer(get_data(audio), pitch; kwargs...)
+    shimmer(audio.data, pitch; kwargs...)

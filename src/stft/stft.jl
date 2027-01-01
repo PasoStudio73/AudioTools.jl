@@ -80,10 +80,6 @@ struct StftSetup{T<:AbstractFloat,A<:AbstractNormalization} <: AbstractSetup{T}
     end
 end
 
-get_sr(s::StftSetup) = s.sr
-get_nfft(s::StftSetup) = s.nfft
-get_spectrum(s::StftSetup) = s.spectrum
-
 # ---------------------------------------------------------------------------------------- #
 #                                       stft struct                                        #
 # ---------------------------------------------------------------------------------------- #
@@ -106,7 +102,7 @@ Build one with [`Stft(frames; nfft, spectrum)`](@ref Stft(::Frames)) or
 [`Stft(audio; kwargs...)`](@ref Stft(::AudioFile)).
 
 `R` is the concrete type of the frequency range, kept as a type
-parameter so that [`get_freq`](@ref) is type-stable; write `Stft{T}` to match
+parameter so that reading `freq` is type-stable; write `Stft{T}` to match
 any of them.
 """
 struct Stft{
@@ -122,7 +118,7 @@ end
 #                                         get stft                                         #
 # ---------------------------------------------------------------------------------------- #
 """
-    Stft(frames::Frames; nfft=get_winsize(frames), spectrum=power) -> Stft
+    Stft(frames::Frames; nfft=winsize, spectrum=Power) -> Stft
 
 Compute the short-time Fourier transform of pre-computed frames.
 
@@ -158,77 +154,35 @@ function Stft(
     setup::StftSetup{T,A},
     frames::Frames{T}
 ) where {T<:AbstractFloat,A<:AbstractNormalization}
-    nfft = get_nfft(setup)
+    nfft = setup.nfft
     spec = Matrix{T}(undef, length(frames), _onesided_length(nfft))
 
-    _stft!(spec, frames, nfft, get_spectrum(setup), get_window(frames))
-    freq = range(zero(T); step=T(get_sr(setup) / nfft), length=size(spec, 2))
+    _stft!(spec, frames, nfft, setup.spectrum, frames.window)
+    freq = range(zero(T); step=T(setup.sr / nfft), length=size(spec, 2))
 
     return Stft{T,typeof(freq),A}(setup, spec, freq, frames)
 end
 
 Stft(frames::Frames{T}; kwargs...) where{T<:AbstractFloat} =
-    Stft(StftSetup{T}(get_sr(frames), get_winsize(frames); kwargs...), frames)
+    Stft(StftSetup{T}(frames.setup.sr, frames.setup.winsize; kwargs...), frames)
 
 function Stft(data::Vector{T}, sr::Int; kwargs...) where {T<:AbstractFloat}
     frames_kw, stft_kw = _split_kwargs(FRAMES_KWARGS, NamedTuple(kwargs))
     frames = Frames(data, sr; frames_kw...)
-    return Stft(StftSetup{T}(sr, get_winsize(frames); stft_kw...), frames)
+    return Stft(StftSetup{T}(sr, frames.setup.winsize; stft_kw...), frames)
 end
 
-Stft(a::AudioFile; kwargs...) = Stft(get_data(a), get_sr(a); kwargs...)
+Stft(a::AudioFile; kwargs...) = Stft(a.data, a.sr; kwargs...)
 
 # ---------------------------------------------------------------------------------------- #
 #                                         methods                                          #
 # ---------------------------------------------------------------------------------------- #
 Base.eltype(::Stft{T}) where T = T
 
-"""
-    get_spec(s::Stft) -> Matrix
-
-The spectrogram as stored, `frames × bins` (not a copy).
-"""
-@inline get_spec(s::Stft) = s.spec
-
-"""
-    get_freq(s::Stft) -> AbstractRange{T}
-
-Centre frequency of every bin in Hz, one per column of the spectrogram:
-`(0:nfft÷2) .* (sr / nfft)`, exact bin frequencies in the spectrogram's
-element type (`8000 / 512` gives a step of 15.625 Hz).
-"""
+# Internal, see interface.jl. `freq` holds the exact bin frequencies,
+# `(0:nfft÷2) .* (sr / nfft)`, in the element type of the spectrogram.
 @inline get_freq(s::Stft) = s.freq
-
-"""
-    get_setup(s::Stft) -> StftSetup
-
-Parameters used to compute the STFT.
-"""
-@inline get_setup(s::Stft) = s.setup
-
-"""
-    get_sr(s::Stft) -> Int
-
-Sample rate in Hz.
-"""
-@inline get_sr(s::Stft) = s.setup.sr
-
-"""
-    get_nfft(s::Stft) -> Int
-
-FFT size. The one-sided spectrum has `nfft ÷ 2 + 1` bins.
-"""
-@inline get_nfft(s::Stft) = s.setup.nfft
 @inline get_spectrum(s::Stft) = s.setup.spectrum
-# every other spectrogram: the spectrum type of the front end it was computed from
-@inline get_spectrum(s::AbstractSpectrogram) = get_spectrum(get_parent(s))
-@inline get_winsize(s::Stft) = get_winsize(s.frames)
-@inline get_winstep(s::Stft) = get_step(s.frames)
-@inline get_overlap(s::Stft) = get_overlap(s.frames)
-@inline get_offset(s::Stft) = get_offset(s.frames)
-@inline get_window(s::Stft) = get_window(s.frames)
-@inline get_frames(s::Stft) = s.frames
-
 @inline get_energy(s::Stft) = get_energy(s.frames)
 
 # Scalar window-normalisation factor used when a filterbank stage is built with
@@ -237,9 +191,7 @@ FFT size. The one-sided spectrum has `nfft ÷ 2 + 1` bins.
 # `WindowNormalization`). A front end without a window returns `1`, which makes
 # `win_norm` a safe no-op.
 function get_winnorm(s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}}
-    win = get_window(s)
-    isnothing(win) && return one(T)
-    return win_norm(get_spectrum(s), one(T), win)
+    return win_norm(s.setup.spectrum, one(T), s.frames.window)
 end
 
 # exact bin arithmetic for the FFT grid (MATLAB parity)
@@ -247,10 +199,10 @@ function _freq_indices(
     stft::Stft{T,R},
     freqrange::FreqRange
 ) where {T<:AbstractFloat,R<:AbstractRange{T}}
-    nfft, sr = get_nfft(stft), get_sr(stft)
+    nfft, sr = stft.setup.nfft, stft.setup.sr
     bin_low = cld(get_low(freqrange) * nfft, sr) + 1
     bin_high = fld(get_hi(freqrange) * nfft, sr) + 1
-    bin_high = min(bin_high, size(get_spec(stft), 2))
+    bin_high = min(bin_high, size(stft.spec, 2))
     bin_low ≤ bin_high ||
         throw(ArgumentError("No frequency bins inside freqrange = $freqrange."))
     return bin_low:bin_high
@@ -258,9 +210,9 @@ end
 
 # indices of the one-sided bins that have no negative-frequency twin: DC, and
 # Nyquist when nfft is even. Decided on the bin index, not on a float compare
-# against `get_freq`.
+# against `freq`.
 function _edge_bins(stft::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}}
-    nfft = get_nfft(stft)
+    nfft = stft.setup.nfft
     return iseven(nfft) ? (1, _onesided_length(nfft)) : (1,)
 end
 
@@ -268,7 +220,7 @@ end
 #                                           show                                           #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, s::Stft{T,R}) where {T<:AbstractFloat,R<:AbstractRange{T}}
-    nframes, nfreqs = size(get_spec(s))
+    nframes, nfreqs = size(s.spec)
     print(io, "Stft{$T}($nframes frames × $nfreqs bins, sr=$(s.setup.sr) Hz, " *
         "spectrum=$(s.setup.spectrum))")
 end
@@ -278,7 +230,7 @@ function Base.show(
     ::MIME"text/plain",
     s::Stft{T,R}
 ) where {T<:AbstractFloat,R<:AbstractRange{T}}
-    nframes, nfreqs = size(get_spec(s))
+    nframes, nfreqs = size(s.spec)
     println(io, "Stft{$T}")
     println(io, "  Sample rate:   $(s.setup.sr) Hz")
     println(io, "  Frames:        $nframes")

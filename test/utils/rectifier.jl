@@ -1,5 +1,6 @@
 using Test
 using AudioTools
+using AudioTools: get_spec
 
 const RECTIFIERS = (
     (Mlog, log10),
@@ -52,7 +53,7 @@ const RECTIFIERS = (
 
     @testset "Mfcc default is Mlog" begin
         @test mfcc() == mfcc(; rect=Mlog)
-        @test AudioTools.get_rect(get_setup(Mfcc(mel; ncoeffs))) === Mlog
+        @test AudioTools.get_rect(Mfcc(mel; ncoeffs).setup) === Mlog
     end
 
     @testset "Mfcc matches D * rect(bands)" begin
@@ -77,8 +78,8 @@ const RECTIFIERS = (
         @test all(≈(log10(hi) * sqrt(26f0)), m[1, :])
         @test maximum(abs, m[2:end, :]) < 1f-3
         # dither only picks the default floor
-        @test AudioTools.get_floor(get_setup(Mfcc(mel; ncoeffs))) == floatmin(Float32)
-        @test AudioTools.get_floor(get_setup(Mfcc(mel; ncoeffs, dither=1))) == 1f-8
+        @test Mfcc(mel; ncoeffs).setup.floor == floatmin(Float32)
+        @test Mfcc(mel; ncoeffs, dither=1).setup.floor == 1f-8
     end
 
     @testset "top_db" begin
@@ -91,7 +92,7 @@ const RECTIFIERS = (
 
     @testset "setup records rect" begin
         for (R, _) in RECTIFIERS
-            @test AudioTools.get_rect(get_setup(Mfcc(mel; ncoeffs, rect=R))) === R
+            @test AudioTools.get_rect(Mfcc(mel; ncoeffs, rect=R).setup) === R
         end
     end
 

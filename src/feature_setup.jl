@@ -291,9 +291,10 @@ end
 # ---------------------------------------------------------------------------------------- #
 # Base.eltype(::FeatureSetup{T}) where {T} = T
 
-# Internal getters. The type-valued settings are type parameters of `FeatureSetup`
+# Internal. The type-valued settings are type parameters of `FeatureSetup`
 # (T, S, Sc, N, Dm, W, C, R, D, E, M, Sp, in this order): their getters return the type,
-# so code dispatching on them is compiled for the exact choice.
+# so code dispatching on them is compiled for the exact choice. Every other setting is read
+# from its field.
 @inline get_spectrogram(::FeatureSetup{T,S}) where {T,S} = S
 @inline get_scale(::FeatureSetup{T,S,Sc}) where {T,S,Sc} = Sc
 @inline get_norm(::FeatureSetup{T,S,Sc,N}) where {T,S,Sc,N} = N
@@ -302,7 +303,7 @@ end
 @inline get_cepstrum(::FeatureSetup{T,S,Sc,N,Dm,W,C}) where {T,S,Sc,N,Dm,W,C} = C
 @inline get_rect(::FeatureSetup{T,S,Sc,N,Dm,W,C,R}) where {T,S,Sc,N,Dm,W,C,R} = R
 @inline get_dct(::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D}) where {T,S,Sc,N,Dm,W,C,R,D} = D
-@inline get_energy_source(
+@inline energy_source(
     ::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E}
 ) where {T,S,Sc,N,Dm,W,C,R,D,E} = E
 # spectral descriptors are stored as Tuple{Centroid,Spread,...}: `fieldtypes` returns
@@ -311,63 +312,21 @@ end
     ::FeatureSetup{T,S,Sc,N,Dm,W,C,R,D,E,Sp}
 ) where {T,S,Sc,N,Dm,W,C,R,D,E,Sp} = fieldtypes(Sp)
 
-@inline get_sr(f::FeatureSetup) = f.sr
-@inline get_winsize(f::FeatureSetup) = f.winsize
-@inline get_winstep(f::FeatureSetup) = f.winstep
-@inline get_nfft(f::FeatureSetup) = f.nfft
-@inline get_overlap(f::FeatureSetup) = f.winsize - f.winstep
-@inline get_nbands(f::FeatureSetup) = f.nbands
-@inline get_freqrange(f::FeatureSetup) = f.freqrange
-@inline get_ncoeffs(f::FeatureSetup) = f.ncoeffs
-@inline get_dither(f::FeatureSetup) = f.dither
-@inline get_lifter(f::FeatureSetup) = f.lifter
-@inline get_lifter_offset(f::FeatureSetup) = f.lifter_offset
-@inline get_first(f::FeatureSetup) = f.first
-@inline get_top_db(f::FeatureSetup) = f.top_db
-
 # filterbank keywords for the band spectrogram of the setup: each one gets only the
 # settings it accepts (BarkSpec fixes the scale, ErbSpec draws gammatone responses)
 fbank_kwargs(f::FeatureSetup) = fbank_kwargs(get_spectrogram(f), f)
-fbank_kwargs(::Type{MelSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
+fbank_kwargs(::Type{MelSpec}, f::FeatureSetup) = (; nbands=f.nbands,
     scale=get_scale(f), norm=get_norm(f), domain=get_domain(f), window=get_window(f),
-    freqrange=get_freqrange(f))
-fbank_kwargs(::Type{BarkSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
+    freqrange=f.freqrange)
+fbank_kwargs(::Type{BarkSpec}, f::FeatureSetup) = (; nbands=f.nbands,
     norm=get_norm(f), domain=get_domain(f), window=get_window(f),
-    freqrange=get_freqrange(f))
-fbank_kwargs(::Type{ErbSpec}, f::FeatureSetup) = (; nbands=get_nbands(f),
-    norm=get_norm(f), freqrange=get_freqrange(f))
+    freqrange=f.freqrange)
+fbank_kwargs(::Type{ErbSpec}, f::FeatureSetup) = (; nbands=f.nbands,
+    norm=get_norm(f), freqrange=f.freqrange)
 # Cochleagram: `nbands` bands spanning Praat's 25.6 bark, as specific loudness (sones),
 # whose logarithm the cepstrum takes; the whole spectrum, not `freqrange`
 fbank_kwargs(::Type{Cochleagram}, f::FeatureSetup) =
-    (; frequency_resolution=25.6 / get_nbands(f), unit=:sone)
-
-# not used yet
-@inline get_deltas(f::FeatureSetup) = f.deltas
-# @inline get_delta_length(f::FeatureSetup) = f.delta_length
-# @inline get_ncontrast(f::FeatureSetup) = f.ncontrast
-@inline get_vad(f::FeatureSetup) = f.vad
-@inline get_vad_db(f::FeatureSetup) = f.vad_db
-@inline get_min_frames(f::FeatureSetup) = f.min_frames
-# @inline get_max_length(f::FeatureSetup) = f.max_length
-@inline get_pitch_algo(f::FeatureSetup) = f.pitch_algo
-@inline get_pitchrange(f::FeatureSetup) = f.pitchrange
-@inline get_pitch_kwargs(f::FeatureSetup) = f.pitch_kwargs
-@inline get_nformants(f::FeatureSetup) = f.nformants
-@inline get_maximum_formant(f::FeatureSetup) = f.maximum_formant
-# statistics
-@inline get_jitter(f::FeatureSetup) = f.jitter
-@inline get_shimmer(f::FeatureSetup) = f.shimmer
-@inline get_not_measured(f::FeatureSetup) = f.not_measured
-@inline get_hnr_not_measured(f::FeatureSetup) = f.hnr_not_measured
-@inline get_cpp_not_measured(f::FeatureSetup) = f.cpp_not_measured
-@inline get_period_range(f::FeatureSetup) = f.period_range
-@inline get_max_period_factor(f::FeatureSetup) = f.max_period_factor
-@inline get_max_amplitude_factor(f::FeatureSetup) = f.max_amplitude_factor
-@inline get_min_pairs(f::FeatureSetup) = f.min_pairs
-@inline get_min_correlation(f::FeatureSetup) = f.min_correlation
-@inline get_lag_range(f::FeatureSetup) = f.lag_range
-@inline get_hnr_periods(f::FeatureSetup) = f.hnr_periods
-@inline get_cpp_kwargs(f::FeatureSetup) = f.cpp_kwargs
+    (; frequency_resolution=25.6 / f.nbands, unit=:sone)
 
 # cepstral column names, prefixed by the cepstrum type, base coefficients first then each
 # delta order: mfcc1..mfccN, dmfcc1..dmfccN, ddmfcc1..ddmfccN, ... (gtcc1.. for Gtcc)
@@ -381,8 +340,6 @@ end
 
 # descriptors first, then the deltas of `delta_spectrals`, one delta order at a time:
 # centroid, …, loudness, dloudness, ddloudness
-@inline get_delta_spectrals(f::FeatureSetup) = f.delta_spectrals
-@inline get_spectral_deltas(f::FeatureSetup) = f.spectral_deltas
 function get_spectral_names(f::FeatureSetup)
     names = String[spectral_name(S) for S in get_spectrals(f)]
     for k in 1:f.spectral_deltas, S in f.delta_spectrals
@@ -395,12 +352,6 @@ end
 
 # linear prediction: one column per coefficient, `lpc1` … `lpc<order>`, or per LPC
 # cepstral coefficient, `lpcc1` … `lpcc<lpcc_ncoeffs>`, then their deltas (`dlpcc1` …)
-@inline get_lpc_order(f::FeatureSetup) = f.lpc_order
-@inline get_lpc_method(f::FeatureSetup) = f.lpc_method
-@inline get_lpc_cepstrum(f::FeatureSetup) = f.lpc_cepstrum
-@inline get_lpcc_ncoeffs(f::FeatureSetup) = f.lpcc_ncoeffs
-@inline get_lpc_deltas(f::FeatureSetup) = f.lpc_deltas
-@inline get_preemph(f::FeatureSetup) = f.preemph
 function get_lpc_names(f::FeatureSetup)
     stem, n = f.lpc_cepstrum ? ("lpcc", f.lpcc_ncoeffs) : ("lpc", f.lpc_order)
     return String[repeat("d", k) * "$stem$i" for k in 0:f.lpc_deltas for i in 1:n]
@@ -444,7 +395,7 @@ function Base.show(io::IO, ::MIME"text/plain", f::FeatureSetup{T}) where T
     println(io, "FeatureSetup{$T}")
     println(io, "  Sample rate:     $(f.sr) Hz")
     println(io, "  Window:          $(f.winsize) samples, step $(f.winstep) " *
-        "(overlap $(get_overlap(f)))")
+        "(overlap $(f.winsize - f.winstep))")
     println(io, "  Pre-emphasis:    $(f.preemph)")
     println(io, "  FFT length:      $(f.nfft)")
     println(io, "  Filterbank:      $(nameof(get_spectrogram(f))), $(f.nbands) bands")
@@ -461,7 +412,7 @@ function Base.show(io::IO, ::MIME"text/plain", f::FeatureSetup{T}) where T
     println(io, "  DCT:             $(nameof(get_dct(f)))")
     println(io, "  Lifter:          $(f.lifter == 0 ? "none" :
         "$(f.lifter) (offset $(f.lifter_offset))")")
-    println(io, "  Energy:          $(nameof(get_energy_source(f)))")
+    println(io, "  Energy:          $(nameof(energy_source(f)))")
     println(io, "  Deltas:          $(f.deltas == 0 ? "none" :
         "order $(f.deltas), length $(f.delta_length)")")
     # println(io, "  Contrast bands:  $(f.ncontrast)")

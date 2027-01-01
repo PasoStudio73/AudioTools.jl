@@ -45,11 +45,6 @@ end
 # ---------------------------------------------------------------------------------------- #
 Base.length(t::Pitch) = length(t.f0)
 
-@inline get_f0(p::Pitch) = p.f0
-@inline get_voiced(p::Pitch) = p.voiced
-@inline get_voicing(p::Pitch) = p.voicing
-@inline get_amp(p::Pitch) = p.amp
-
 # lowest searched f0 of a setup (Rapt stores the search range as a tuple)
 _fmin(s::AbstractSetup) = s.pitchrange[1]
 
@@ -121,6 +116,6 @@ function Pitch(
     algo::Type{P};
     kwargs...
 ) where{T<:AbstractFloat,P<:AbstractPitchAlgo}
-    _calc_pitch(algo, get_data(audio), get_sr(audio); kwargs...)
+    _calc_pitch(algo, audio.data, audio.sr; kwargs...)
 end
 

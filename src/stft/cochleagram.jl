@@ -63,10 +63,6 @@ struct CochleagramSetup{T<:AbstractFloat} <: AbstractSetup{T}
     end
 end
 
-@inline get_frequency_resolution(s::CochleagramSetup) = s.frequency_resolution
-@inline get_forward_masking_time(s::CochleagramSetup) = s.forward_masking_time
-@inline get_unit(s::CochleagramSetup) = s.unit
-
 # ---------------------------------------------------------------------------------------- #
 #                                       cochleagram                                        #
 # ---------------------------------------------------------------------------------------- #
@@ -118,14 +114,14 @@ function Cochleagram(
     setup::CochleagramSetup{T},
     stft::Stft{T}
 ) where {T<:AbstractFloat}
-    delta_bark = get_frequency_resolution(setup)
-    masking = get_forward_masking_time(setup)
+    delta_bark = setup.frequency_resolution
+    masking = setup.forward_masking_time
     plan = ExcitationPlan(delta_bark, stft)
 
-    power = get_spec(stft) # frames × bins
+    power = stft.spec # frames × bins
     nframes = size(power, 1)
     nbands = min(ceil(Int, 25.6 / delta_bark - 0.5), plan.nbark)
-    dt = get_winstep(stft) / get_sr(stft)
+    dt = stft.frames.setup.winstep / stft.setup.sr
     damping = T(masking > 0 ? exp(-dt / masking) : 0.0)
 
     block = min(LOUDNESS_BLOCK, nframes)
@@ -142,14 +138,14 @@ function Cochleagram(
     end
 
     spec .*= one(T) - damping
-    get_unit(setup) === :sone && phon_to_sone!(spec)
+    setup.unit === :sone && phon_to_sone!(spec)
     bark = T[(i - 0.5) * delta_bark for i in 1:nbands]
 
     return Cochleagram{T,typeof(stft)}(spec, bark, stft, setup)
 end
 
 @inline Cochleagram(stft::Stft{T}; kwargs...) where {T<:AbstractFloat} =
-    Cochleagram(CochleagramSetup{T}(get_sr(stft); kwargs...), stft)
+    Cochleagram(CochleagramSetup{T}(stft.setup.sr; kwargs...), stft)
 
 # ---------------------------------------------------------------------------------------- #
 #                                         methods                                          #
@@ -157,13 +153,9 @@ end
 Base.eltype(::Cochleagram{T}) where {T} = T
 
 # bands × frames, like the filterbank spectrograms; `get_data` is frames × bands
-@inline get_spec(c::Cochleagram) = c.spec
 @inline get_data(c::Cochleagram) = c.spec'
 # band centres in Hz
 @inline get_freq(c::Cochleagram{T}) where {T} = T[unwarp(PraatBark, b) for b in c.bark]
-@inline get_energy(c::Cochleagram) = get_energy(c.parent)
-@inline get_sr(c::Cochleagram) = c.setup.sr
-@inline get_parent(c::Cochleagram) = c.parent
 
 # ---------------------------------------------------------------------------------------- #
 #                                        base show                                         #

@@ -29,10 +29,6 @@ struct ChromaFBank{T<:AbstractFloat} <: AbstractFBank
     setup::ChromaFBankSetup{T}
 end
 
-get_data(f::ChromaFBank)   = f.fbank
-get_freq(f::ChromaFBank)   = f.freq
-get_sr(f::ChromaFBank)     = f.setup.sr
-get_nbands(f::ChromaFBank) = f.setup.nchroma
 Base.eltype(::ChromaFBank{T}) where T = T
 Base.show(io::IO, f::ChromaFBank{T}) where T =
     print(io, "ChromaFBank{$T}($(f.setup.nchroma) × $(size(f.fbank, 2)))")
@@ -111,8 +107,7 @@ end
 """
     Chroma{F,B,T} <: AbstractSpectrogram
 
-Chromagram, `nchroma × frames`. `get_freq` returns the pitch-class index
-`0:nchroma-1` (0 = C when `base_c`).
+Chromagram, `nchroma × frames`; row `k` is the pitch class `k - 1` (0 = C when `base_c`).
 """
 struct Chroma{F,B,T<:AbstractFloat} <: AbstractSpectrogram{T}
     spec::Matrix{T}
@@ -123,13 +118,7 @@ end
 
 Base.eltype(::Chroma{F,B,T}) where {F,B,T} = T
 get_data(c::Chroma) = c.spec'
-get_spec(c::Chroma) = c.spec
 get_freq(c::Chroma) = Vector{eltype(c)}(0:(size(c.spec, 1)-1))
-get_setup(c::Chroma) = c.setup
-get_sr(c::Chroma) = c.setup.sr
-get_nbands(c::Chroma) = size(c.spec, 1)
-get_fbank(c::Chroma) = c.fbank
-get_parent(c::Chroma) = c.parent
 Base.show(io::IO, c::Chroma{F,B,T}) where {F,B,T} =
     print(io, "Chroma{$(nameof(F)),$T}($(size(c.spec, 2)) frames × $(size(c.spec, 1)) pitch classes)")
 
@@ -158,9 +147,9 @@ function Chroma(
     fbank::ChromaFBank;
     norm::Real=Inf
 ) where T
-    size(get_data(fbank), 2) == get_nbins(s) || throw(DimensionMismatch(
-        "chroma filterbank has $(size(get_data(fbank), 2)) bins, the spectrogram $(get_nbins(s))"))
-    fb = eltype(fbank) === T ? get_data(fbank) : Matrix{T}(get_data(fbank))
+    size(fbank.fbank, 2) == get_nbins(s) || throw(DimensionMismatch(
+        "chroma filterbank has $(size(fbank.fbank, 2)) bins, the spectrogram $(get_nbins(s))"))
+    fb = eltype(fbank) === T ? fbank.fbank : Matrix{T}(fbank.fbank)
     C  = fb * get_spec(s)
     isnothing(norm) || _normalize_columns!(C, norm)
     return Chroma{typeof(s),typeof(fbank),T}(C, fbank, s, ChromaSetup{T}(get_sr(s), isnothing(norm) ? nothing : Float64(norm)))
@@ -188,12 +177,8 @@ struct Tonnetz{F,T<:AbstractFloat} <: AbstractSpectrogram{T}
 end
 
 Base.eltype(::Tonnetz{F,T}) where {F,T} = T
-get_data(t::Tonnetz)   = t.spec'
-get_spec(t::Tonnetz)   = t.spec
-get_freq(t::Tonnetz)   = Vector{eltype(t)}(0:5)
-get_setup(t::Tonnetz)  = t.setup
-get_sr(t::Tonnetz)     = t.setup.sr
-get_parent(t::Tonnetz) = t.parent
+get_data(t::Tonnetz) = t.spec'
+get_freq(t::Tonnetz) = Vector{eltype(t)}(0:5)
 Base.show(io::IO, t::Tonnetz{F,T}) where {F,T} =
     print(io, "Tonnetz{$(nameof(F)),$T}($(size(t.spec, 2)) frames × 6)")
 
@@ -207,7 +192,7 @@ non-chroma spectrogram is first turned into a [`Chroma`](@ref) with `kwargs`.
 """
 function Tonnetz(c::Chroma)
     T  = eltype(c)
-    nc = get_nbands(c)
+    nc = size(c.spec, 1)
     dim = (0:nc-1) .* (12 / nc)
     scale = [7 / 6, 7 / 6, 3 / 2, 3 / 2, 2 / 3, 2 / 3]
     r     = [1.0, 1.0, 1.0, 1.0, 0.5, 0.5]
@@ -217,9 +202,9 @@ function Tonnetz(c::Chroma)
         isodd(i) && (v -= 0.5)
         Φ[i, k] = T(r[i] * cospi(v))
     end
-    C = copy(get_spec(c))
+    C = copy(c.spec)
     _normalize_columns!(C, 1)
-    return Tonnetz{typeof(c),T}(Φ * C, c, TonnetzSetup{T}(get_sr(c)))
+    return Tonnetz{typeof(c),T}(Φ * C, c, TonnetzSetup{T}(c.setup.sr))
 end
 Tonnetz(s::AbstractSpectrogram; kwargs...) = Tonnetz(Chroma(s; kwargs...))
 
@@ -247,12 +232,8 @@ struct SpectralContrast{F,T<:AbstractFloat} <: AbstractSpectrogram{T}
 end
 
 Base.eltype(::SpectralContrast{F,T}) where {F,T} = T
-get_data(x::SpectralContrast)   = x.spec'
-get_spec(x::SpectralContrast)   = x.spec
-get_freq(x::SpectralContrast)   = Vector{eltype(x)}(0:size(x.spec, 1)-1)
-get_setup(x::SpectralContrast)  = x.setup
-get_sr(x::SpectralContrast)     = x.setup.sr
-get_parent(x::SpectralContrast) = x.parent
+get_data(x::SpectralContrast) = x.spec'
+get_freq(x::SpectralContrast) = Vector{eltype(x)}(0:size(x.spec, 1)-1)
 Base.show(io::IO, x::SpectralContrast{F,T}) where {F,T} =
     print(io, "SpectralContrast{$(nameof(F)),$T}($(size(x.spec, 2)) frames × $(size(x.spec, 1)) bands)")
 
@@ -323,12 +304,8 @@ struct PolyFeatures{F,T<:AbstractFloat} <: AbstractSpectrogram{T}
 end
 
 Base.eltype(::PolyFeatures{F,T}) where {F,T} = T
-get_data(x::PolyFeatures)   = x.spec'
-get_spec(x::PolyFeatures)   = x.spec
-get_freq(x::PolyFeatures)   = Vector{eltype(x)}(0:size(x.spec, 1)-1)
-get_setup(x::PolyFeatures)  = x.setup
-get_sr(x::PolyFeatures)     = x.setup.sr
-get_parent(x::PolyFeatures) = x.parent
+get_data(x::PolyFeatures) = x.spec'
+get_freq(x::PolyFeatures) = Vector{eltype(x)}(0:size(x.spec, 1)-1)
 Base.show(io::IO, x::PolyFeatures{F,T}) where {F,T} =
     print(io, "PolyFeatures{$(nameof(F)),$T}($(size(x.spec, 2)) frames, order $(x.setup.order))")
 

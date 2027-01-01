@@ -28,9 +28,7 @@ mirrors the keyword of the same name in
 - `window::Type{<:AbstractWindow}`: band shape; unused by a gammatone filterbank
 - `freqrange::FreqRange`: frequency range covered by the bands, in Hz
 
-Read the parameters through the filterbank getters [`get_sr`](@ref),
-[`get_nbands`](@ref), `get_scale`, `get_norm`, `get_domain`, `get_window` and
-`get_freqrange`.
+Read the parameters from the fields; the scale is the type parameter `S`.
 
     FBankSetup{T}(sr; kwargs...)
 
@@ -69,11 +67,7 @@ struct FBankSetup{T<:AbstractFloat,S<:AbstractScale} <: AbstractSetup{T}
     end
 end
 
-# ---------------------------------------------------------------------------------------- #
-#                                filterbank setup getters                                  #
-# ---------------------------------------------------------------------------------------- #
-# `get_scale` returns the S type parameter; the other fields are read straight from
-# the setup by the filterbank getters below.
+# the scale is a type parameter, not a field
 @inline get_scale(::FBankSetup{T,S}) where {T,S} = S
 
 # ---------------------------------------------------------------------------------------- #
@@ -97,12 +91,6 @@ or [`auditory_fbank`](@ref).
 - `bw::Vector{T}`: bandwidth of every band (distance between its outer edges), in Hz
 - `grid::Vector{T}`: frequency of every column of `fbank`, in Hz
 - `setup::FBankSetup`: the parameters used, see [`FBankSetup`](@ref)
-
-# Accessors
-- [`get_data`](@ref): the `nbands x nbins` weight matrix
-- [`get_freq`](@ref), [`get_bandwidth`](@ref): band centres and bandwidths, in Hz
-- [`get_sr`](@ref), [`get_nbands`](@ref), `get_scale`, `get_norm`, `get_domain`,
-  `get_window`, `get_freqrange`: design parameters
 
 See also [`GammatoneFilterBank`](@ref), and [`MelSpec`](@ref), which applies a
 filterbank to a spectrogram.
@@ -226,37 +214,20 @@ erb = ErbSpec(stft, fb)
 #                                         methods                                          #
 # ---------------------------------------------------------------------------------------- #
 # Shared by both filterbank types through the `FilterBank` union.
-"""
-    get_data(f::AuditoryFilterBank) -> Matrix
-    get_data(f::GammatoneFilterBank) -> Matrix
-
-The filterbank weights as an `nbands x nbins` matrix: one row per band, one
-column per point of the frequency grid. This is the stored matrix, not a copy.
-"""
-@inline get_data(f::FilterBank) = f.fbank
 Base.eltype(::FilterBank{T}) where T = T
-@inline get_freq(f::FilterBank) = f.freq
-@inline get_bandwidth(f::FilterBank) = f.bw
-@inline get_sr(f::FilterBank) = f.setup.sr
-@inline get_nbands(f::FilterBank) = f.setup.nbands
-@inline get_scale(f::FilterBank) = get_scale(f.setup)
-@inline get_domain(f::FilterBank) = f.setup.domain
-@inline get_window(f::FilterBank) = f.setup.window
-@inline get_norm(f::FilterBank) = f.setup.norm
-@inline get_freqrange(f::FilterBank) = f.setup.freqrange
 
 # ---------------------------------------------------------------------------------------- #
 #                                        base show                                         #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, fb::FilterBank)
     println(io, nameof(typeof(fb)), ":")
-    println(io, "  Sample Rate:     $(get_sr(fb)) Hz")
-    println(io, "  Number of Bands: $(get_nbands(fb))")
-    println(io, "  Scale:           $(get_scale(fb))")
-    println(io, "  Normalization:   $(get_norm(fb))")
-    println(io, "  Frequency Range: $(get_low(get_freqrange(fb))) - " *
-        "$(get_hi(get_freqrange(fb))) Hz")
-    print(io, "  Filterbank Size: $(size(get_data(fb)))")
+    println(io, "  Sample Rate:     $(fb.setup.sr) Hz")
+    println(io, "  Number of Bands: $(fb.setup.nbands)")
+    println(io, "  Scale:           $(get_scale(fb.setup))")
+    println(io, "  Normalization:   $(fb.setup.norm)")
+    println(io, "  Frequency Range: $(get_low(fb.setup.freqrange)) - " *
+        "$(get_hi(fb.setup.freqrange)) Hz")
+    print(io, "  Filterbank Size: $(size(fb.fbank))")
 end
 Base.show(io::IO, ::MIME"text/plain", fb::FilterBank) = show(io, fb)
 
@@ -293,7 +264,7 @@ As [`AuditoryFilterBank`](@ref AuditoryFilterBank(::AbstractSpectrogram)).
 ```julia
 fb = auditory_fbank(16000; nbands=26)                                   # HTK mel, MFCC
 fb = auditory_fbank(44100; nfft=2048, nbands=64, scale=Slaney, freqrange=(20, 20000))
-fb = auditory_fbank(16000, get_freq(cwt); nbands=40)                    # scalogram grid
+fb = auditory_fbank(16000, stft.freq; nbands=40)                        # grid of a spectrogram
 ```
 """
 function auditory_fbank(

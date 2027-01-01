@@ -53,33 +53,9 @@ end
 # ---------------------------------------------------------------------------- #
 Base.eltype(::MelSpec{T,F,B}) where {T,F,B} = T
 
-"""
-    get_data(m::MelSpec) -> AbstractMatrix
-
-The mel spectrogram transposed to `frames x bands` (MATLAB orientation).
-"""
-@inline get_data(m::MelSpec)  = m.spec'
-@inline get_spec(m::MelSpec)  = m.spec
-
-"""
-    get_freq(m::MelSpec) -> Vector
-
-Centre frequency of every band in Hz.
-"""
+# `frames × bands` (MATLAB orientation) and band centres in Hz; the rest is in interface.jl
+@inline get_data(m::MelSpec) = m.spec'
 @inline get_freq(m::MelSpec) = get_freq(m.fbank)
-@inline get_energy(m::MelSpec) = get_energy(m.parent)
-@inline get_freqrange(m::MelSpec) = get_freqrange(m.fbank)
-@inline get_setup(m::MelSpec) = m.setup
-@inline get_sr(m::MelSpec) = m.setup.sr
-@inline get_nbands(m::MelSpec) = get_nbands(m.fbank)
-@inline get_parent(m::MelSpec) = m.parent
-
-"""
-    get_fbank(m) -> FBank
-
-The filterbank a filterbank spectrogram was built with.
-"""
-@inline get_fbank(m::MelSpec) = m.fbank
 
 # ---------------------------------------------------------------------------- #
 #                                     show                                     #
@@ -97,7 +73,7 @@ function Base.show(io::IO, ::MIME"text/plain", m::MelSpec{T,F,B}) where {T,F,B}
     println(io, "  Frames:      $nframes")
     println(io, "  Mel bands:   $nbands")
     println(io, "  Sample rate: $(m.setup.sr) Hz")
-    println(io, "  Scale:       $(get_scale(m.fbank))")
+    println(io, "  Scale:       $(get_scale(m.fbank.setup))")
     println(io, "  Freq range:  $(round(freq_range[1], digits=1)) - " *
         "$(round(freq_range[2], digits=1)) Hz")
     print(io,   "  Window norm: $(m.setup.win_norm)")
@@ -185,32 +161,29 @@ function BarkSpec(s::AbstractSpectrogram; win_norm::Bool=true, kwargs...)
 end
 
 Base.eltype(::BarkSpec{T,F,B}) where {T,F,B} = T
+# everything is in the wrapped `MelSpec`
 @inline get_data(b::BarkSpec) = get_data(b.mel)
-@inline get_spec(b::BarkSpec) = get_spec(b.mel)
+@inline get_spec(b::BarkSpec) = b.mel.spec
 @inline get_freq(b::BarkSpec) = get_freq(b.mel)
-@inline get_energy(b::BarkSpec) = get_energy(b.mel)
-@inline get_freqrange(b::BarkSpec) = get_freqrange(b.mel)
-@inline get_setup(b::BarkSpec) = get_setup(b.mel)
-@inline get_sr(b::BarkSpec) = get_sr(b.mel)
-@inline get_nbands(b::BarkSpec) = get_nbands(b.mel)
-@inline get_fbank(b::BarkSpec) = get_fbank(b.mel)
-@inline get_parent(b::BarkSpec) = get_parent(b.mel)
+@inline get_setup(b::BarkSpec) = b.mel.setup
+@inline get_parent(b::BarkSpec) = b.mel.parent
 
 function Base.show(io::IO, b::BarkSpec{T,F,B}) where {T,F,B}
-    nframes, nbands = size(get_data(b))
-    print(io, "BarkSpec{$(nameof(F)),$T}($nframes frames x $nbands bands, sr=$(get_sr(b)) Hz)")
+    nbands, nframes = size(b.mel.spec)
+    print(io, "BarkSpec{$(nameof(F)),$T}($nframes frames x $nbands bands, " *
+        "sr=$(b.mel.setup.sr) Hz)")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", b::BarkSpec{T,F,B}) where {T,F,B}
-    nframes, nbands = size(get_data(b))
+    nbands, nframes = size(b.mel.spec)
     freq_range = extrema(get_freq(b))
     println(io, "BarkSpec{$(nameof(F)),$T}")
     println(io, "  Frames:      $nframes")
     println(io, "  Bark bands:  $nbands")
-    println(io, "  Sample rate: $(get_sr(b)) Hz")
+    println(io, "  Sample rate: $(b.mel.setup.sr) Hz")
     println(io, "  Freq range:  $(round(freq_range[1], digits=1)) - " *
         "$(round(freq_range[2], digits=1)) Hz")
-    print(io,   "  Window norm: $(get_setup(b).win_norm)")
+    print(io,   "  Window norm: $(b.mel.setup.win_norm)")
 end
 
 # ---------------------------------------------------------------------------- #
@@ -264,19 +237,12 @@ end
 
 Base.eltype(::ErbSpec{T,F,B}) where {T,F,B} = T
 @inline get_data(e::ErbSpec) = e.spec'
-@inline get_spec(e::ErbSpec) = e.spec
 @inline get_freq(e::ErbSpec) = get_freq(e.fbank)
-@inline get_energy(e::ErbSpec) = get_energy(e.parent)
-@inline get_freqrange(e::ErbSpec) = get_freqrange(e.fbank)
-@inline get_setup(e::ErbSpec) = e.setup
-@inline get_sr(e::ErbSpec) = e.setup.sr
-@inline get_nbands(e::ErbSpec) = get_nbands(e.fbank)
-@inline get_fbank(e::ErbSpec) = e.fbank
-@inline get_parent(e::ErbSpec) = e.parent
 
 function Base.show(io::IO, e::ErbSpec{T,F,B}) where {T,F,B}
     nbands, nframes = size(e.spec)
-    print(io, "ErbSpec{$(nameof(F)),$T}($nframes frames x $nbands bands, sr=$(get_sr(e)) Hz)")
+    print(io, "ErbSpec{$(nameof(F)),$T}($nframes frames x $nbands bands, " *
+        "sr=$(e.setup.sr) Hz)")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", e::ErbSpec{T,F,B}) where {T,F,B}
@@ -285,7 +251,7 @@ function Base.show(io::IO, ::MIME"text/plain", e::ErbSpec{T,F,B}) where {T,F,B}
     println(io, "ErbSpec{$(nameof(F)),$T}")
     println(io, "  Frames:      $nframes")
     println(io, "  ERB bands:   $nbands")
-    println(io, "  Sample rate: $(get_sr(e)) Hz")
+    println(io, "  Sample rate: $(e.setup.sr) Hz")
     println(io, "  Freq range:  $(round(freq_range[1], digits=1)) - " *
         "$(round(freq_range[2], digits=1)) Hz")
     print(io,   "  Window norm: $(e.setup.win_norm)")

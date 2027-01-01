@@ -128,9 +128,9 @@ function intensity_praat(data::AbstractVector{<:Real}, pitch::Pitch; kwargs...)
 end
 
 intensity_praat(audio::AudioFile; kwargs...) =
-    intensity_praat(get_data(audio), get_sr(audio); kwargs...)
+    intensity_praat(audio.data, audio.sr; kwargs...)
 intensity_praat(audio::AudioFile, pitch::Pitch; kwargs...) =
-    intensity_praat(get_data(audio), pitch; kwargs...)
+    intensity_praat(audio.data, pitch; kwargs...)
 
 """
     mean_intensity_praat(intensity::AbstractVector; averaging=:energy) -> Float64

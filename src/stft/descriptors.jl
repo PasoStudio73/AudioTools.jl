@@ -9,19 +9,19 @@
 # expands, when the file is loaded, to
 # - `struct Centroid{T,S} <: AbstractSpectral{T}` with its docstring and the fields
 #   `spec` (one value per frame), `parent` (the input spectrogram, of type S) and `setup`
-# - the methods `eltype`, `get_parent` and the one-line `show`
+# - the methods `eltype` and the one-line `show`
 #
 # The constructor from a spectrogram is not generated: write it after the macro call, as
-# `Centroid{T,typeof(s)}(values, s, setup)`. `get_data`, `get_setup`, `get_sr` and
-# `get_nframes` are defined once for `AbstractSpectral`, at the end of this file; they
-# need the field names above and a setup with a field `sr`.
+# `Centroid{T,typeof(s)}(values, s, setup)`. `get_data` is defined
+# once for `AbstractSpectral`, at the end of this file, and the rest of the interface in
+# interface.jl; they need the field names above and a setup with a field `sr`.
 #
 # The arguments are syntax, not values: `name` and `setup` arrive as symbols and `doc` as
 # a literal string (no `$` interpolation). The setup type must already be defined.
 # - `$x` inserts an argument into the generated code (`quote ... end`)
 # - `esc(x)` keeps a name as written. Without it Julia renames what the macro defines, to
-#   avoid clashes with the caller's names: an unescaped `get_parent` would define a hidden
-#   function instead of adding a method. `Base.eltype` and `Base.show` are qualified, so
+#   avoid clashes with the caller's names: an unescaped struct name would define a
+#   hidden type. `Base.eltype` and `Base.show` are qualified, so
 #   they need no `esc`
 # - `Core.@doc` attaches the docstring, which is not automatic inside a `quote`
 macro descriptor(name::Symbol, setup::Symbol, doc::String)
@@ -34,7 +34,6 @@ macro descriptor(name::Symbol, setup::Symbol, doc::String)
             setup::$(esc(setup)){T}
         end
         Base.eltype(::$(esc(name)){T,S}) where {T,S} = T
-        $(esc(:get_parent))(s::$(esc(name))) = s.parent
 
         function Base.show(io::IO, s::$(esc(name)){T,S}) where {T,S}
             print(io, $(string(name)),
@@ -169,12 +168,5 @@ BandwidthSpec(s::AbstractSpectrogram{T}; p::Real=2, normalize::Bool=true) where 
 # ---------------------------------------------------------------------------- #
 #                                    methods                                   #
 # ---------------------------------------------------------------------------- #
-"""
-    get_data(s::AbstractSpectral) -> Vector
-
-One value per frame.
-"""
-@inline get_data(s::AbstractSpectral)  = s.spec
-@inline get_setup(s::AbstractSpectral) = s.setup
-@inline get_sr(s::AbstractSpectral)    = s.setup.sr
-@inline get_nframes(s::AbstractSpectral) = length(s.spec)
+# one value per frame
+@inline get_data(s::AbstractSpectral) = s.spec

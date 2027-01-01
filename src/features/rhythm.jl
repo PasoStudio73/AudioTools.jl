@@ -2,7 +2,7 @@
 #                               rhythm: speech, syllables, rates                           #
 # ---------------------------------------------------------------------------------------- #
 # The functions work on the frame grid of a `Pitch`, using its frame amplitudes
-# (`get_amp`) for the intensity contour and its voicing decisions; only `spectral_change`
+# (`amp`) for the intensity contour and its voicing decisions; only `spectral_change`
 # starts from a spectrogram.
 
 # intensity contour in dB of the frames of `p`
@@ -12,8 +12,8 @@ _intensity_db(p::Pitch{T}) where T = T[20 * log10(a + eps(T)) for a in p.amp]
     speech_mask(p::Pitch; silence_db=30) -> BitVector
 
 The frames of `p` that are speech rather than pause: frames whose intensity
-(from `get_amp(p)`) is within `silence_db` dB of the loudest frame. Unlike
-`get_voiced(p)` it also includes unvoiced consonants. A silent signal has no
+(from `p.amp`) is within `silence_db` dB of the loudest frame. Unlike
+`p.voiced` it also includes unvoiced consonants. A silent signal has no
 speech frames.
 """
 function speech_mask(p::Pitch{T}; silence_db::Real=30) where T
@@ -139,12 +139,12 @@ frames whose neighbours fall outside the signal are left out; 0 without speech.
 function spectral_change(
     s::Stft{T};
     nbands::Int=20,
-    freqrange::Tuple{Int,Int}=(100, min(7000, get_sr(s) ÷ 2)),
+    freqrange::Tuple{Int,Int}=(100, min(7000, s.setup.sr ÷ 2)),
     span::Real=0.04,
     silence_db::Real=30,
     dynamic_range::Real=50
 ) where T
-    sr, step = get_sr(s), get_winstep(s)
+    sr, step = s.setup.sr, s.frames.setup.winstep
     0 < 2step ≤ span * sr || throw(ArgumentError("spectral_change compares frames $span s " *
         "apart: the hop must be at most half of it, got $(step / sr) s"))
     bands = get_data(MelSpec(s; nbands, freqrange))

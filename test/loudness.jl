@@ -2,6 +2,7 @@
 # bark scale. Bit-exact agreement with JuliaPraat was checked when porting; these
 # tests pin the definitions.
 using Test, AudioTools, Statistics
+using AudioTools: get_data, get_spec, get_freq, get_spectral_names
 using AudioTools: ExcitationPlan, excitation
 
 @testset "Praat loudness" begin

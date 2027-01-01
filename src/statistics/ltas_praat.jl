@@ -131,7 +131,7 @@ function ltas_praat(data::AbstractVector{<:Real}, sr::Int; bandwidth::Real=100.0
 end
 
 ltas_praat(audio::AudioFile; kwargs...) =
-    ltas_praat(get_data(audio), get_sr(audio); kwargs...)
+    ltas_praat(audio.data, audio.sr; kwargs...)
 
 # the axis of the bands of an LTAS
 _pr_ltas_axis(l) = _PrAxis(length(l.ltas), l.bandwidth, 0.5 * l.bandwidth, 0.0, l.fmax)

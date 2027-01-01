@@ -1,6 +1,6 @@
 # Praat's formant analysis (formants_praat). Agreement with JuliaPraat (to ~1e-12) was
 # checked when porting; these tests pin the behaviour on synthetic vowels.
-using Test, AudioTools, Statistics, Random
+using Test, AudioTools, DSP, Statistics, Random
 
 # glottal pulse train at f0 Hz (1 % jitter) through one resonator per formant
 function vowel(sr, f0, dur, F, B; rng=Xoshiro(1))
@@ -14,7 +14,7 @@ function vowel(sr, f0, dur, F, B; rng=Xoshiro(1))
     for (f, b) in zip(F, B)
         r = exp(-π * b / sr)
         θ = 2π * f / sr
-        x = AudioTools.DSP.filt([1.0], [1.0, -2r * cos(θ), r^2], x)
+        x = DSP.filt([1.0], [1.0, -2r * cos(θ), r^2], x)
     end
     return Float32.(x ./ maximum(abs, x))
 end

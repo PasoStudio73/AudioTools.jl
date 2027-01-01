@@ -1,5 +1,6 @@
 using Test
 using AudioTools
+using AudioTools: get_spec
 const AT = AudioTools
 
 using BenchmarkTools
@@ -11,8 +12,8 @@ test_file(filename) = joinpath(test_files_dir(), filename)
 wav_file = test_file("test.wav")
 
 audiofile = AT.AudioFile(wav_file; sr=8000, norm=false)
-x32 = get_data(audiofile)
-sr = get_sr(audiofile)
+x32 = audiofile.data
+sr = audiofile.sr
 
 # reference STFT: materialise the windowed frames, zero-pad to nfft, plain rfft
 function ref_stft(frames::AT.Frames{T}, nfft::Int, f) where {T}
@@ -89,13 +90,13 @@ end
     s_wrap   = Stft(x32, sr; fkw..., skw...)
     s_manual = Stft(AT.Frames(x32, sr; fkw...); skw...)
     @test get_spec(s_wrap) == get_spec(s_manual)
-    @test get_setup(AT.get_frames(s_wrap)) == get_setup(AT.get_frames(s_manual))
+    @test s_wrap.frames.setup == s_manual.frames.setup
 
     @test get_spec(Stft(audiofile; fkw..., skw...)) == get_spec(s_wrap)
 
     # defaults are the Frames ones
-    @test AT.get_winsize(Stft(x32, 8000)) == 256
-    @test AT.get_winsize(Stft(Float32.(rand(32000)), 16000)) == 512
+    @test Stft(x32, 8000).frames.setup.winsize == 256
+    @test Stft(Float32.(rand(32000)), 16000).frames.setup.winsize == 512
 
     # the splitter
     nt = (winsize=512, nfft=1024, type=Hanning, spectrum=Power)
@@ -120,8 +121,8 @@ end
 end
 
 @testset "nfft defaults to the window size" begin
-    @test AT.get_nfft(Stft(x32, sr; winsize=256, winstep=128)) == 256
-    @test AT.get_nfft(Stft(x32, sr; winsize=1024, winstep=512)) == 1024
+    @test Stft(x32, sr; winsize=256, winstep=128).setup.nfft == 256
+    @test Stft(x32, sr; winsize=1024, winstep=512).setup.nfft == 1024
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -132,16 +133,16 @@ end
     s = Stft(frames; nfft=1024, spectrum=Magnitude)
 
     @test AT.get_sr(s) == sr
-    @test AT.get_nfft(s) == 1024
+    @test s.setup.nfft == 1024
     @test AT.get_spectrum(s) === Magnitude
-    @test AT.get_winsize(s) == 512
-    @test AT.get_winstep(s) == 128
-    @test AT.get_overlap(s) == 384
-    @test AT.get_offset(s) == 0
-    @test AT.get_window(s) == AT.get_window(frames)
-    @test AT.get_frames(s) === frames
+    @test s.frames.setup.winsize == 512
+    @test s.frames.setup.winstep == 128
+    @test AT.get_overlap(s.frames) == 384
+    @test s.frames.setup.offset == 0
+    @test s.frames.window == frames.window
+    @test s.frames === frames
     @test AT.get_energy(s) == AT.get_energy(frames)
-    @test get_setup(s) isa AT.StftSetup{Float32}
+    @test s.setup isa AT.StftSetup{Float32}
     @test eltype(s) === Float32
 
     freq = AT.get_freq(s)
@@ -150,7 +151,7 @@ end
     @test last(freq) ≈ sr / 2
     @test length(freq) == 513
 
-    @test AT.get_offset(Stft(x32, sr; winsize=512, center=true)) == -256
+    @test Stft(x32, sr; winsize=512, center=true).frames.setup.offset == -256
 end
 
 @testset "spectrum functions" begin
@@ -204,7 +205,7 @@ section("utilities")
 @code_warntype AT._split_kwargs(AT.FRAMES_KWARGS, (winsize=512, nfft=1024))
 
 section("_stft!")
-@code_warntype AT._stft!(spec, frames, 512, Power, AT.get_window(frames))
+@code_warntype AT._stft!(spec, frames, 512, Power, frames.window)
 
 section("Stft constructors")
 @code_warntype Stft(frames)
@@ -215,10 +216,7 @@ section("Stft constructors")
 @code_warntype Stft(audiofile)
 
 section("accessors")
-@code_warntype get_spec(stft)
 @code_warntype AT.get_freq(stft)
-@code_warntype get_setup(stft)
-@code_warntype AT.get_frames(stft)
 @code_warntype AT.get_energy(stft)
 
 # ---------------------------------------------------------------------------------------- #
@@ -230,7 +228,7 @@ section("@inferred summary")
     @test @inferred(AT.normalize(Magnitude, z)) isa Float32
     @test @inferred(AT._onesided_length(512)) == 257
     @test @inferred(AT._stft!(
-        spec, frames, 512, Power, AT.get_window(frames))) isa Matrix{Float32}
+        spec, frames, 512, Power, frames.window)) isa Matrix{Float32}
     @test @inferred(Stft(frames)) isa Stft{Float32}
     # `kwargs...` stores `Magnitude` as a DataType: the spectrum type is not inferred
     @test_broken @inferred(Stft(frames; nfft=1024, spectrum=Magnitude)) isa Stft{Float32}
@@ -238,7 +236,7 @@ section("@inferred summary")
     @test @inferred(Stft(x32, sr; winsize=1024, center=true, nfft=2048)) isa Stft{Float32}
     @test @inferred(Stft(audiofile)) isa Stft{Float32}
     @test @inferred(AT.get_freq(stft)) isa AbstractRange{Float32}
-    @test @inferred(get_setup(stft)) isa AT.StftSetup{Float32}
+    @test stft.setup isa AT.StftSetup{Float32}
     @test @inferred(AT.get_energy(stft)) isa Vector{Float32}
 end
 

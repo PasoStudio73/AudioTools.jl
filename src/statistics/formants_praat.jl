@@ -462,7 +462,7 @@ function formants_praat(
     dt = length(time) > 1 ? time[2] - time[1] : 1.0
     xmax = length(data) / sr
     nk = min(nformants, size(frequency, 1))
-    voiced = get_voiced(pitch)
+    voiced = pitch.voiced
     for k in 1:nframes
         (voiced_only && !voiced[k]) && continue
         t = ((k - 1) * winstep + 0.5) / sr
@@ -474,6 +474,6 @@ function formants_praat(
 end
 
 formants_praat(audio::AudioFile; kwargs...) =
-    formants_praat(get_data(audio), get_sr(audio); kwargs...)
+    formants_praat(audio.data, audio.sr; kwargs...)
 formants_praat(audio::AudioFile, pitch::Pitch; kwargs...) =
-    formants_praat(get_data(audio), pitch; kwargs...)
+    formants_praat(audio.data, pitch; kwargs...)

@@ -174,4 +174,4 @@ function gne_praat(data::AbstractVector{<:Real}, sr::Int;
 end
 
 gne_praat(audio::AudioFile; kwargs...) =
-    gne_praat(get_data(audio), get_sr(audio); kwargs...)
+    gne_praat(audio.data, audio.sr; kwargs...)

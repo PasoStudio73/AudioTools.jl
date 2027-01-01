@@ -108,4 +108,4 @@ function jitter(
 end
 
 jitter(audio::AudioFile, pitch::Pitch; kwargs...) =
-    jitter(get_data(audio), pitch; kwargs...)
+    jitter(audio.data, pitch; kwargs...)

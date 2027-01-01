@@ -426,7 +426,7 @@ function lpc_praat(data::AbstractVector{<:Real}, sr::Int;
 end
 
 lpc_praat(audio::AudioFile; kwargs...) =
-    lpc_praat(get_data(audio), get_sr(audio); kwargs...)
+    lpc_praat(audio.data, audio.sr; kwargs...)
 
 """
     lpc_residual_praat(l, data) -> Vector{Float64}

@@ -235,8 +235,6 @@ struct LoudnessSetup{T<:AbstractFloat} <: AbstractSetup{T}
     end
 end
 
-@inline get_frequency_resolution(s::LoudnessSetup) = s.frequency_resolution
-
 # ---------------------------------------------------------------------------------------- #
 #                                        loudness                                          #
 # ---------------------------------------------------------------------------------------- #
@@ -272,10 +270,10 @@ loud = Loudness(LinSpec(stft))  # win_norm=false
 """
 
 function Loudness(
-    setup::AbstractSetup{T},
+    setup::LoudnessSetup{T},
     spec::AbstractSpectrogram{T}
 ) where {T<:AbstractFloat}
-    delta_bark = get_frequency_resolution(setup)
+    delta_bark = setup.frequency_resolution
     plan = ExcitationPlan(delta_bark, spec)
 
     power = get_spec(spec) # frames × bins

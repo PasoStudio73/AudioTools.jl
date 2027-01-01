@@ -1,7 +1,7 @@
 using Test
 using AudioTools
 const AT = AudioTools
-const DSP = AT.DSP # a dependency of AudioTools, not of the test target
+using DSP
 
 # ---------------------------------------------------------------------------------------- #
 #                                   reference formulas                                     #

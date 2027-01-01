@@ -68,15 +68,8 @@ struct EnergySetup{T<:AbstractFloat, E<:AbstractEnergySource} <: AbstractSetup{T
     end
 end
 
-# ---------------------------------------------------------------------------------------- #
-#                                   energy setup getters                                   #
-# ---------------------------------------------------------------------------------------- #
-# Internal: one getter per field and type parameter of `EnergySetup`;
-# `get_energy_source` returns the E type.
-@inline get_energy_source(::EnergySetup{T,E}) where {T,E} = E
-
-@inline get_sr(s::EnergySetup) = s.sr
-@inline get_floor(s::EnergySetup) = s.floor
+# the source is a type parameter, not a field
+@inline energy_source(::EnergySetup{T,E}) where {T,E} = E
 
 # ---------------------------------------------------------------------------------------- #
 #                                      energy struct                                       #
@@ -135,27 +128,24 @@ end
 Base.eltype(::Energy{T}) where T = T
 Base.length(e::Energy) = length(e.energy)
 
-# Internal getters: log energy per frame, parameters, sample rate and source spectrum
+# Internal, see interface.jl: the values are in `energy`, one per frame
 @inline get_data(e::Energy) = e.energy
 @inline get_spec(e::Energy) = e.energy
-@inline get_setup(e::Energy) = e.setup
-@inline get_sr(e::Energy) = get_sr(e.setup)
-@inline get_parent(e::Energy) = e.parent
 
 # ---------------------------------------------------------------------------------------- #
 #                                         base show                                        #
 # ---------------------------------------------------------------------------------------- #
 function Base.show(io::IO, e::Energy{T,S}) where {T,S}
     print(io, "Energy{$(nameof(S)),$T}($(length(e)) frames, " *
-        "source=$(nameof(get_energy_source(e.setup))))")
+        "source=$(nameof(energy_source(e.setup))))")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", e::Energy{T,S}) where {T,S}
     println(io, "Energy{$(nameof(S)),$T}")
     println(io, "  Frames:      $(length(e))")
-    println(io, "  Sample rate: $(get_sr(e)) Hz")
-    println(io, "  Source:      $(nameof(get_energy_source(e.setup)))")
-    print(io,   "  Floor:       $(get_floor(e.setup))")
+    println(io, "  Sample rate: $(e.setup.sr) Hz")
+    println(io, "  Source:      $(nameof(energy_source(e.setup)))")
+    print(io,   "  Floor:       $(e.setup.floor)")
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -166,7 +156,7 @@ function log_energy(
     s::AbstractAudioSpectrum{T},
     setup::EnergySetup{T,E}
 ) where {T<:AbstractFloat,E<:AbstractEnergySource}
-    floor = get_floor(setup)
+    floor = setup.floor
     return T[log(max(v, floor)) for v in energy_vec(E, s)]
 end
 
@@ -182,7 +172,7 @@ function energy_vec(
     ::Type{SpecEnergy},
     s::AbstractAudioSpectrum{T}
 ) where {T<:AbstractFloat}
-    vec(sum(get_spec(get_frontend(s)), dims=2)) # Stft is frames x bins, sum each row
+    vec(sum(get_frontend(s).spec, dims=2)) # Stft is frames x bins, sum each row
 end
 
 # walk the parent chain (e.g. MelSpec → Stft) down to the Stft it was computed from

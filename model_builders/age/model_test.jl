@@ -1,4 +1,6 @@
 using AudioTools
+using AudioTools: get_cepstrum_names, get_formant_names, get_spectral_names,
+    get_voice_quality_names
 
 using SoleDecisionTrees
 using SignalEncodings

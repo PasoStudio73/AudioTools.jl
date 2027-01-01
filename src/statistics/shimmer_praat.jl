@@ -192,4 +192,4 @@ function shimmer_praat(
 end
 
 shimmer_praat(audio::AudioFile, pitch::Pitch; kwargs...) =
-    shimmer_praat(get_data(audio), pitch; kwargs...)
+    shimmer_praat(audio.data, pitch; kwargs...)

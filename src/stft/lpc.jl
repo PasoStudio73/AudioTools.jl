@@ -29,14 +29,9 @@ Base.eltype(::Lpc{T}) where {T} = T
 # coefficients as frames × order (MATLAB orientation, like Mfcc), stored order × frames
 @inline get_data(l::Lpc) = l.coeffs'
 @inline get_spec(l::Lpc) = l.coeffs
-@inline get_gain(l::Lpc) = l.gain
-@inline get_setup(l::Lpc) = l.setup
-@inline get_sr(l::Lpc) = l.setup.sr
-@inline get_parent(l::Lpc) = l.parent
-@inline get_nframes(l::Lpc) = size(l.coeffs, 2)
 
 function Base.show(io::IO, l::Lpc{T,F}) where {T,F}
-    print(io, "Lpc{$(nameof(F)),$T}($(get_nframes(l)) frames, order $(l.setup.order), " *
+    print(io, "Lpc{$(nameof(F)),$T}($(size(l.coeffs, 2)) frames, order $(l.setup.order), " *
         "$(l.setup.method))")
 end
 
@@ -50,7 +45,7 @@ with an all-pole model of `order` by one of Praat's methods (see [`lpc_praat`](@
 `:autocorrelation` (Levinson-Durbin), `:covariance`, `:burg` or `:marple` (stopped early
 by `tol1` and `tol2`). The coefficients `a₁ … a_order` are those of the inverse filter
 `A(z) = 1 + Σₖ aₖ z⁻ᵏ`; when the recursion stops early the missing ones are 0, and a
-silent frame has all of them 0. [`get_data`](@ref) gives them as `frames × order`.
+silent frame has all of them 0. They are in the field `coeffs`, `order × frames`.
 
 With an `Stft`, its own frames are used. Praat's `Sound: To LPC` frames the sound
 itself (Gaussian window, `2 window_length`), see [`lpc_praat`](@ref).
@@ -58,12 +53,12 @@ itself (Gaussian window, `2 window_length`), see [`lpc_praat`](@ref).
 function Lpc(frames::Frames{T}; order::Int=12, method::Symbol=:autocorrelation,
     tol1::Real=1e-6, tol2::Real=1e-6) where {T<:AbstractFloat}
     _pr_check_lpc_method(method)
-    n = get_winsize(frames)
+    n = frames.setup.winsize
     1 ≤ order < n || throw(ArgumentError("order must be in 1:$(n - 1) for frames of " *
         "$n samples, got $order"))
     isfinite(tol1) && isfinite(tol2) || throw(ArgumentError("tol1 and tol2 must be finite"))
-    nframes = get_nframes(frames)
-    win = get_window(frames)
+    nframes = length(frames)
+    win = frames.window
     buf = Vector{T}(undef, n)
     x = Vector{Float64}(undef, n)
     out = zeros(order)
@@ -81,11 +76,11 @@ function Lpc(frames::Frames{T}; order::Int=12, method::Symbol=:autocorrelation,
         end
         gain[i] = g
     end
-    return Lpc{T,typeof(frames)}(coeffs, gain, frames, LpcSetup{T}(get_sr(frames), order,
+    return Lpc{T,typeof(frames)}(coeffs, gain, frames, LpcSetup{T}(frames.setup.sr, order,
         method))
 end
 
-Lpc(s::Stft; kwargs...) = Lpc(get_frames(s); kwargs...)
+Lpc(s::Stft; kwargs...) = Lpc(s.frames; kwargs...)
 
 """
     lpcc(l::Lpc; ncoeffs=order) -> Matrix

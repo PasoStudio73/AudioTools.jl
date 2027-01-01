@@ -1,4 +1,4 @@
-using Test, AudioTools, Statistics, Random
+using Test, AudioTools, DSP, Statistics, Random
 
 @testset "Voice quality" begin
     rng = Xoshiro(1)
@@ -13,7 +13,7 @@ using Test, AudioTools, Statistics, Random
             p = Pitch(x, sr, Rapt; pitchrange=(60, 400))
             v = hnr(x, p)
             @test v isa Vector{Float32} && length(v) == length(p)
-            @test all(isnan, v[.!get_voiced(p)])
+            @test all(isnan, v[.!p.voiced])
             @test isapprox(median(filter(!isnan, v)), snr; atol=1.5)
         end
     end
@@ -24,7 +24,7 @@ using Test, AudioTools, Statistics, Random
         y[1:round(Int, sr / 120):end] .= 1
         for (f, bw) in zip(F, B)
             r, θ = exp(-π * bw / sr), 2π * f / sr
-            y = AudioTools.DSP.filt([1.0], [1.0, -2r * cos(θ), r^2], y)
+            y = DSP.filt([1.0], [1.0, -2r * cos(θ), r^2], y)
         end
         y = Float32.(y ./ maximum(abs, y) .+ 1e-3 .* randn(rng, length(y)))
         p = Pitch(y, sr, Rapt; pitchrange=(60, 300))
@@ -33,7 +33,7 @@ using Test, AudioTools, Statistics, Random
         for j in 1:3
             @test isapprox(median(filter(!isnan, fm[j, :])), F[j]; rtol=0.05)
         end
-        @test all(isnan, formants(y, p; voiced_only=true)[:, .!get_voiced(p)])
+        @test all(isnan, formants(y, p; voiced_only=true)[:, .!p.voiced])
     end
 
     @testset "empty input" begin

@@ -1,6 +1,7 @@
 # Features of windows of 2 s of speech, for training and for choosing rules.
 # See window_setup.jl. Threads: every one measures the recordings of one speaker.
 using AudioTools
+using AudioTools: get_formant_names, get_voice_quality_names
 
 using LinearAlgebra
 using Statistics
@@ -44,7 +45,7 @@ function measure(x::Vector{Float64})
     audio = AudioFile(x, SR; norm=true)
     old = spectral_features(audio, audio_setup, aggregations)
     length(old) == length(FNAMES) || error("$(length(old)) features, $(length(FNAMES)) names")
-    return vcat(old, collect(Float64, voice_dynamics(get_data(audio), SR)))
+    return vcat(old, collect(Float64, voice_dynamics(audio.data, SR)))
 end
 
 # ---------------------------------------------------------------------------------------- #
@@ -71,7 +72,7 @@ end
 # The speech of a recording as a service hears it: silences longer than 0.3 s are not there.
 # A block of 32 ms is speech when its energy is within 35 dB of the loudest one.
 function speech_of(path::String)
-    x = get_data(AudioFile(path; sr=SR, resolution=Float64))
+    x = AudioFile(path; sr=SR, resolution=Float64).data
     n = 512
     energy = [sum(abs2, @view x[i:i+n-1]) for i in 1:n:length(x)-n+1]
     isempty(energy) && return Float64[]

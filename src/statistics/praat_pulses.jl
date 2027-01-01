@@ -290,11 +290,11 @@ function praat_pulses(data::AbstractVector{<:Real}, pitch::Pitch)
     sr::Int, winstep::Int = setup.sr, setup.winstep
     ceiling = Float64(setup.pitchrange[2])
     pa = _PrAxis(length(pitch), winstep / sr, 0.5 / sr, 0.0, length(data) / sr)
-    f0 = Float64[0 < v < ceiling ? Float64(v) : NaN for v in get_f0(pitch)]
+    f0 = Float64[0 < v < ceiling ? Float64(v) : NaN for v in pitch.f0]
     return _pr_pulses_cc(convert(Vector{Float64}, data), Float64(sr), pa, f0)
 end
 
-praat_pulses(audio::AudioFile, pitch::Pitch) = praat_pulses(get_data(audio), pitch)
+praat_pulses(audio::AudioFile, pitch::Pitch) = praat_pulses(audio.data, pitch)
 
 # Period range (s) of a pitch track as Praat's voice report takes it:
 # from 0.8 / fmax to 1.25 / fmin.

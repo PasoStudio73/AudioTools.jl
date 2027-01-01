@@ -162,15 +162,15 @@ end
 # window(W, n) -> Vector{Float64}: the symmetric window W of length n
 
 # from DSP.jl
-@inline window(::Type{Rect}, n::Int) = DSP.rect(n)
-@inline window(::Type{Hanning}, n::Int) = DSP.hanning(n)
-@inline window(::Type{Hamming}, n::Int) = DSP.hamming(n)
-@inline window(::Type{Cosine}, n::Int) = DSP.cosine(n)
-@inline window(::Type{Lanczos}, n::Int) = DSP.lanczos(n)
-@inline window(::Type{Triang}, n::Int) = DSP.triang(n)
-@inline window(::Type{Bartlett}, n::Int) = DSP.bartlett(n)
-@inline window(::Type{BartlettHann}, n::Int) = DSP.bartlett_hann(n)
-@inline window(::Type{Blackman}, n::Int) = DSP.blackman(n)
+@inline window(::Type{Rect}, n::Int) = rect(n)
+@inline window(::Type{Hanning}, n::Int) = hanning(n)
+@inline window(::Type{Hamming}, n::Int) = hamming(n)
+@inline window(::Type{Cosine}, n::Int) = cosine(n)
+@inline window(::Type{Lanczos}, n::Int) = lanczos(n)
+@inline window(::Type{Triang}, n::Int) = triang(n)
+@inline window(::Type{Bartlett}, n::Int) = bartlett(n)
+@inline window(::Type{BartlettHann}, n::Int) = bartlett_hann(n)
+@inline window(::Type{Blackman}, n::Int) = blackman(n)
 
 # Kaldi's povey; n == 1 would give 0/0
 window(::Type{Povey}, n::Int) =
@@ -189,8 +189,8 @@ end
 # bare `Kaiser` / `Gauss`: audioFlux's default shape parameter
 @inline window(::Type{Kaiser}, n::Int) = window(Kaiser{5.0}, n)
 # DSP takes α = β/π
-@inline window(::Type{Kaiser{β}}, n::Int) where {β} = DSP.kaiser(n, β / π)
+@inline window(::Type{Kaiser{β}}, n::Int) where {β} = kaiser(n, β / π)
 
 @inline window(::Type{Gauss}, n::Int) = window(Gauss{2.5}, n)
 # DSP's σ is the standard deviation relative to the length: σ = 1/(2α)
-@inline window(::Type{Gauss{α}}, n::Int) where {α} = DSP.gaussian(n, 1 / (2α))
+@inline window(::Type{Gauss{α}}, n::Int) where {α} = gaussian(n, 1 / (2α))

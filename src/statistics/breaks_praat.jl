@@ -65,4 +65,4 @@ function breaks_praat(data::AbstractVector{<:Real}, pitch::Pitch)
         pitch_floor=pitch.setup.pitchrange[1])
 end
 
-breaks_praat(audio::AudioFile, pitch::Pitch) = breaks_praat(get_data(audio), pitch)
+breaks_praat(audio::AudioFile, pitch::Pitch) = breaks_praat(audio.data, pitch)

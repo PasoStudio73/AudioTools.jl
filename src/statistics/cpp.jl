@@ -134,7 +134,7 @@ A strongly periodic voice has a tall, narrow peak at its period (high CPP); a br
 rough or noisy one a low peak.
 
 For every frame (a row of `spec`, a `frames × (nfft ÷ 2 + 1)` power spectrogram as
-[`get_spec`](@ref) of a [`Stft`](@ref)):
+the field `spec` of a [`Stft`](@ref)):
 1. the log power spectrum in dB, floored `dynamic_range` dB below the frame's maximum
    (so a silent frame has a flat cepstrum and a CPP near 0);
 2. its real cepstrum `c(q)`, and the power cepstrum `10 log10 c(q)²` in dB;
@@ -190,8 +190,8 @@ function cpp(
 end
 
 function cpp(s::Stft{T}; kwargs...) where {T<:AbstractFloat}
-    spec = get_spectrum(s) === Power ? get_spec(s) : get_spec(s) .^ 2
-    return cpp(spec, get_sr(s); nfft=get_nfft(s), kwargs...)
+    spec = s.setup.spectrum === Power ? s.spec : s.spec .^ 2
+    return cpp(spec, s.setup.sr; nfft=s.setup.nfft, kwargs...)
 end
 
 # default CPP analysis window: three periods of the lowest f0
@@ -211,7 +211,7 @@ function cpp(
     return cpp(s; pitchrange, kwargs...)
 end
 
-cpp(audio::AudioFile; kwargs...) = cpp(get_data(audio), get_sr(audio); kwargs...)
+cpp(audio::AudioFile; kwargs...) = cpp(audio.data, audio.sr; kwargs...)
 
 function cpp(
     data::Vector{T},

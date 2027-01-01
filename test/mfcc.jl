@@ -1,5 +1,6 @@
 using Test
 using AudioTools
+using AudioTools: get_data, get_spec, get_sr
 
 sr = 16000
 base_dir = joinpath(@__DIR__, "test_files")
@@ -17,14 +18,14 @@ audio = AudioTools.AudioFile(
 # same front end as spectral_features
 stft = Stft(
     audio;
-    winsize=get_winsize(fs),
-    winstep=get_winstep(fs),
-    nfft=get_nfft(fs)
+    winsize=fs.winsize,
+    winstep=fs.winstep,
+    nfft=fs.nfft
 )
-mel = MelSpec(stft; nbands=get_nbands(fs), freqrange=get_freqrange(fs))
+mel = MelSpec(stft; nbands=fs.nbands, freqrange=fs.freqrange)
 
 T = Float32
-nbands = get_nbands(fs)
+nbands = fs.nbands
 nframes = size(get_spec(mel), 2)
 ncoeffs = 13
 
@@ -43,24 +44,24 @@ ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
         @test get_data(m) == permutedims(get_spec(m))        # frames x ncoeffs (MATLAB)
         @test get_sr(m) == sr
         @test AudioTools.get_parent(m) === mel
-        @test get_setup(m) isa AudioTools.MfccSetup{T,Mlog,OrthoDct}
-        @test get_ncoeffs(m) == ncoeffs
+        @test m.setup isa AudioTools.MfccSetup{T,Mlog,OrthoDct}
+        @test size(m.bands, 1) == ncoeffs
     end
 
     @testset "defaults" begin
         m = Mfcc(mel)
-        s = get_setup(m)
+        s = m.setup
         # ncoeffs = nbands ÷ 2, no energy row (see Energy)
-        @test get_ncoeffs(s) == nbands ÷ 2
-        @test get_ncoeffs(m) == nbands ÷ 2
+        @test s.ncoeffs == nbands ÷ 2
+        @test size(m.bands, 1) == nbands ÷ 2
         @test AudioTools.get_rect(s) === Mlog
         @test AudioTools.get_dct(s) === OrthoDct
-        @test AudioTools.get_lifter(s) == 0
-        @test AudioTools.get_lifter_offset(s) == 0
-        @test AudioTools.get_first(s) == 0
-        @test AudioTools.get_dither(s) == 0
-        @test AudioTools.get_floor(s) == floatmin(T)
-        @test AudioTools.get_top_db(s) == -Inf
+        @test s.lifter == 0
+        @test s.lifter_offset == 0
+        @test s.first == 0
+        @test s.dither == 0
+        @test s.floor == floatmin(T)
+        @test s.top_db == -Inf
     end
 
     @testset "matches the reference pipeline" begin
@@ -92,19 +93,19 @@ ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
     @testset "no energy row" begin
         # energy is computed by `Energy`, the cepstrum holds DCT coefficients only
         m = Mfcc(mel; ncoeffs)
-        @test get_ncoeffs(get_setup(m)) == get_ncoeffs(m) == ncoeffs
+        @test m.setup.ncoeffs == size(m.bands, 1) == ncoeffs
         @test_throws MethodError Mfcc(mel; energy_source=RawEnergy)
         @test_throws MethodError Mfcc(mel; energy_floor=T(1e6))
     end
 
     @testset "resolution" begin
         a64 = AudioTools.AudioFile(joinpath(base_dir, file); sr, resolution=Float64, norm=true)
-        stft64 = Stft(a64; winsize=get_winsize(fs), winstep=get_winstep(fs), nfft=get_nfft(fs))
-        mel64 = MelSpec(stft64; nbands, freqrange=get_freqrange(fs))
+        stft64 = Stft(a64; winsize=fs.winsize, winstep=fs.winstep, nfft=fs.nfft)
+        mel64 = MelSpec(stft64; nbands, freqrange=fs.freqrange)
         m64 = Mfcc(mel64; ncoeffs)
         @test eltype(m64) == Float64
         @test get_spec(m64) isa Matrix{Float64}
-        @test AudioTools.get_floor(get_setup(m64)) == floatmin(Float64)
+        @test m64.setup.floor == floatmin(Float64)
         # some bands are exactly 0, and the default floor floatmin(T) differs per type,
         # so compare with the same explicit floor
         c64 = get_spec(Mfcc(mel64; ncoeffs, floor=1e-10))
@@ -113,7 +114,7 @@ ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
     end
 
     @testset "other filterbanks" begin
-        bark = BarkSpec(stft; nbands, freqrange=get_freqrange(fs))
+        bark = BarkSpec(stft; nbands, freqrange=fs.freqrange)
         mb = Mfcc(bark; ncoeffs)
         @test mb isa Mfcc{T,typeof(bark)}
         @test size(get_spec(mb)) == (ncoeffs, nframes)
@@ -153,7 +154,7 @@ ref(first=0, n=ncoeffs) = ortho[first+1:first+n, :] * rectified
             t = sprint(show, MIME("text/plain"), m)
             @test occursin("Rectification: Mlog", t)
             @test occursin("DCT:           OrthoDct", t)
-            @test occursin("Lifter", t) == (AudioTools.get_lifter(get_setup(m)) > 0)
+            @test occursin("Lifter", t) == (m.setup.lifter > 0)
             @test !occursin("Energy", t)
         end
     end

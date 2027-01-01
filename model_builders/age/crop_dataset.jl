@@ -22,7 +22,7 @@ end
 
 function crop_file!(path::String, rng::AbstractRNG)
     audio = AudioTools.AudioFile(path; sr=SR)
-    data = get_data(audio)
+    data = audio.data
     n = length(data)
 
     n <= MAX_LENGTH && return false

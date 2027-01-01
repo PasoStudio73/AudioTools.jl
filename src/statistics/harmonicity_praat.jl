@@ -552,6 +552,6 @@ function harmonicity_praat(data::AbstractVector{<:Real}, pitch::Pitch; kwargs...
 end
 
 harmonicity_praat(audio::AudioFile; kwargs...) =
-    harmonicity_praat(get_data(audio), get_sr(audio); kwargs...)
+    harmonicity_praat(audio.data, audio.sr; kwargs...)
 harmonicity_praat(audio::AudioFile, pitch::Pitch; kwargs...) =
-    harmonicity_praat(get_data(audio), pitch; kwargs...)
+    harmonicity_praat(audio.data, pitch; kwargs...)

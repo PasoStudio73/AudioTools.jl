@@ -12,6 +12,7 @@ test_suites = [
     ("Domain", "utils/domain.jl"),
     ("Frames", "frames.jl"),
     ("STFT", "stft.jl"),
+    ("Interface", "interface.jl"),
     ("FilterBanks", ["utils/scale.jl"]),
     ("Lin Spec", "lin_spec.jl"),
     ("Loudness", "loudness.jl"),

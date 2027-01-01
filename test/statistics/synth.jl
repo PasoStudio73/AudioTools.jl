@@ -1,6 +1,6 @@
 # Synthetic voices for the voice-quality tests: a glottal pulse train with controlled
 # period and amplitude perturbation, through one formant resonance.
-using AudioTools, Random
+using AudioTools, DSP, Random
 
 # Pulses at f0 Hz for `dur` seconds: every period is sr / f0 * (1 + jit * N(0, 1))
 # samples and every pulse has amplitude 1 + shim * N(0, 1) (relative std `jit`, `shim`),
@@ -20,7 +20,7 @@ function synth_voice(sr::Int, f0::Real, dur::Real; jit::Real=0.0, shim::Real=0.0
         t += sr / f0 * (1 + jit * randn(rng))
     end
     θ = 2π * 700 / sr
-    y = AudioTools.DSP.filt([1.0], [1.0, -2r * cos(θ), r^2], x)
+    y = DSP.filt([1.0], [1.0, -2r * cos(θ), r^2], x)
     return Float32.(y ./ maximum(abs, y))
 end
 

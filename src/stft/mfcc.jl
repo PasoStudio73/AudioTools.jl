@@ -74,23 +74,9 @@ struct MfccSetup{
     end
 end
 
-# ---------------------------------------------------------------------------------------- #
-#                                    mfcc setup getters                                    #
-# ---------------------------------------------------------------------------------------- #
-# Internal: one getter per field and type parameter of `MfccSetup`; `cepstrum` reads
-# its parameters through these. `get_rect` and `get_dct` return the R and D types.
-# @inline get_resolution(::MfccSetup{T}) where {T} = T
+# the rectifier and the DCT are type parameters, not fields
 @inline get_rect(::MfccSetup{T,R}) where {T,R} = R
 @inline get_dct(::MfccSetup{T,R,D}) where {T,R,D} = D
-
-@inline get_sr(s::MfccSetup) = s.sr
-@inline get_ncoeffs(s::MfccSetup) = s.ncoeffs
-@inline get_dither(s::MfccSetup) = s.dither
-@inline get_floor(s::MfccSetup) = s.floor
-@inline get_lifter(s::MfccSetup) = s.lifter
-@inline get_lifter_offset(s::MfccSetup) = s.lifter_offset
-@inline get_first(s::MfccSetup) = s.first
-@inline get_top_db(s::MfccSetup) = s.top_db
 
 # ---------------------------------------------------------------------------------------- #
 #                                      mfcc structs                                        #
@@ -210,18 +196,10 @@ end
 Base.eltype(::Mfcc{T}) where T = T
 Base.eltype(::Gtcc{T}) where T = T
 
-# Internal getters.
-# coefficients as `frames x ncoeffs` (MATLAB orientation): a lazy transpose, not a copy
-@inline get_data(m::AbstractCepstrum)   = m.bands'
-
-# stored `ncoeffs x frames` matrix, parameters, sample rate and source spectrogram
+# Internal, see interface.jl. The coefficients are stored in `bands`, `ncoeffs × frames`;
+# `get_data` gives them as `frames × ncoeffs` (MATLAB orientation), a lazy transpose.
+@inline get_data(m::AbstractCepstrum) = m.bands'
 @inline get_spec(m::AbstractCepstrum) = m.bands
-@inline get_setup(m::AbstractCepstrum) = m.setup
-@inline get_sr(m::AbstractCepstrum) = get_sr(m.setup)
-@inline get_parent(m::AbstractCepstrum) = m.parent
-
-# coefficients per frame
-@inline get_ncoeffs(m::AbstractCepstrum) = size(m.bands, 1)
 
 # ---------------------------------------------------------------------------------------- #
 #                                         base show                                        #
@@ -242,13 +220,13 @@ function show_cepstrum(io::IO, name::String, m::AbstractCepstrum)
     i = m.setup
     println(io, name)
     println(io, "  Frames:        $nfeats")
-    println(io, "  Coefficients:  $nc (from index $(get_first(i)))")
-    println(io, "  Sample rate:   $(get_sr(i)) Hz")
+    println(io, "  Coefficients:  $nc (from index $(i.first))")
+    println(io, "  Sample rate:   $(i.sr) Hz")
     println(io, "  Rectification: $(get_rect(i))")
     println(io, "  DCT:           $(get_dct(i))")
-    iszero(get_lifter(i)) ||
-        println(io, "  Lifter:        $(get_lifter(i)) (offset $(get_lifter_offset(i)))")
-    print(io,   "  Dither:        $(get_dither(i))")
+    iszero(i.lifter) ||
+        println(io, "  Lifter:        $(i.lifter) (offset $(i.lifter_offset))")
+    print(io,   "  Dither:        $(i.dither)")
 end
 Base.show(io::IO, ::MIME"text/plain", m::Mfcc{S,T}) where {S,T} =
     show_cepstrum(io, "Mfcc{$(nameof(S)),$T}", m)
@@ -286,18 +264,18 @@ function cepstrum(
     nbands, nfeats = size(spec)
     check_args(nbands, setup)
 
-    first, ncoeffs = get_first(setup), get_ncoeffs(setup)
+    first, ncoeffs = setup.first, setup.ncoeffs
 
     # 1. floor the bands so the rectification never sees 0, then rectify
     # (`rectifier` dispatches on the rectifier type R, see rectifier.jl)
-    floor = get_floor(setup)
+    floor = setup.floor
     rectified = Matrix{T}(undef, nbands, nfeats)
     @inbounds for i in eachindex(spec)
         rectified[i] = rectifier(R, max(spec[i], floor))
     end
 
     # 2. optional dynamic-range clip: nothing below (global max - top_db) survives
-    top_db = get_top_db(setup)
+    top_db = setup.top_db
     if isfinite(top_db)
         lo = maximum(rectified) - top_db
         @inbounds for i in eachindex(rectified)
@@ -313,9 +291,9 @@ function cepstrum(
 
     # 4. sinusoidal cepstral lifter: coefficient k is scaled by
     # 1 + lift/2 * sin(π (k + lifter_offset) / lift), k being its 0-based index
-    lift = get_lifter(setup)
+    lift = setup.lifter
     if lift > 0
-        ks = (first:first+ncoeffs-1) .+ get_lifter_offset(setup)
+        ks = (first:first+ncoeffs-1) .+ setup.lifter_offset
         weights = @. one(T) + lift / 2 * sin(T(π) * ks / lift)
         coeffs .*= weights
     end
@@ -328,7 +306,7 @@ end
 # ---------------------------------------------------------------------------------------- #
 # validate the setup against the number of bands `nbands` of the input spectrogram
 check_args(nbands::Int, setup::MfccSetup) =
-    check_args(nbands, get_ncoeffs(setup), get_first(setup), get_lifter(setup))
+    check_args(nbands, setup.ncoeffs, setup.first, setup.lifter)
 
 function check_args(nbands::Int, ncoeffs::Int, first::Int, lifter::Int)
     ncoeffs ≥ 1 || throw(ArgumentError("ncoeffs must be ≥ 1, got $ncoeffs"))

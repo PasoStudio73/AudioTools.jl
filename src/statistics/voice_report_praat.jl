@@ -74,4 +74,4 @@ function voice_report_praat(data::AbstractVector{<:Real}, pitch::Pitch;
 end
 
 voice_report_praat(audio::AudioFile, pitch::Pitch; kwargs...) =
-    voice_report_praat(get_data(audio), pitch; kwargs...)
+    voice_report_praat(audio.data, pitch; kwargs...)

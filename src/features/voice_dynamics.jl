@@ -58,4 +58,4 @@ function voice_dynamics(data::Vector{T}, sr::Int;
 end
 
 voice_dynamics(audio::AudioFile; kwargs...) =
-    voice_dynamics(get_data(audio), get_sr(audio); kwargs...)
+    voice_dynamics(audio.data, audio.sr; kwargs...)

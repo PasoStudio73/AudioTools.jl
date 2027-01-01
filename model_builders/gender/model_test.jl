@@ -1,4 +1,5 @@
 using AudioTools
+using AudioTools: get_cepstrum_names, get_formant_names, get_spectral_names
 
 using SoleDecisionTrees
 using SignalEncodings
@@ -136,7 +137,7 @@ function speech_acquisition(
             norm=true
         )
 
-        data = AudioTools.get_data(audio)
+        data = audio.data
         Xaudio[i, :] = spectral_features(data, sr, audio_setup, aggregations)
     end
     BLAS.set_num_threads(nb)
